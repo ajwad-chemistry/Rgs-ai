@@ -14,7 +14,7 @@
 | 6 | 60+ tool registry & inventory | `AURA-AI-TOOL-INVENTORY.md` (91 tools), `tool-catalog.json` (3 synced copies), `tools.ts`, `AuraToolRegistry.kt`, 3 additive routes | lint ✅ · 44/44 tests ✅ · 91 tools (20 active / 66 archived / 5 disabled) · catalog sync ✅ | tag `aura-phase6-checkpoint` |
 | 7 | AI Brain / multi-step execution | `AURA-AI-BRAIN-REPORT.md`, `brain.ts`, `AuraBrain.kt`, 5 additive routes | lint ✅ · 48/48 tests ✅ · verified-only state machine, bounded retries/cancellation/compression | tag `aura-phase7-checkpoint` |
 | 8 | Voice engine (Hey Zoya) | `AURA-AI-VOICE-REPORT.md`, `voice.ts`, `AuraVoice.kt`, `AURA_VOICE` shim, JARVIS wake phrases extended (not replaced), 4 routes | lint ✅ · 53/53 tests ✅ · native static ✅ · **device QA pending** | tag `aura-phase8-checkpoint` |
-| 9 | Screen intelligence | ⏸ | — | — |
+| 9 | Screen intelligence | `AURA-AI-SCREEN-REPORT.md`, `screen.ts`, `AuraScreenGuard.kt`, 4 additive routes; JARVIS AccessibilityService preserved | lint ✅ · 58/58 tests ✅ · auth/payment/sensitive guards + action verification | tag `aura-phase9-checkpoint` |
 | 10 | Proactive intelligence | ⏸ | — | — |
 | 11 | Study Mode | ⏸ | — | — |
 | 12 | Security + backend | ⏸ | — | — |
