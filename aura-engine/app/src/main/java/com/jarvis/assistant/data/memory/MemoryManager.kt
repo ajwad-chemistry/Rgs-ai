@@ -73,7 +73,7 @@ class MemoryManager(
 
     suspend fun rememberFact(rawInput: String): String {
         val clean = rawInput
-            .replace(Regex("(?i)^(hey jarvis|jarvis|please)?\\s*(remember that|remember to|remember|yaad rakhna ki|yaad rakhna)\\s*"), "")
+            .replace(Regex("(?i)^(hey jarvis|hey zoya|jarvis|zoya|please)?\\s*(remember that|remember to|remember|yaad rakhna ki|yaad rakhna)\\s*"), "")
             .trim()
 
         if (clean.isBlank()) {
@@ -111,7 +111,7 @@ class MemoryManager(
 
     suspend fun forgetFact(query: String): String {
         val clean = query
-            .replace(Regex("(?i)^(hey jarvis|jarvis|please)?\\s*(forget that|forget my|forget about|forget|bhool jao)\\s*"), "")
+            .replace(Regex("(?i)^(hey jarvis|hey zoya|jarvis|zoya|please)?\\s*(forget that|forget my|forget about|forget|bhool jao)\\s*"), "")
             .trim()
 
         if (clean.isBlank()) {

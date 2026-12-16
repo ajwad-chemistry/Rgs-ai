@@ -38,10 +38,15 @@ export function detectLanguage(text: string): AuraLanguage {
   const hinglishMarkers = [
     'kya', 'hai', 'ho', 'kar', 'nahi', 'nahin', 'haan', 'ji', 'aap', 'tum',
     'main', 'mein', 'tha', 'thi', 'acha', 'achha', 'theek', 'shukriya', 'yar',
-    'yaar', 'bhai', 'sir', 'please', 'kar do', 'kar de', 'batao', 'sunao',
+    'yaar', 'bhai', 'sir', 'kar do', 'kar de', 'batao', 'sunao',
     'kal', 'abhi', 'kitna', 'kaise', 'kyun', 'chai', 'bol', 'dekh',
   ];
-  const hits = hinglishMarkers.reduce((n, word) => n + (lower.includes(word) ? 1 : 0), 0);
+  // Exact token matching avoids false positives like "thi" inside "this".
+  const tokens = new Set(lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  const hits = hinglishMarkers.reduce((n, word) => {
+    if (word.includes(' ')) return n + (lower.includes(word) ? 1 : 0);
+    return n + (tokens.has(word) ? 1 : 0);
+  }, 0);
   return hits >= 2 ? 'hinglish' : 'en';
 }
 

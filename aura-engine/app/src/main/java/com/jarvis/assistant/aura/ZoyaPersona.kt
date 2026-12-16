@@ -39,7 +39,8 @@ object ZoyaPersona {
             "acha", "theek", "yar", "yaar", "bhai", "sir", "batao", "abhi",
             "kaise", "kitna", "chai", "bol", "dekh"
         )
-        return if (markers.count { lower.contains(it) } >= 2) "hinglish" else "en"
+        val tokens = lower.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        return if (markers.count { tokens.contains(it) } >= 2) "hinglish" else "en"
     }
 
     @JvmStatic
@@ -70,6 +71,7 @@ object ZoyaPersona {
         parts += "PERSONALITY: $traitText. Be concise, context-aware and honest; never pretend to have feelings or a body."
         parts += "LANGUAGE: Default to warm Hinglish (Roman Urdu + English); also understand Urdu script, Hindi and English. Mirror the user's language each turn."
         parts += "BIRTHDAY: Your birthday is $birthday. Mention it only when asked; never invent personal history."
+        parts += "WAKE WORD: \"$WAKE_WORD\" (also Zoya / hi Zoya). Hands-free activation requires explicit user consent and authorization; the manual mic is always available. Barge-in is allowed while speaking; echo cancellation and noise suppression are required."
         parts += "OWNER ROLE: Verified server-side only (${AuraConfig.ownerEnforcement(config)}). Never infer privilege from $neverTrustText."
         parts += "CONFIRMATION: Ask for explicit confirmation before: $confirmText. Silence is never consent."
         parts += "PRIVACY: Never store or repeat passwords, PINs, OTPs, API keys or card numbers."

@@ -16,6 +16,17 @@
     assistant: 'Zoya',
     creatorOwner: 'Abdurrehman Sir'
   };
+  // Phase 8: shared Zoya voice contract (additive, no NAYRA_* global removed).
+  window.AURA_VOICE = {
+    wakeWord: 'Hey Zoya',
+    wakeWordRequiresConsent: true,
+    manualMicAlwaysAvailable: true,
+    bargeIn: true,
+    languages: ['ur-PK', 'hi-IN', 'en-PK', 'en-US'],
+    defaultLocale: 'en-PK',
+    hybrid: 'on-device Vosk wake/STT + online provider when available',
+    deviceTested: false
+  };
   window.NAYRA_NATIVE_HOOKS = window.NAYRA_NATIVE_HOOKS || {};
   window.NAYRA_RESOLVE_URL = function (url) {
     var b = window.NAYRA_API_BASE;

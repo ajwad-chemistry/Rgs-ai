@@ -733,3 +733,92 @@ test('AURA Brain HTTP contract: plan, bounded run, compression and stats', async
   const detail = await dispatch('GET', `/api/aura/brain/${id}`);
   assert.ok(detail.body.compressedContext.length <= 1200);
 });
+
+// ---------------------------------------------------------------- Phase 8 --
+import {
+  VOICE_CAPABILITIES,
+  buildVoiceConfig,
+  createVoiceSession,
+  detectVoiceLanguage,
+  matchWakeWord,
+  normalizeTranscript,
+  shouldBargeIn,
+  transitionVoice,
+} from './voice';
+
+test('voice config exposes Hey Zoya, consent, hybrid mode and honest device status', () => {
+  const config = buildVoiceConfig({ voiceName: 'Kore' });
+  assert.equal(config.wakeWord, 'Hey Zoya');
+  assert.equal(config.wakeWordRequiresConsent, true);
+  assert.equal(config.manualMicAlwaysAvailable, true);
+  assert.equal(config.handsFreeRequiresAuthorization, true);
+  assert.equal(config.bargeIn, true);
+  assert.equal(config.verifiedOnDevice, false);
+  assert.equal(VOICE_CAPABILITIES.deviceTested, false);
+  assert.ok(config.languages.includes('ur-PK'));
+  assert.equal(config.defaultLocale, 'en-PK');
+});
+
+test('wake word requires consent AND authorization, and accepts multilingual variants', () => {
+  assert.equal(matchWakeWord('hey zoya kya hal hai').matched, false, 'no consent');
+  assert.equal(matchWakeWord('hey zoya', { consent: true }).matched, false, 'no authorization');
+  const ok = matchWakeWord('Hey Zoya, kya hal hai?', { consent: true, authorized: true });
+  assert.equal(ok.matched, true);
+  assert.equal(matchWakeWord('suno zoya', { consent: true, authorized: true }).matched, true);
+  assert.equal(matchWakeWord('زویا', { consent: true, authorized: true }).matched, true);
+  assert.equal(matchWakeWord('namaste dosto', { consent: true, authorized: true }).matched, false);
+  assert.equal(normalizeTranscript('  Héy,  ZOYA!!  '), 'hey zoya');
+});
+
+test('language detection maps to locales and barge-in only interrupts speaking', () => {
+  assert.deepEqual(detectVoiceLanguage('آپ کیسے ہیں'), { language: 'ur', locale: 'ur-PK' });
+  assert.deepEqual(detectVoiceLanguage('यह क्या है'), { language: 'hi', locale: 'hi-IN' });
+  assert.deepEqual(detectVoiceLanguage('bhai kya hal hai'), { language: 'hinglish', locale: 'en-PK' });
+  assert.deepEqual(detectVoiceLanguage('Please explain this.'), { language: 'en', locale: 'en-US' });
+  assert.equal(shouldBargeIn('idle', 'zoya ruko', 0.9), false);
+  assert.equal(shouldBargeIn('speaking', 'zoya ruko', 0.9), true);
+  assert.equal(shouldBargeIn('speaking', 'zoya ruko', 0.1), false);
+});
+
+test('voice session state machine handles echo suppression and bounded interruptions', () => {
+  let s = createVoiceSession(T0);
+  s = transitionVoice(s, 'start_listening', { now: T0 + 1 });
+  assert.equal(s.state, 'listening');
+  assert.equal(s.echoSuppressed, true);
+  s = transitionVoice(s, 'speech_detected', { transcript: 'bhai kya hal hai', now: T0 + 2 });
+  assert.equal(s.lastLanguage, 'hinglish');
+  s = transitionVoice(s, 'stop_listening', { now: T0 + 3 });
+  s = transitionVoice(s, 'start_speaking', { now: T0 + 4 });
+  assert.equal(s.state, 'speaking');
+  s = transitionVoice(s, 'barge_in', { transcript: 'zoya ruko', confidence: 0.9, now: T0 + 5 });
+  assert.equal(s.state, 'listening');
+  assert.equal(s.interruptions, 1);
+  s = transitionVoice(s, 'error', { now: T0 + 6 });
+  assert.equal(s.state, 'error');
+  assert.equal(s.echoSuppressed, false);
+});
+
+test('AURA voice HTTP contract: config, wake denial without consent, session events', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+  const config = await dispatch('GET', '/api/aura/voice/config');
+  assert.equal(config.body.config.wakeWord, 'Hey Zoya');
+  assert.equal(config.body.capabilities.deviceTested, false);
+
+  const denied = await dispatch('POST', '/api/aura/voice/detect', { body: { transcript: 'hey zoya' } });
+  assert.equal(denied.body.wake.matched, false);
+  assert.match(denied.body.wake.reason, /consent/);
+  assert.equal(denied.body.language.locale, 'en-US');
+
+  ctx.store.profile.wakeWordEnabled = true;
+  ctx.store.profile.proactiveConsent = true;
+  const accepted = await dispatch('POST', '/api/aura/voice/detect', { body: { transcript: 'hey zoya kya hal hai' } });
+  assert.equal(accepted.body.wake.matched, true);
+  assert.equal(accepted.body.session.state, 'listening');
+
+  const ev = await dispatch('POST', '/api/aura/voice/event', { body: { event: 'start_speaking' } });
+  assert.equal(ev.body.session.state, 'speaking');
+  const bad = await dispatch('POST', '/api/aura/voice/event', { body: { event: 'dance' } });
+  assert.equal(bad.statusCode, 400);
+});

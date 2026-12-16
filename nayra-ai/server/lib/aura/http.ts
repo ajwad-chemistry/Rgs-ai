@@ -12,6 +12,15 @@ import { auraAudit } from './audit';
 import { auraToolRegistry, type ToolDefinition } from './tools';
 import { auraBrain, compressPlan, type BrainReasoner } from './brain';
 import {
+  VOICE_CAPABILITIES,
+  buildVoiceConfig,
+  createVoiceSession,
+  detectVoiceLanguage,
+  matchWakeWord,
+  transitionVoice,
+  type VoiceSessionState,
+} from './voice';
+import {
   assertSilentAllowed,
   cancelTask,
   executeTask,
@@ -49,6 +58,8 @@ export interface AuraHttpContext {
   toolExecutor?: (toolId: string, args: Record<string, unknown>, actor: string) => Promise<{ ok: boolean; [k: string]: unknown }>;
   /** Optional provider-backed reasoner for non-tool Brain steps. */
   brainReasoner?: BrainReasoner;
+  /** In-memory voice session state (Phase 8; not persisted). */
+  voiceSessions?: Map<string, VoiceSessionState>;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
@@ -467,5 +478,62 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     const plan = auraBrain.cancel(req.params.id, ctx.now());
     if (!plan) { res.status(404).json({ error: 'Plan not found.' }); return; }
     res.json({ plan });
+  });
+
+  // ---------------------------------------------------- Phase 8: voice --
+  const sessions = ctx.voiceSessions ?? new Map<string, VoiceSessionState>();
+  const sessionFor = (uid: string) => {
+    if (!sessions.has(uid)) sessions.set(uid, createVoiceSession(ctx.now()));
+    return sessions.get(uid)!;
+  };
+
+  app.get('/api/aura/voice/config', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({
+      config: buildVoiceConfig(ctx.store.profile ?? {}),
+      capabilities: VOICE_CAPABILITIES,
+    });
+  });
+
+  app.get('/api/aura/voice/status', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ session: sessionFor(actorUid(actor)), capabilities: VOICE_CAPABILITIES });
+  });
+
+  app.post('/api/aura/voice/detect', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const transcript = String(body.transcript ?? '');
+    const profile = ctx.store.profile ?? {};
+    const wake = matchWakeWord(transcript, {
+      consent: profile.wakeWordEnabled === true,
+      authorized: profile.wakeWordEnabled === true && profile.proactiveConsent === true,
+    });
+    const language = detectVoiceLanguage(transcript);
+    const session = sessionFor(actorUid(actor));
+    let next = transitionVoice(session, 'speech_detected', { transcript, now: ctx.now() });
+    if (wake.matched && next.state !== 'listening') next = transitionVoice(next, 'start_listening', { now: ctx.now() });
+    sessions.set(actorUid(actor), next);
+    auraAudit.record({ actor: actorUid(actor), action: 'voice.wake_word', source: 'voice', outcome: wake.matched ? 'ok' : 'denied', detail: wake.reason });
+    res.json({ wake, language, session: next });
+  });
+
+  app.post('/api/aura/voice/event', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const allowed = ['start_listening', 'speech_detected', 'stop_listening', 'start_speaking', 'stop_speaking', 'error', 'barge_in'];
+    const event = String(body.event ?? '');
+    if (!allowed.includes(event)) { res.status(400).json({ error: 'Unknown voice event.' }); return; }
+    const next = transitionVoice(sessionFor(actorUid(actor)), event as Parameters<typeof transitionVoice>[1], {
+      transcript: typeof body.transcript === 'string' ? body.transcript : '',
+      confidence: typeof body.confidence === 'number' ? body.confidence : 0,
+      now: ctx.now(),
+    });
+    sessions.set(actorUid(actor), next);
+    res.json({ session: next });
   });
 }

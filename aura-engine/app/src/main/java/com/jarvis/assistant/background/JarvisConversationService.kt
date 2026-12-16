@@ -1271,7 +1271,7 @@ class JarvisConversationService : Service() {
                                         VoiceHybridCoOpController.tryFastVoiceTrigger(applicationContext, lowUtt)
                                     }
                                 }
-                                if (lowUtt.contains("hey jarvis") || lowUtt.contains("game roko") || lowUtt.contains("game band") || lowUtt.contains("stop playing")) {
+                                if (lowUtt.contains("hey jarvis") || contains("hey zoya") || lowUtt.contains("game roko") || lowUtt.contains("game band") || lowUtt.contains("stop playing")) {
                                     if (MemoryScreenRecorder.isRecording()) MemoryScreenRecorder.stopRecording(preferences)
                                     if (JarvisProGamingEngine.isAnyEsportsSubsystemRunning()) {
                                         JarvisProGamingEngine.stopAllEsportsSubsystems(applicationContext, "Voice stop")
@@ -3569,7 +3569,7 @@ class JarvisConversationService : Service() {
             if (_isSessionOn.value) setConversationState(ConversationState.IDLE)
             return
         }
-        if (lowerClean.contains("hey jarvis") || lowerClean.contains("game roko") || lowerClean.contains("game band") || lowerClean.contains("stop playing")) {
+        if (lowerClean.contains("hey jarvis") || contains("hey zoya") || lowerClean.contains("game roko") || lowerClean.contains("game band") || lowerClean.contains("stop playing")) {
             if (MemoryScreenRecorder.isRecording()) MemoryScreenRecorder.stopRecording(preferences)
             if (LiveScreenCoachManager.isCoaching()) LiveScreenCoachManager.stopCoach()
             if (JarvisProGamingEngine.isAnyEsportsSubsystemRunning()) {
@@ -4282,7 +4282,7 @@ class JarvisConversationService : Service() {
         try {
             standbyActivatedTime = System.currentTimeMillis()
             // Phrase grammar: allow single-word "jarvis", multi-syllable wake phrases, and [unk]
-            val grammar = "[\"jarvis\", \"hey jarvis\", \"hi jarvis\", \"hello jarvis\", \"ok jarvis\", \"okay jarvis\", \"wake up jarvis\", \"sun jarvis\", \"suno jarvis\", \"jarvis jarvis\", \"[unk]\"]"
+            val grammar = "[\"jarvis\", \"hey jarvis\", \"hi jarvis\", \"hello jarvis\", \"ok jarvis\", \"okay jarvis\", \"wake up jarvis\", \"sun jarvis\", \"suno jarvis\", \"jarvis jarvis\", \"zoya\", \"hey zoya\", \"hi zoya\", \"hello zoya\", \"ok zoya\", \"suno zoya\", \"[unk]\"]"
             val rec = Recognizer(model, 16000.0f, grammar)
             rec.setWords(true)
             val spkModel = VoskModelManager.speakerModel
@@ -4353,7 +4353,13 @@ class JarvisConversationService : Service() {
         "wake up jarvis",
         "sun jarvis",
         "suno jarvis",
-        "jarvis jarvis"
+        "jarvis jarvis",
+        "zoya",
+        "hey zoya",
+        "hi zoya",
+        "hello zoya",
+        "ok zoya",
+        "suno zoya"
     )
 
     private fun checkVoskHypothesis(hypothesisJson: String?) {
