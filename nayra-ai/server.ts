@@ -62,6 +62,7 @@ import {
   detectLanguage,
   isAuraMode,
   normalizeAuraMode,
+  type AuraTask,
 } from './server/lib/aura/index';
 import { registerAuraRoutes } from './server/lib/aura/http';
 
@@ -229,6 +230,8 @@ interface MayaStore {
   agentJobs: AgentJob[];
   usage: { day: string; requests: number; estimatedTokens: number; estimatedCostUsd: number; dailyRequestLimit: number; dailyTokenLimit: number; dailyCostLimitUsd: number };
   geminiActiveSlot: number;
+  /** AURA AI Phase 5: additive task array; legacy `tasks` is untouched. */
+  auraTasks: AuraTask[];
 }
 
 interface AgentJob {
@@ -333,6 +336,7 @@ const DEFAULT_STORE: MayaStore = {
   agentJobs: [],
   usage: { day: new Date().toISOString().slice(0, 10), requests: 0, estimatedTokens: 0, estimatedCostUsd: 0, dailyRequestLimit: 250, dailyTokenLimit: 250000, dailyCostLimitUsd: 5 },
   geminiActiveSlot: 1,
+  auraTasks: [],
 };
 
 function makeId(prefix: string): string {
@@ -361,6 +365,7 @@ function loadStore(sourcePath = STORE_PATH): MayaStore {
         agentJobs: Array.isArray(raw.agentJobs) ? raw.agentJobs.slice(0, 100) : [],
         usage: raw.usage && typeof raw.usage === 'object' ? { ...DEFAULT_STORE.usage, ...raw.usage } : structuredClone(DEFAULT_STORE.usage),
         geminiActiveSlot: Number.isInteger(raw.geminiActiveSlot) && Number(raw.geminiActiveSlot) >= 1 && Number(raw.geminiActiveSlot) <= 5 ? Number(raw.geminiActiveSlot) : 1,
+        auraTasks: Array.isArray(raw.auraTasks) ? raw.auraTasks.slice(-500) : [],
       };
     }
   } catch (err) {

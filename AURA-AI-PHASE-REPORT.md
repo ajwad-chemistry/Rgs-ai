@@ -10,7 +10,7 @@
 | 2 | AURA brand migration | `AURA-AI-BRANDING-REPORT.md`, visible strings, PWA manifest, both `strings.xml`, `AURA_BRAND` shim | lint ✅ · 17/17 tests ✅ · build ✅ · inline JS `node --check` ✅ · XML parse ✅ | tag `aura-phase2-checkpoint` |
 | 3 | Zoya identity + centralized persona | `AURA-AI-ZOYA-REPORT.md`, shared config (3 copies), `config.ts`, `persona.ts`, `AuraConfig.kt`, `ZoyaPersona.kt`, `AuraPromptComposer.kt`, server wiring | lint ✅ · 26/26 tests ✅ · config sync ✅ · native static ✅ (not compiled) | tag `aura-phase3-checkpoint` |
 | 4 | Yaaddasht memory | `AURA-AI-MEMORY-REPORT.md`, `memory.ts`, `audit.ts`, `http.ts` + 10 additive `/api/aura/memory/*` routes | lint ✅ · 33/33 tests ✅ (incl. route integration + 428 confirmation gate) · no DB migration | tag `aura-phase4-checkpoint` |
-| 5 | Task automation | ⏸ | — | — |
+| 5 | Task automation | `AURA-AI-TASK-REPORT.md`, `tasks.ts`, persisted `store.auraTasks`, 7 additive routes | lint ✅ · 38/38 tests ✅ (incl. HTTP integration) · native alarm bridge documented, not built | tag `aura-phase5-checkpoint` |
 | 6 | 60+ tool registry & inventory | ⏸ | — | — |
 | 7 | AI Brain / multi-step execution | ⏸ | — | — |
 | 8 | Voice engine (Hey Zoya) | ⏸ | — | — |

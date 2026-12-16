@@ -10,6 +10,17 @@ import { AURA_CONFIG } from './config';
 import { ZOYA_PERSONA_META } from './persona';
 import { auraAudit } from './audit';
 import {
+  assertSilentAllowed,
+  cancelTask,
+  executeTask,
+  listTasks,
+  scheduleTask,
+  taskSummary,
+  updateTask,
+  type AuraTask,
+  type TaskExecutor,
+} from './tasks';
+import {
   backupMemory,
   forgetMemory,
   promoteOnAccess,
@@ -30,12 +41,35 @@ export interface AuraHttpContext {
   makeId(prefix: string): string;
   now(): number;
   isOwner?(actor: { uid: string }): boolean;
+  /** Injected by Phase 7 (AI Brain / tool registry). */
+  taskExecutor?: TaskExecutor;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
   if (!Array.isArray(ctx.store.memories)) ctx.store.memories = [];
   return ctx.store.memories as YaaddashtItem[];
 }
+
+function auraTasks(ctx: AuraHttpContext): AuraTask[] {
+  if (!Array.isArray(ctx.store.auraTasks)) ctx.store.auraTasks = [];
+  return ctx.store.auraTasks as AuraTask[];
+}
+
+function setAuraTasks(ctx: AuraHttpContext, next: AuraTask[]): void {
+  ctx.store.auraTasks = next;
+  ctx.saveStore();
+}
+
+/**
+ * Default executor only advances the task's own persisted state. It performs
+ * NO external or system side effects, so it can honestly report verified.
+ * Real tool executors are injected by Phase 6/7.
+ */
+const defaultTaskExecutor: TaskExecutor = (task) => ({
+  ok: true,
+  verified: true,
+  result: `Task state advanced and persisted for "${task.title}"; no external or system side effect performed (native alarm bridge not connected).`,
+});
 
 function setMemories(ctx: AuraHttpContext, next: YaaddashtItem[]): void {
   ctx.store.memories = next;
@@ -209,5 +243,117 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     const result = pruneExpired(memories(ctx), ctx.now());
     if (result.expiredIds.length) setMemories(ctx, result.items);
     res.json({ expiredIds: result.expiredIds, count: result.expiredIds.length });
+  });
+
+  // ---------------------------------------------- Phase 5: task automation --
+  app.get('/api/aura/tasks', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const q = (req.query || {}) as Record<string, string>;
+    res.json({
+      operations: AURA_CONFIG.tasks.operations,
+      tasks: listTasks(auraTasks(ctx), {
+        status: q.status as AuraTask['status'] | undefined,
+        kind: q.kind as AuraTask['kind'] | undefined,
+        limit: q.limit ? Number(q.limit) : undefined,
+      }),
+      summary: taskSummary(auraTasks(ctx), ctx.now()),
+    });
+  });
+
+  app.get('/api/aura/tasks/summary', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json(taskSummary(auraTasks(ctx), ctx.now()));
+  });
+
+  app.post('/api/aura/tasks/schedule', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = scheduleTask(auraTasks(ctx), {
+      id: ctx.makeId('atask'),
+      title: String(body.title ?? ''),
+      kind: body.kind as AuraTask['kind'] | undefined,
+      runAt: Number(body.runAt ?? (ctx.now() + 60_000)),
+      recurrence: body.recurrence as AuraTask['recurrence'] | undefined,
+      payload: body.payload && typeof body.payload === 'object' ? body.payload as Record<string, unknown> : {},
+      maxAttempts: typeof body.maxAttempts === 'number' ? body.maxAttempts : undefined,
+      silent: body.silent === true,
+      sensitive: body.sensitive === true,
+      authorized: body.authorized === true,
+    }, ctx.now());
+    if (result.error) {
+      auraAudit.record({ actor: actorUid(actor), action: 'task.schedule', source: 'task', outcome: 'error', detail: result.error });
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    setAuraTasks(ctx, result.tasks);
+    auraAudit.record({ actor: actorUid(actor), action: 'task.schedule', source: 'task', target: result.task?.id });
+    res.json({ operation: 'schedule_task', task: result.task, summary: taskSummary(result.tasks, ctx.now()) });
+  });
+
+  app.patch('/api/aura/tasks/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const patch: Parameters<typeof updateTask>[2] = {};
+    if (typeof body.title === 'string') patch.title = body.title;
+    if (typeof body.runAt === 'number') patch.runAt = body.runAt;
+    if (body.recurrence && typeof body.recurrence === 'object') patch.recurrence = body.recurrence as AuraTask['recurrence'];
+    if (body.payload && typeof body.payload === 'object') patch.payload = body.payload as Record<string, unknown>;
+    if (typeof body.maxAttempts === 'number') patch.maxAttempts = body.maxAttempts;
+    const result = updateTask(auraTasks(ctx), req.params.id, patch, ctx.now());
+    if (result.error) { res.status(result.error.includes('not found') ? 404 : 409).json({ error: result.error }); return; }
+    setAuraTasks(ctx, result.tasks);
+    auraAudit.record({ actor: actorUid(actor), action: 'task.update', source: 'task', target: req.params.id });
+    res.json({ operation: 'update_task', task: result.task });
+  });
+
+  app.delete('/api/aura/tasks/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const result = cancelTask(auraTasks(ctx), req.params.id, ctx.now());
+    if (result.error) { res.status(result.error.includes('not found') ? 404 : 409).json({ error: result.error }); return; }
+    setAuraTasks(ctx, result.tasks);
+    auraAudit.record({ actor: actorUid(actor), action: 'task.cancel', source: 'task', target: req.params.id });
+    res.json({ operation: 'cancel_task', task: result.task });
+  });
+
+  app.post('/api/aura/tasks/:id/execute', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const result = await executeTask(auraTasks(ctx), req.params.id, ctx.taskExecutor ?? defaultTaskExecutor, ctx.now());
+    if (result.error) {
+      auraAudit.record({ actor: actorUid(actor), action: 'task.execute', source: 'task', outcome: 'error', target: req.params.id, detail: result.error });
+      res.status(result.error.includes('not found') ? 404 : 409).json({ error: result.error });
+      return;
+    }
+    setAuraTasks(ctx, result.tasks);
+    auraAudit.record({
+      actor: actorUid(actor), action: 'task.execute', source: 'task', target: req.params.id,
+      outcome: result.outcome?.ok ? 'ok' : 'error',
+      detail: result.outcome?.ok ? 'verified' : result.outcome?.error,
+    });
+    res.status(result.outcome?.ok ? 200 : 502).json({ operation: 'execute_task', task: result.task, outcome: result.outcome });
+  });
+
+  app.post('/api/aura/tasks/:id/do-silently', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const task = auraTasks(ctx).find((t) => t.id === req.params.id);
+    if (!task) { res.status(404).json({ error: 'Task not found.' }); return; }
+    const check = assertSilentAllowed(task);
+    if (!check.allowed) {
+      auraAudit.record({ actor: actorUid(actor), action: 'task.do_silently', source: 'security', outcome: 'denied', target: task.id, detail: check.reason });
+      res.status(403).json({ error: check.reason });
+      return;
+    }
+    const result = await executeTask(auraTasks(ctx), task.id, ctx.taskExecutor ?? defaultTaskExecutor, ctx.now());
+    if (result.error) { res.status(409).json({ error: result.error }); return; }
+    setAuraTasks(ctx, result.tasks);
+    auraAudit.record({ actor: actorUid(actor), action: 'task.do_silently', source: 'task', target: task.id, detail: 'silent, authorized, non-sensitive' });
+    // Silent by design: no result body is broadcast, only a minimal ack.
+    res.json({ operation: 'do_silently', acknowledged: result.outcome?.ok === true });
   });
 }

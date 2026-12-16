@@ -275,7 +275,7 @@ function createFakeAuraApp() {
   const app: any = {
     get: register('GET'), post: register('POST'), patch: register('PATCH'), delete: register('DELETE'),
   };
-  const dispatch = async (method: string, path: string, opts: { body?: any; headers?: Record<string, string> } = {}) => {
+  const dispatch = async (method: string, path: string, opts: { body?: any; headers?: Record<string, string>; query?: Record<string, string> } = {}) => {
     for (const route of routes) {
       if (route.method !== method) continue;
       const names = [...route.path.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]);
@@ -292,6 +292,7 @@ function createFakeAuraApp() {
       const req: any = {
         params,
         body: opts.body ?? {},
+        query: opts.query ?? {},
         header: (name: string) => opts.headers?.[name.toLowerCase()] ?? undefined,
       };
       await route.handler(req, res);
@@ -362,4 +363,126 @@ test('AURA memory HTTP contract: remember, recall, status, confirmation gate, ba
   const restored = await dispatch('POST', '/api/aura/memory/restore', { body: { backup: backup.body } });
   assert.equal(restored.statusCode, 200);
   assert.equal(restored.body.summary.total >= 1, true);
+});
+
+// ---------------------------------------------------------------- Phase 5 --
+import {
+  assertSilentAllowed,
+  cancelTask,
+  executeTask,
+  listTasks,
+  scheduleTask,
+  taskSummary,
+  updateTask,
+  type AuraTask,
+} from './tasks';
+
+const schedule = (over: Partial<Parameters<typeof scheduleTask>[1]> = {}) => ({
+  id: over.id ?? 't1',
+  title: over.title ?? 'Chai reminder',
+  runAt: over.runAt ?? T0 + 1000,
+  kind: over.kind ?? 'reminder',
+  recurrence: over.recurrence,
+  payload: over.payload,
+  maxAttempts: over.maxAttempts,
+  silent: over.silent,
+  sensitive: over.sensitive,
+  authorized: over.authorized,
+} as Parameters<typeof scheduleTask>[1]);
+
+test('schedule_task validates input and refuses silent sensitive/unauthorized work', () => {
+  assert.ok(scheduleTask([], schedule({ title: '' }), T0).error);
+  assert.ok(scheduleTask([], schedule({ runAt: Number.NaN }), T0).error);
+  assert.match(scheduleTask([], schedule({ silent: true, sensitive: true, authorized: true }), T0).error!, /non-sensitive/);
+  assert.match(scheduleTask([], schedule({ silent: true, authorized: false }), T0).error!, /authorization/);
+  const ok = scheduleTask([], schedule({ silent: true, authorized: true, sensitive: false }), T0);
+  assert.equal(ok.task?.silent, true);
+  assert.equal(ok.task?.status, 'scheduled');
+  assert.equal(ok.task?.history[0].event, 'scheduled');
+});
+
+test('list, update and cancel preserve history and never mutate input', () => {
+  const created = scheduleTask([], schedule({ id: 'a', recurrence: { type: 'daily', maxRuns: 3 } }), T0);
+  const second = scheduleTask(created.tasks, schedule({ id: 'b', title: 'Standup' }), T0);
+  assert.equal(listTasks(second.tasks).length, 2);
+  assert.equal(listTasks(second.tasks, { status: 'scheduled' }).length, 2);
+  assert.equal(taskSummary(second.tasks, T0).recurring, 1);
+  assert.equal(taskSummary(second.tasks, T0 + 2000).due, 2);
+
+  const updated = updateTask(second.tasks, 'a', { title: 'Chai at 5', runAt: T0 + 9999 }, T0 + 5);
+  assert.equal(updated.task?.title, 'Chai at 5');
+  assert.ok(updated.task?.history.some((h) => h.event === 'updated'));
+  assert.equal(second.tasks[0].title, 'Chai reminder', 'input not mutated');
+  assert.equal(updateTask(second.tasks, 'missing', {}, T0).error, 'Task not found.');
+
+  const cancelled = cancelTask(second.tasks, 'b', T0 + 10);
+  assert.equal(cancelled.task?.status, 'cancelled');
+  assert.equal(cancelled.task?.history.at(-1)?.event, 'cancelled');
+  assert.ok(cancelTask([{ ...created.task!, status: 'completed' }], 'a', T0).error);
+});
+
+test('execute_task verifies success, reschedules recurring work and never reports success on failure', async () => {
+  const created = scheduleTask([], schedule({ id: 'r', recurrence: { type: 'interval', intervalMs: 60_000, maxRuns: 3 } }), T0);
+  const ok = await executeTask(created.tasks, 'r', () => ({ ok: true, verified: true, result: 'done' }), T0);
+  assert.equal(ok.outcome?.ok, true);
+  assert.equal(ok.task?.status, 'scheduled', 'recurring task rescheduled');
+  assert.equal(ok.task?.runAt, T0 + 60_000);
+  assert.ok(ok.task?.history.some((h) => h.event === 'rescheduled'));
+
+  const once = scheduleTask([], schedule({ id: 'once', recurrence: { type: 'once' } }), T0);
+  const done = await executeTask(once.tasks, 'once', () => ({ ok: true, result: 'finished' }), T0);
+  assert.equal(done.task?.status, 'completed');
+  assert.ok(done.task?.completedAt);
+
+  const failing = scheduleTask([], schedule({ id: 'f', maxAttempts: 2 }), T0);
+  const failed = await executeTask(failing.tasks, 'f', () => ({ ok: false, error: 'backend offline' }), T0);
+  assert.equal(failed.outcome?.ok, false);
+  assert.equal(failed.task?.lastError, 'backend offline');
+  assert.equal(failed.task?.status, 'scheduled', 'bounded retry scheduled');
+  assert.ok(failed.task?.history.some((h) => h.event === 'failed'));
+
+  const throws = await executeTask(failing.tasks, 'f', () => { throw new Error('boom'); }, T0);
+  assert.equal(throws.outcome?.ok, false);
+  assert.match(throws.outcome?.error ?? '', /boom/);
+  const missing = await executeTask([], 'nope', () => ({ ok: true }), T0);
+  assert.equal(missing.error, 'Task not found.');
+});
+
+test('do_silently only permits authorized, non-sensitive, non-side-effecting tasks', () => {
+  const base = scheduleTask([], schedule({ silent: true, authorized: true }), T0).task!;
+  assert.equal(assertSilentAllowed(base).allowed, true);
+  assert.equal(assertSilentAllowed({ ...base, authorized: false }).allowed, false);
+  assert.equal(assertSilentAllowed({ ...base, sensitive: true }).allowed, false);
+  assert.equal(assertSilentAllowed({ ...base, kind: 'tool' }).allowed, false);
+  assert.equal(assertSilentAllowed({ ...base, silent: false }).allowed, false);
+});
+
+test('AURA task HTTP contract: schedule, execute, silent denial, cancel', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+  const created = await dispatch('POST', '/api/aura/tasks/schedule', {
+    body: { title: 'Deep work', runAt: T0 + 5000, recurrence: { type: 'daily' } },
+  });
+  assert.equal(created.statusCode, 200);
+  assert.equal(created.body.task.status, 'scheduled');
+  const id = created.body.task.id;
+
+  const listed = await dispatch('GET', '/api/aura/tasks');
+  assert.equal(listed.body.tasks.length, 1);
+  assert.equal(listed.body.summary.recurring, 1);
+
+  const executed = await dispatch('POST', `/api/aura/tasks/${id}/execute`);
+  assert.equal(executed.statusCode, 200);
+  assert.equal(executed.body.outcome.verified, true);
+  assert.match(executed.body.outcome.result, /no external or system side effect/);
+
+  const silentDenied = await dispatch('POST', `/api/aura/tasks/${id}/do-silently`);
+  assert.equal(silentDenied.statusCode, 403);
+  assert.ok(auraAudit.stats().denied >= 1);
+
+  const cancelled = await dispatch('DELETE', `/api/aura/tasks/${id}`);
+  assert.equal(cancelled.statusCode, 200);
+  assert.equal(cancelled.body.task.status, 'cancelled');
+  assert.equal((ctx.store.auraTasks as AuraTask[])[0].status, 'cancelled', 'persisted to store');
 });
