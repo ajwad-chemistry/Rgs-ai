@@ -908,3 +908,119 @@ test('AURA screen HTTP contract: policy, analyze, denied action, verified change
   assert.equal(denied.statusCode, 403);
   assert.match(denied.body.reason, /auth bypass/);
 });
+
+// ---------------------------------------------------------- Phases 10/11 --
+import {
+  PROACTIVE_POLICY,
+  SILENCE_RULE,
+  canAccessPrivateData,
+  emptyConsent,
+  evaluateProactive,
+  grantConsent,
+  isConsentActive,
+  silenceIsNotConsent,
+} from './proactive';
+import {
+  STUDY_POLICY,
+  addStudyNote,
+  answerStudyQuestion,
+  buildStudySummary,
+  generateStudyQuiz,
+  startStudySession,
+} from './study';
+
+test('proactive intelligence is opt-in: silence never grants private access', () => {
+  assert.equal(silenceIsNotConsent(), false);
+  assert.equal(PROACTIVE_POLICY.silenceGrantsNothing, true);
+  const none = emptyConsent();
+  assert.equal(isConsentActive(none, T0), false);
+  const noCandidates = evaluateProactive(none, { now: T0, pendingTasks: [{ id: 't', title: 'Chai', runAt: T0 }] });
+  assert.equal(noCandidates.candidates.length, 0);
+  assert.match(noCandidates.suppressed[0], /No active explicit consent/);
+  assert.match(SILENCE_RULE, /Silence/);
+
+  const granted = grantConsent({ reminders: true, suggestions: true }, T0);
+  assert.equal(isConsentActive(granted, T0), true);
+  assert.equal(canAccessPrivateData(granted, T0, 'silence'), false);
+  assert.equal(canAccessPrivateData(granted, T0, 'unknown'), false);
+  assert.equal(canAccessPrivateData(granted, T0, 'explicit'), false, 'privateDataAccess not granted');
+  assert.equal(isConsentActive(granted, T0 + 31 * 86_400_000), false, 'consent expires');
+});
+
+test('proactive candidates are bounded, deduplicated, quiet-hour aware and contain no private data', () => {
+  const consent = grantConsent({ reminders: true, suggestions: true, privateDataAccess: true }, T0);
+  const result = evaluateProactive(consent, {
+    now: T0,
+    pendingTasks: [
+      { id: 'a', title: 'Chai', runAt: T0 + 1000 },
+      { id: 'b', title: 'Standup', runAt: T0 + 2000 },
+    ],
+  });
+  assert.ok(result.candidates.length <= 5);
+  assert.ok(result.candidates.every((c) => c.safe === true));
+  assert.equal(new Set(result.candidates.map((c) => c.id)).size, result.candidates.length);
+  assert.ok(result.candidates.some((c) => c.kind === 'reminder'));
+  assert.ok(result.suppressed.length === 0);
+  const quiet = evaluateProactive(consent, { now: T0, pendingTasks: [], quietHours: { startHour: 0, endHour: 23 } });
+  assert.equal(quiet.candidates.length, 0);
+  assert.match(quiet.suppressed[0], /Quiet hours/);
+  assert.equal(canAccessPrivateData(consent, T0, 'explicit'), true);
+});
+
+test('Study Mode requires camera permission for OCR and never reveals answers in an active assessment', () => {
+  assert.equal(STUDY_POLICY.activeAssessmentBlocksAnswers, true);
+  let session = startStudySession('s1', 'Photosynthesis', { cameraPermission: 'unknown', now: T0 });
+  assert.equal(addStudyNote(session, 'n0', 'scanned text', 'ocr', T0).error !== undefined, true);
+  session = addStudyNote(session, 'n1', 'Plants convert light into chemical energy. Chlorophyll absorbs sunlight.', 'typed', T0).session;
+  session = addStudyNote(session, 'n2', 'The process produces oxygen and glucose as products.', 'typed', T0).session;
+  assert.equal(session.progress.notes, 2);
+
+  const summarized = buildStudySummary(session, T0 + 1);
+  assert.match(summarized.summary!, /Photosynthesis/);
+  session = summarized.session;
+
+  const quiz = generateStudyQuiz(session, 2, T0 + 2);
+  assert.equal(quiz.questions.length, 2);
+  assert.equal((quiz.questions[0] as any).expected, undefined, 'answer never exposed');
+  session = quiz.session;
+
+  const exam = startStudySession('s2', 'Photosynthesis', { activeAssessment: true, now: T0 });
+  const examWithNote = addStudyNote(exam, 'n1', 'Chlorophyll absorbs sunlight.', 'typed', T0).session;
+  const examQuiz = generateStudyQuiz(examWithNote, 1, T0).session;
+  const qid = examQuiz.quiz[0].id;
+  const blocked = answerStudyQuestion(examQuiz, qid, 'chlorophyll', T0);
+  assert.equal(blocked.correct, null);
+  assert.match(blocked.feedback, /will not give the answer/);
+
+  const normal = answerStudyQuestion(session, session.quiz[0].id, session.quiz[0].expected, T0);
+  assert.equal(normal.correct, true);
+  assert.match(normal.feedback, /Correct/);
+  assert.equal(normal.session.progress.answered, 1);
+});
+
+test('AURA proactive + study HTTP contract', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+
+  const before = await dispatch('POST', '/api/aura/proactive/evaluate', { body: { pendingTasks: [{ id: 't', title: 'Chai', runAt: T0 }] } });
+  assert.equal(before.body.candidates.length, 0);
+  assert.equal(before.body.privateAccess, false);
+
+  await dispatch('POST', '/api/aura/proactive/consent', { body: { reminders: true } });
+  const after = await dispatch('POST', '/api/aura/proactive/evaluate', { body: { pendingTasks: [{ id: 't', title: 'Chai', runAt: T0 }] } });
+  assert.ok(after.body.candidates.length >= 1);
+  assert.equal(after.body.privateAccess, false);
+
+  const created = await dispatch('POST', '/api/aura/study/session', { body: { topic: 'Algebra', cameraPermission: 'denied' } });
+  assert.equal(created.body.session.topic, 'Algebra');
+  const id = created.body.session.id;
+  const ocr = await dispatch('POST', `/api/aura/study/${id}/note`, { body: { text: 'scanned', source: 'ocr' } });
+  assert.equal(ocr.statusCode, 400);
+  await dispatch('POST', `/api/aura/study/${id}/note`, { body: { text: 'Quadratic equations have the form ax squared plus bx plus c.' } });
+  const summary = await dispatch('POST', `/api/aura/study/${id}/summary`);
+  assert.match(summary.body.summary, /Algebra/);
+  const quiz = await dispatch('POST', `/api/aura/study/${id}/quiz`, { body: { count: 2 } });
+  assert.equal(quiz.body.questions.length, 1);
+  assert.equal(quiz.body.questions[0].expected, undefined);
+});

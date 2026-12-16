@@ -15,8 +15,8 @@
 | 7 | AI Brain / multi-step execution | `AURA-AI-BRAIN-REPORT.md`, `brain.ts`, `AuraBrain.kt`, 5 additive routes | lint ✅ · 48/48 tests ✅ · verified-only state machine, bounded retries/cancellation/compression | tag `aura-phase7-checkpoint` |
 | 8 | Voice engine (Hey Zoya) | `AURA-AI-VOICE-REPORT.md`, `voice.ts`, `AuraVoice.kt`, `AURA_VOICE` shim, JARVIS wake phrases extended (not replaced), 4 routes | lint ✅ · 53/53 tests ✅ · native static ✅ · **device QA pending** | tag `aura-phase8-checkpoint` |
 | 9 | Screen intelligence | `AURA-AI-SCREEN-REPORT.md`, `screen.ts`, `AuraScreenGuard.kt`, 4 additive routes; JARVIS AccessibilityService preserved | lint ✅ · 58/58 tests ✅ · auth/payment/sensitive guards + action verification | tag `aura-phase9-checkpoint` |
-| 10 | Proactive intelligence | ⏸ | — | — |
-| 11 | Study Mode | ⏸ | — | — |
+| 10 | Proactive intelligence | `AURA-AI-PROACTIVE-STUDY-REPORT.md`, `proactive.ts`, `AuraProactive.kt`, 4 additive routes | lint ✅ · 62/62 tests ✅ · silence never grants private access | tag `aura-phase10-checkpoint` |
+| 11 | Study Mode | `AURA-AI-PROACTIVE-STUDY-REPORT.md`, `study.ts`, `AuraStudyGuard.kt`, 7 additive routes | lint ✅ · 62/62 tests ✅ · camera gate + active-assessment answer block | tag `aura-phase11-checkpoint` |
 | 12 | Security + backend | ⏸ | — | — |
 | 13 | Subscription + admin | ⏸ | — | — |
 | 14 | Performance | ⏸ | — | — |

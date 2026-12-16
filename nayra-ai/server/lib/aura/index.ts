@@ -8,3 +8,5 @@ export * from './tools';
 export * from './brain';
 export * from './voice';
 export * from './screen';
+export * from './proactive';
+export * from './study';

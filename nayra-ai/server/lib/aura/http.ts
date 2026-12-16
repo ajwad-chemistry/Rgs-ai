@@ -31,6 +31,25 @@ import {
   type ScreenSnapshot,
 } from './screen';
 import {
+  PROACTIVE_POLICY,
+  SILENCE_RULE,
+  canAccessPrivateData,
+  emptyConsent,
+  evaluateProactive,
+  grantConsent,
+  isConsentActive,
+  type ProactiveConsent,
+} from './proactive';
+import {
+  STUDY_POLICY,
+  addStudyNote,
+  answerStudyQuestion,
+  buildStudySummary,
+  generateStudyQuiz,
+  startStudySession,
+  type StudySession,
+} from './study';
+import {
   assertSilentAllowed,
   cancelTask,
   executeTask,
@@ -70,6 +89,8 @@ export interface AuraHttpContext {
   brainReasoner?: BrainReasoner;
   /** In-memory voice session state (Phase 8; not persisted). */
   voiceSessions?: Map<string, VoiceSessionState>;
+  proactiveConsents?: Map<string, ProactiveConsent>;
+  studySessions?: Map<string, StudySession>;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
@@ -598,5 +619,126 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     if (before.error || after.error) { res.status(400).json({ error: before.error || after.error }); return; }
     const result = verifyScreenAction(before.snapshot as ScreenSnapshot, after.snapshot as ScreenSnapshot, String(body.expectedText ?? ''));
     res.status(result.verified ? 200 : 422).json(result);
+  });
+
+  // --------------------------------- Phase 10: proactive intelligence --
+  const consents = ctx.proactiveConsents ?? new Map<string, ProactiveConsent>();
+  const consentFor = (uid: string) => consents.get(uid) ?? emptyConsent();
+
+  app.get('/api/aura/proactive/policy', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ policy: PROACTIVE_POLICY, rule: SILENCE_RULE });
+  });
+
+  app.get('/api/aura/proactive/status', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const consent = consentFor(actorUid(actor));
+    res.json({ consent, active: isConsentActive(consent, ctx.now()), policy: PROACTIVE_POLICY });
+  });
+
+  app.post('/api/aura/proactive/consent', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const revoke = body.revoke === true;
+    const consent = revoke ? emptyConsent() : grantConsent(body, ctx.now());
+    consents.set(actorUid(actor), consent);
+    auraAudit.record({ actor: actorUid(actor), action: 'proactive.consent', source: 'security', detail: revoke ? 'revoked' : 'explicit grant' });
+    res.json({ consent, active: isConsentActive(consent, ctx.now()) });
+  });
+
+  app.post('/api/aura/proactive/evaluate', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const tasks = Array.isArray(body.pendingTasks) ? body.pendingTasks as Array<{ id: string; title: string; runAt: number }> : [];
+    const result = evaluateProactive(consentFor(actorUid(actor)), {
+      now: ctx.now(),
+      pendingTasks: tasks,
+      quietHours: body.quietHours as { startHour: number; endHour: number } | undefined,
+      lastSuggestionAt: typeof body.lastSuggestionAt === 'number' ? body.lastSuggestionAt : undefined,
+    });
+    const privateAccess = canAccessPrivateData(consentFor(actorUid(actor)), ctx.now(), body.eventSource === 'explicit' ? 'explicit' : 'unknown');
+    res.json({ ...result, privateAccess, silenceGrantsNothing: true });
+  });
+
+  // ------------------------------------------ Phase 11: Study Mode --
+  const studies = ctx.studySessions ?? new Map<string, StudySession>();
+
+  app.get('/api/aura/study/policy', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json(STUDY_POLICY);
+  });
+
+  app.post('/api/aura/study/session', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const session = startStudySession(ctx.makeId('study'), String(body.topic ?? ''), {
+      cameraPermission: body.cameraPermission === 'granted' ? 'granted' : body.cameraPermission === 'denied' ? 'denied' : 'unknown',
+      activeAssessment: body.activeAssessment === true,
+      now: ctx.now(),
+    });
+    studies.set(session.id, session);
+    res.json({ session, policy: STUDY_POLICY });
+  });
+
+  app.get('/api/aura/study/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const session = studies.get(req.params.id);
+    if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
+    res.json({ session });
+  });
+
+  app.post('/api/aura/study/:id/note', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const session = studies.get(req.params.id);
+    if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const source = body.source === 'ocr' ? 'ocr' : body.source === 'summary' ? 'summary' : 'typed';
+    const result = addStudyNote(session, ctx.makeId('note'), String(body.text ?? ''), source, ctx.now());
+    if (result.error) { res.status(400).json({ error: result.error }); return; }
+    studies.set(session.id, result.session);
+    res.json({ session: result.session });
+  });
+
+  app.post('/api/aura/study/:id/summary', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const session = studies.get(req.params.id);
+    if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
+    const result = buildStudySummary(session, ctx.now());
+    if (result.error) { res.status(400).json({ error: result.error }); return; }
+    studies.set(session.id, result.session);
+    res.json({ summary: result.summary, session: result.session });
+  });
+
+  app.post('/api/aura/study/:id/quiz', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const session = studies.get(req.params.id);
+    if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = generateStudyQuiz(session, typeof body.count === 'number' ? body.count : 3, ctx.now());
+    if (result.error) { res.status(400).json({ error: result.error }); return; }
+    studies.set(session.id, result.session);
+    res.json({ questions: result.questions, note: 'Answers are never returned by this endpoint.', session: result.session });
+  });
+
+  app.post('/api/aura/study/:id/answer', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const session = studies.get(req.params.id);
+    if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = answerStudyQuestion(session, String(body.questionId ?? ''), String(body.answer ?? ''), ctx.now());
+    if (result.error) { res.status(404).json({ error: result.error }); return; }
+    studies.set(session.id, result.session);
+    res.json({ feedback: result.feedback, correct: result.correct, session: result.session });
   });
 }
