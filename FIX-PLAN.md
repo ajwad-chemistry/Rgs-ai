@@ -32,7 +32,7 @@
    - `configResponse()` injects `NAYRA_BACKEND_READY` and a setup message.
    - If chat fails because no backend is set, Maya now **speaks**: *"Backend connect nahi hai. ⚙ Settings mein HTTPS API URL daalein, phir mic dabayein."* and shows the same text in chat.
 5. **Delivery**
-   - GitHub Actions rebuilds the APK, attaches it to a Release + artifact, and the APK is mirrored to Dropbox.
+   - GitHub Actions rebuild succeeded: run `49889168739`, release tag [`nayra-apk-49889168739`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49889168739). The APK is attached to the Release + Actions artifact and mirrored to Dropbox.
 
 ### Phase 1 acceptance checks
 - App opens to a visible crimson UI even if JS errors occur.

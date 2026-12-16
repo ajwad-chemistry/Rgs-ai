@@ -20,7 +20,7 @@
 
 **Direct download:**
 
-- GitHub Release: [github.com/ajwad-chemistry/Rgs-ai/releases](https://github.com/ajwad-chemistry/Rgs-ai/releases) → newest **NAYRA AI debug APK** pre-release → `nayra-ai-debug.apk`. The successful build for this session is run `49754618102` / tag [`nayra-apk-49754618102`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49754618102). A `nayra-ai-debug.apk.sha256` checksum is attached too.
+- GitHub Release: [github.com/ajwad-chemistry/Rgs-ai/releases](https://github.com/ajwad-chemistry/Rgs-ai/releases) → newest **NAYRA AI debug APK** pre-release → `nayra-ai-debug.apk`. The **v2 fixed build** is run `49889168739` / tag [`nayra-apk-49889168739`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49889168739). A `nayra-ai-debug.apk.sha256` checksum is attached too.
 - Dropbox mirror: [nayra-ai-debug.apk](https://www.dropbox.com/scl/fi/tm8lsumvdphad1t4od249/nayra-ai-debug.apk?rlkey=l22w1jvzgabzxshp2nevpocw4&dl=1) (use `dl=1` for a direct download).
 
 The workflow runs automatically on pushes to `arena/**` that touch `nayra-ai/`, `android/`, `sources/`, or the workflow file. It can also be started manually:
@@ -32,7 +32,7 @@ gh run list --workflow "Build NAYRA AI APK"
 gh run download <run-id> --name nayra-ai-debug-apk
 ```
 
-You can also open the run in the GitHub UI and download the **`nayra-ai-debug-apk`** artifact. In this workspace the same file is at `build-artifacts/nayra-ai-debug.apk` (SHA-256 `26c3bab47678288a36c794410e348e552673b750eb6bb791968457da199ef49f`).
+You can also open the run in the GitHub UI and download the **`nayra-ai-debug-apk`** artifact. In this workspace the same v2 file is at `build-artifacts/nayra-ai-debug.apk` (SHA-256 `65967d3f54a39be2fc73ba0cf2960ba08b70bc318096ec5e3d48f9c61f1d103f`).
 
 > This is a **debug-signed** APK, suitable for sideloading/testing. For Play Store or production distribution, generate your own release keystore and sign a release build.
 
