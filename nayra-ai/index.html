@@ -851,6 +851,40 @@
       transform: scale(.93);
     }
 
+    /* Visible connection / setup banner (never let the app look dead) */
+    .connection-banner {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(38, 6, 6, .97);
+      border-bottom: 1px solid rgba(255, 90, 70, .55);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: .02em;
+    }
+    .connection-banner.show { display: flex; }
+    .connection-banner button {
+      flex: 0 0 auto;
+      border: 1px solid rgba(255, 120, 100, .7);
+      border-radius: 999px;
+      background: rgba(255, 45, 26, .18);
+      color: var(--text);
+      font: 800 10px var(--font-ui);
+      letter-spacing: .08em;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
     /* Boot Splash V2 */
     .boot-splash {
       position: fixed;
@@ -2052,6 +2086,10 @@
   </style>
 </head>
 <body>
+  <div class="connection-banner" id="connection-banner" role="status">
+    <span id="connection-banner-text">⚠ Backend connect nahi hai.</span>
+    <button type="button" id="connection-banner-settings">⚙ SETTINGS</button>
+  </div>
   <canvas id="bg-canvas" aria-hidden="true"></canvas>
 
   <div class="boot-splash" id="boot-splash" aria-hidden="true">
@@ -2372,6 +2410,46 @@
     </div>
   </div>
 
+  <script>
+    // Runs BEFORE the main app script. If anything throws, the UI is still revealed.
+    (function () {
+      function reveal() {
+        try {
+          var hero = document.querySelector('.hero-wrap');
+          var splash = document.getElementById('boot-splash');
+          if (hero) hero.classList.add('entered');
+          if (splash) { splash.classList.add('fade-out'); splash.style.display = 'none'; }
+        } catch (_) {}
+      }
+      window.NAYRA_REVEAL_UI = reveal;
+      window.addEventListener('error', reveal);
+      window.setTimeout(reveal, 2200);
+
+      function updateBanner() {
+        try {
+          var banner = document.getElementById('connection-banner');
+          var label = document.getElementById('connection-banner-text');
+          var ready = window.NAYRA_BACKEND_READY !== false;
+          if (banner) banner.classList.toggle('show', !ready);
+          if (label && !ready) {
+            label.textContent = '⚠ Backend connect nahi hai — AI jawab ke liye ⚙ Settings mein HTTPS URL daalein.';
+          }
+        } catch (_) {}
+      }
+      window.NAYRA_UPDATE_CONNECTION_UI = updateBanner;
+      window.addEventListener('nayra:cloud-ready', updateBanner);
+      window.setTimeout(updateBanner, 400);
+
+      var btn = document.getElementById('connection-banner-settings');
+      if (btn) btn.addEventListener('click', function () {
+        if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.openSettings) {
+          window.NAYRA_NATIVE.openSettings();
+        } else {
+          alert('App ke ⚙ SETTINGS button se HTTPS backend URL set karein.');
+        }
+      });
+    })();
+  </script>
   <script src="./nayra-config.js"></script>
   <script type="module" src="/src/main.tsx"></script>
   <script>
@@ -5709,6 +5787,18 @@
         history: [],
         lastTranscript: '',
         recordTimer: 0,
+        onNativeVoiceResult(text) {
+          const clean = String(text || '').trim();
+          if (!clean) {
+            this.active = false;
+            setState('idle');
+            return;
+          }
+          this.lastTranscript = clean;
+          setTicker('YOU: ' + clean.toUpperCase().slice(0, 48));
+          this.cleanupCapture();
+          this.submitPrompt(clean);
+        },
         async startListening() {
           if (this.active) {
             if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.isLiveVoiceActive && window.NAYRA_CLOUD.isLiveVoiceActive()) {
@@ -5724,6 +5814,15 @@
           this.active = true;
           this.lastTranscript = '';
           setState('listening');
+
+          // Android WebView has no SpeechRecognition API: use the native bridge.
+          if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.startListening) {
+            try {
+              setTicker('NATIVE MIC · SPEAK NOW');
+              window.NAYRA_NATIVE.startListening();
+              return;
+            } catch (_) {}
+          }
 
           if (localStorage.getItem('nayra_live_ws') === 'true' && window.NAYRA_CLOUD && window.NAYRA_CLOUD.startLiveVoice) {
             try {
@@ -6033,12 +6132,33 @@
           } catch (err) {
             showChatTyping(false);
             if (err && err.name === 'AbortError') return;
-            this.handleError(err && err.message ? err.message : 'Assistant error');
+            const offline = window.NAYRA_BACKEND_READY === false;
+            const msg = offline
+              ? 'Backend connect nahi hai. ⚙ Settings mein HTTPS API URL daalein, phir mic dabayein.'
+              : (err && err.message ? err.message : 'Assistant error');
+            this.handleError(msg);
+            if (offline && soundEnabled && window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
+              try { window.NAYRA_NATIVE.speak(msg); } catch (_) {}
+            }
           }
         },
         speakFallback(text) {
           return new Promise((resolve) => {
-            if (!soundEnabled || !('speechSynthesis' in window)) {
+            if (!soundEnabled) {
+              const hold = Math.min(4500, Math.max(1600, text.length * 48));
+              window.setTimeout(resolve, hold);
+              return;
+            }
+            // WebView speechSynthesis is unreliable/offline: prefer native TTS.
+            if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
+              try {
+                window.NAYRA_NATIVE.speak(String(text).slice(0, 750));
+                const hold = Math.min(6500, Math.max(1800, text.length * 55));
+                window.setTimeout(resolve, hold);
+                return;
+              } catch (_) {}
+            }
+            if (!('speechSynthesis' in window)) {
               const hold = Math.min(4500, Math.max(1600, text.length * 48));
               window.setTimeout(resolve, hold);
               return;
@@ -6082,9 +6202,21 @@
           }
           this.cleanupCapture();
           audioCtrl.stopPlayback();
+          if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.stopSpeaking) {
+            try { window.NAYRA_NATIVE.stopSpeaking(); } catch (_) {}
+          }
           if (!keepState && currentState !== 'idle') {
             setState('idle');
           }
+        }
+      };
+
+      window.NAYRA_NATIVE_HOOKS = {
+        onVoiceResult: function (text) { voiceCtrl.onNativeVoiceResult(text); },
+        onVoiceStatus: function (msg) { setTicker(String(msg || '').toUpperCase().slice(0, 64)); },
+        onVoiceError: function (msg) {
+          setTicker('MIC ERROR · ' + String(msg || '').toUpperCase().slice(0, 40));
+          voiceCtrl.cancelAll();
         }
       };
 
@@ -7507,16 +7639,24 @@
       });
 
       function boot() {
-        syncReducedMotion();
-        buildWaveform(waveBarCount);
-        applyStagedDOM(STATES.idle, 0);
-        applyStagedDOM(STATES.idle, 1);
-        applyStagedDOM(STATES.idle, 2);
-        resizeCanvas();
-        startLoop();
-        playBootSequence(true);
-        pwaCtrl.init();
-        mayaCtrl.init();
+        try {
+          syncReducedMotion();
+          buildWaveform(waveBarCount);
+          applyStagedDOM(STATES.idle, 0);
+          applyStagedDOM(STATES.idle, 1);
+          applyStagedDOM(STATES.idle, 2);
+          resizeCanvas();
+          startLoop();
+          playBootSequence(true);
+          pwaCtrl.init();
+          mayaCtrl.init();
+        } catch (err) {
+          console.error('NAYRA boot error', err);
+          try { finishBootSplash(); } catch (_) {}
+          try { setTicker('UI RECOVERED · CHECK ⚙ SETTINGS'); } catch (_) {}
+        } finally {
+          if (window.NAYRA_REVEAL_UI) window.NAYRA_REVEAL_UI();
+        }
       }
 
       boot();

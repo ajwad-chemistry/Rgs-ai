@@ -1,6 +1,9 @@
-// NAYRA AI — Android WebView shell
-// Serves the bundled PWA over a secure AssetLoader origin, keeps mic permission
-// handling, and lets the operator point the app at a hosted backend/HTTPS app.
+// NAYRA AI — Android WebView shell (v2)
+// Fixes the black-screen / silent-voice / invisible-settings complaints:
+//  * always-visible SETTINGS button + first-run connection dialog
+//  * explicit microphone permission button
+//  * native SpeechRecognizer + TextToSpeech bridges (WebView lacks both)
+//  * backend-ready flag injected into the page so the UI can warn the user
 
 package ai.nayra.app
 
@@ -12,11 +15,17 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,6 +33,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -38,6 +48,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -48,6 +59,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "nayra_settings"
         private const val KEY_APP_URL = "app_url"
         private const val KEY_API_BASE = "api_base"
+        private const val KEY_SETUP_SHOWN = "setup_shown"
     }
 
     private lateinit var webView: WebView
@@ -56,12 +68,24 @@ class MainActivity : AppCompatActivity() {
     private var pendingPermissionRequest: PermissionRequest? = null
     private var currentAppUrl: String = ""
     private var currentApiBase: String = ""
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var speechRecognizer: SpeechRecognizer? = null
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val req = pendingPermissionRequest
             pendingPermissionRequest = null
             if (granted && req != null) req.grant(req.resources) else req?.deny()
+        }
+
+    private val explicitMicLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            Toast.makeText(
+                this,
+                if (granted) "🎤 Mic permission granted" else "🎤 Mic permission denied",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -79,6 +103,14 @@ class MainActivity : AppCompatActivity() {
         currentAppUrl = prefs.getString(KEY_APP_URL, BuildConfig.DEFAULT_APP_URL) ?: ""
         currentApiBase = prefs.getString(KEY_API_BASE, "") ?: ""
 
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.language = Locale.getDefault()
+                tts?.setSpeechRate(1.02f)
+            }
+        }
+
         assetLoader = WebViewAssetLoader.Builder()
             .setDomain(ASSET_HOST)
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -94,19 +126,24 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(webView)
 
-        // Small, unobtrusive settings affordance (the app has no action bar).
+        // Clearly visible, labelled settings button (the old ⚙ was almost invisible).
         val settingsButton = TextView(this).apply {
-            text = "⚙"
-            textSize = 22f
-            setTextColor(Color.argb(150, 255, 255, 255))
-            contentDescription = "NAYRA connection settings"
-            setPadding(18, 10, 18, 10)
+            text = "⚙ SETTINGS"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            contentDescription = "NAYRA connection and microphone settings"
+            background = GradientDrawable().apply {
+                setColor(Color.argb(235, 70, 10, 10))
+                cornerRadius = 24f
+                setStroke(1, Color.argb(210, 255, 110, 90))
+            }
+            setPadding(20, 10, 20, 10)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END
             ).apply {
-                topMargin = 28
+                topMargin = 36
                 marginEnd = 12
             }
             setOnClickListener { showSettingsDialog() }
@@ -123,9 +160,10 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = "$userAgentString NAYRAAndroid/1.0"
+            userAgentString = "$userAgentString NAYRAAndroid/2.0"
         }
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+        webView.addJavascriptInterface(NativeBridge(), "NAYRA_NATIVE")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -133,8 +171,6 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest
             ): WebResourceResponse? {
                 val url = request.url
-                // Generated at runtime so the bundled UI can call a remote API
-                // without shipping a hard-coded host inside the APK assets.
                 if (url.host == ASSET_HOST && url.path == CONFIG_PATH) return configResponse()
                 return assetLoader.shouldInterceptRequest(url)
             }
@@ -179,6 +215,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         loadCurrentTarget()
+
+        // First run: do NOT drop the user onto a silent black screen.
+        if (!prefs.getBoolean(KEY_SETUP_SHOWN, false) &&
+            currentAppUrl.isEmpty() && currentApiBase.isEmpty()
+        ) {
+            prefs.edit().putBoolean(KEY_SETUP_SHOWN, true).apply()
+            webView.postDelayed({ showSettingsDialog() }, 900)
+        }
     }
 
     private fun loadCurrentTarget() {
@@ -191,9 +235,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun configResponse(): WebResourceResponse {
         val safeBase = JSONObject.quote(currentApiBase)
+        val backendReady = currentApiBase.isNotEmpty() || isValidHttpsUrl(currentAppUrl)
+        val setupMessage = if (backendReady) "" else
+            "Backend connect nahi hai. Settings mein HTTPS URL daalein."
         val script = """
             window.NAYRA_API_BASE = $safeBase;
             window.NAYRA_WS_BASE = $safeBase;
+            window.NAYRA_BACKEND_READY = $backendReady;
+            window.NAYRA_SETUP_MESSAGE = ${JSONObject.quote(setupMessage)};
+            window.NAYRA_NATIVE_HOOKS = window.NAYRA_NATIVE_HOOKS || {};
             window.NAYRA_RESOLVE_URL = function (url) {
               var b = window.NAYRA_API_BASE;
               if (!b || typeof url !== 'string' || url.charAt(0) !== '/') return url;
@@ -213,6 +263,28 @@ class MainActivity : AppCompatActivity() {
             ),
             ByteArrayInputStream(script.toByteArray(Charsets.UTF_8))
         )
+    }
+
+    private fun isAssetOrigin(): Boolean =
+        webView.url?.startsWith("https://$ASSET_HOST") == true
+
+    private fun callJsHook(method: String, arg: String) {
+        val safe = JSONObject.quote(arg)
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.NAYRA_NATIVE_HOOKS && window.NAYRA_NATIVE_HOOKS.$method && window.NAYRA_NATIVE_HOOKS.$method($safe)",
+                null
+            )
+        }
+    }
+
+    private fun stopListeningInternal() {
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
     }
 
     private fun handleNavigation(uri: Uri): Boolean {
@@ -252,6 +324,10 @@ class MainActivity : AppCompatActivity() {
         return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
     }
 
+    private fun micGranted(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
     private fun showSettingsDialog() {
         val appInput = EditText(this).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
@@ -263,9 +339,28 @@ class MainActivity : AppCompatActivity() {
             setText(currentApiBase)
             hint = "https://your-api-host.example (optional)"
         }
+
+        val permissionText = TextView(this).apply {
+            text = if (micGranted()) "🎤 Mic: granted" else "🎤 Mic: NOT granted — tap below"
+            setTextColor(
+                if (micGranted()) Color.argb(220, 130, 255, 170)
+                else Color.argb(240, 255, 150, 130)
+            )
+            setPadding(0, 8, 0, 8)
+        }
+        val grantButton = Button(this).apply {
+            text = "Grant microphone permission"
+            setOnClickListener { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
+            setPadding(48, 20, 48, 8)
+            addView(TextView(this@MainActivity).apply {
+                text = "AI ka jawab tabhi aayega jab HTTPS backend URL set hoga. " +
+                    "Bundled app mic + awaaz test offline bhi karta hai."
+                setPadding(0, 0, 0, 14)
+            })
             addView(TextView(this@MainActivity).apply {
                 text = "Page URL (empty = bundled offline app)"
             })
@@ -287,10 +382,12 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
             )
+            addView(permissionText)
+            addView(grantButton)
         }
 
         AlertDialog.Builder(this)
-            .setTitle("NAYRA connection")
+            .setTitle("NAYRA connection / mic")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
                 val app = appInput.text.toString().trim()
@@ -309,6 +406,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit()
                     .putString(KEY_APP_URL, app)
                     .putString(KEY_API_BASE, api)
+                    .putBoolean(KEY_SETUP_SHOWN, true)
                     .apply()
                 loadCurrentTarget()
             }
@@ -318,6 +416,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit()
                     .putString(KEY_APP_URL, "")
                     .putString(KEY_API_BASE, "")
+                    .putBoolean(KEY_SETUP_SHOWN, true)
                     .apply()
                 loadCurrentTarget()
             }
@@ -334,7 +433,101 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         pendingPermissionRequest?.deny()
         pendingPermissionRequest = null
+        stopListeningInternal()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        webView.removeJavascriptInterface("NAYRA_NATIVE")
         webView.destroy()
         super.onDestroy()
+    }
+
+    /** Exposed only to the bundled app origin; gives WebView a real mic + voice. */
+    inner class NativeBridge {
+        @JavascriptInterface
+        fun openSettings() {
+            runOnUiThread { showSettingsDialog() }
+        }
+
+        @JavascriptInterface
+        fun speak(text: String) {
+            if (!isAssetOrigin() || text.isBlank() || !ttsReady) return
+            runOnUiThread {
+                tts?.speak(text.take(750), TextToSpeech.QUEUE_FLUSH, null, "nayra")
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeaking() {
+            if (!isAssetOrigin()) return
+            runOnUiThread { tts?.stop() }
+        }
+
+        @JavascriptInterface
+        fun startListening() {
+            if (!isAssetOrigin()) return
+            runOnUiThread {
+                if (!micGranted()) {
+                    callJsHook("onVoiceError", "Mic permission needed")
+                    explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    return@runOnUiThread
+                }
+                stopListeningInternal()
+                try {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(
+                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                        )
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    }
+                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this@MainActivity)
+                        .apply {
+                            setRecognitionListener(object : RecognitionListener {
+                                override fun onReadyForSpeech(params: Bundle?) {
+                                    callJsHook("onVoiceStatus", "LISTENING · SPEAK NOW")
+                                }
+                                override fun onBeginningOfSpeech() {}
+                                override fun onRmsChanged(rmsdB: Float) {}
+                                override fun onBufferReceived(buffer: ByteArray?) {}
+                                override fun onEndOfSpeech() {}
+                                override fun onError(error: Int) {
+                                    callJsHook("onVoiceError", "Voice error $error")
+                                }
+                                override fun onResults(results: Bundle?) {
+                                    val matches = results?.getStringArrayList(
+                                        SpeechRecognizer.RESULTS_RECOGNITION
+                                    )
+                                    val text = matches?.firstOrNull().orEmpty()
+                                    if (text.isNotBlank()) callJsHook("onVoiceResult", text)
+                                    else callJsHook("onVoiceError", "No speech heard")
+                                }
+                                override fun onPartialResults(partialResults: Bundle?) {
+                                    val matches = partialResults?.getStringArrayList(
+                                        SpeechRecognizer.RESULTS_RECOGNITION
+                                    )
+                                    val text = matches?.firstOrNull().orEmpty()
+                                    if (text.isNotBlank()) callJsHook("onVoiceStatus", "YOU: $text")
+                                }
+                                override fun onEvent(eventType: Int, params: Bundle?) {}
+                            })
+                            startListening(intent)
+                        }
+                } catch (e: Exception) {
+                    callJsHook("onVoiceError", "SpeechRecognizer unavailable")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopListening() {
+            if (!isAssetOrigin()) return
+            runOnUiThread { stopListeningInternal() }
+        }
     }
 }

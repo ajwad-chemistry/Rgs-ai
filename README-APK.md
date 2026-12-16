@@ -2,6 +2,8 @@
 
 **Roman Urdu TL;DR:** Dropbox wali `nayra-android-pwa-source.zip` ko deep-scan karke bugs fix kiye, source is repo mein `nayra-ai/` mein hai, aur ek native Android WebView wrapper `android/` mein add kiya. GitHub Actions (`.github/workflows/build-apk.yml`) web app build karke **debug-signed `nayra-ai-debug.apk`** artifact banata hai. APK ke andar ⚙ settings se aap apna HTTPS backend / hosted app URL de sakte hain. AI chat ke liye backend + provider API keys chahiye; sirf APK se AI offline kaam nahi karega.
 
+> **v2 fix (user report ke baad):** black-screen fail-safe, visible **⚙ SETTINGS** button, first-run connection dialog, explicit mic-permission button, native `SpeechRecognizer` + `TextToSpeech` bridges, connection banner, aur backend na hone par awaaz mein wazeh setup message. Poori root-cause list + aage ka plan [`FIX-PLAN.md`](FIX-PLAN.md) mein hai. Maine v1 ko "ready" kehna galat tha — wo *buildable* tha, *usable out-of-the-box* nahi.
+
 ---
 
 ## 1. What is where
@@ -38,10 +40,12 @@ You can also open the run in the GitHub UI and download the **`nayra-ai-debug-ap
 
 The bundled UI works offline (design, animations, local controls), but chat, voice, memory, tasks and provider calls need the Express backend from `nayra-ai/server.ts` plus at least one configured AI provider key.
 
-Open the app and tap the small **⚙** button (top-right). You have two options:
+Open the app and tap the clearly visible **⚙ SETTINGS** button (top-right) — it also opens automatically on first launch. You have two options:
 
 1. **Page URL** — enter the full HTTPS URL where you deployed this web app + backend. The WebView loads that URL directly and all `/api/*` and `/ws/*` calls are same-origin.
 2. **API base URL** — leave Page URL empty (bundled offline shell) and enter only the HTTPS backend origin, e.g. `https://api.example.com`. The APK injects this into `nayra-config.js` and rewrites `/api/*` + `/ws/*` to that host.
+
+The same dialog has a **Grant microphone permission** button. Even with no backend, tapping the mic now uses Android's native speech recognizer and Maya speaks the setup hint through native TTS — so the app is no longer silent/black out of the box.
 
 For option 2, the backend must allow the APK origin:
 

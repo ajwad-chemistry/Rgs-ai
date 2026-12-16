@@ -7,6 +7,8 @@
   if (base && base.charAt(base.length - 1) !== '/') base += '/';
   window.NAYRA_API_BASE = base;
   window.NAYRA_WS_BASE = window.NAYRA_WS_BASE || base;
+  window.NAYRA_BACKEND_READY = true;
+  window.NAYRA_NATIVE_HOOKS = window.NAYRA_NATIVE_HOOKS || {};
   window.NAYRA_RESOLVE_URL = function (url) {
     var b = window.NAYRA_API_BASE;
     if (!b || typeof url !== 'string' || url.charAt(0) !== '/') return url;

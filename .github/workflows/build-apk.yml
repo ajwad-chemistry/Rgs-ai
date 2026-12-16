@@ -106,6 +106,16 @@ jobs:
             --notes "Automated debug-signed APK built from ${{ github.sha }}. See README-APK.md for setup, bug fixes and limitations." \
             --prerelease
 
+      - name: Attach APK payload to branch for retrieval
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f nayra-ai-debug.apk
+          git commit -m "chore: attach v2 debug APK payload [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
