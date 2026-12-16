@@ -28,6 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NAYRA_APP_URL: ${{ github.event.inputs.app_url || '' }}
+      # ubuntu-latest runners ship with the Android SDK here. Using the
+      # preinstalled SDK avoids the deprecated setup-android action, which
+      # still tries to install the removed `tools` package.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout
@@ -66,13 +71,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Ensure Android 35 platform is available
+      - name: Configure Android SDK 35
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
-          yes | sdkmanager --licenses > /dev/null || true
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+          "$SDKMANAGER" --list_installed | grep -E 'platforms;android-35|build-tools;35.0.0' || true
 
       - name: Build debug APK
         working-directory: android
