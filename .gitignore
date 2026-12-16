@@ -25,3 +25,10 @@ android/app/src/main/assets/*
 *.jks
 *.keystore
 build-artifacts/
+
+# Large Vosk model from the JARVIS engine archive: restore from the tracked ZIP
+aura-engine/app/src/main/assets/model-spk/final.ext.raw
+aura-engine/.gradle/
+aura-engine/local.properties
+aura-engine/build/
+aura-engine/app/build/

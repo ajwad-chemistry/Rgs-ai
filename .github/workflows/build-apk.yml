@@ -1,18 +1,18 @@
-name: Build NAYRA AI APK
+name: Build AURA AI APK (manual authorization only)
 
+# AURA AI upgrade policy (owner instruction, 2026-12-16):
+#   "Is bar mere se puchhe bagar apk na bana na ok"
+# An APK/AAB may ONLY be produced by a deliberate workflow_dispatch with the
+# literal confirmation token BUILD. A normal `git push` must never build one.
 on:
-  push:
-    branches:
-      - 'arena/**'
-    paths:
-      - 'nayra-ai/**'
-      - 'android/**'
-      - 'sources/**'
-      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
     inputs:
+      confirm_build:
+        description: 'Type BUILD to explicitly authorize an APK build'
+        required: true
+        default: ''
       app_url:
-        description: 'Optional HTTPS URL of a hosted NAYRA page (baked in as the default)'
+        description: 'Optional HTTPS URL of a hosted AURA page (baked in as the default)'
         required: false
         default: ''
 
@@ -25,6 +25,8 @@ concurrency:
 
 jobs:
   build:
+    # Hard guard: even a misconfigured dispatch cannot build an APK.
+    if: ${{ github.event.inputs.confirm_build == 'BUILD' }}
     runs-on: ubuntu-latest
     env:
       NAYRA_APP_URL: ${{ github.event.inputs.app_url || '' }}
@@ -90,28 +92,28 @@ jobs:
 
       - name: Collect APK + checksum
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk nayra-ai-debug.apk
-          sha256sum nayra-ai-debug.apk > nayra-ai-debug.apk.sha256
-          ls -lh nayra-ai-debug.apk nayra-ai-debug.apk.sha256
+          cp android/app/build/outputs/apk/debug/app-debug.apk aura-ai-debug.apk
+          sha256sum aura-ai-debug.apk > aura-ai-debug.apk.sha256
+          ls -lh aura-ai-debug.apk aura-ai-debug.apk.sha256
 
       - name: Publish APK as a GitHub Release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="nayra-apk-${{ github.run_id }}"
+          TAG="aura-apk-${{ github.run_id }}"
           gh release create "$TAG" \
-            nayra-ai-debug.apk nayra-ai-debug.apk.sha256 \
+            aura-ai-debug.apk aura-ai-debug.apk.sha256 \
             --target "${{ github.sha }}" \
-            --title "NAYRA AI debug APK (run ${{ github.run_number }})" \
-            --notes "Automated debug-signed APK built from ${{ github.sha }}. See README-APK.md for setup, bug fixes and limitations." \
+            --title "AURA AI debug APK (run ${{ github.run_number }})" \
+            --notes "Manually authorized debug-signed APK built from ${{ github.sha }}. See AURA-AI-ARCHITECTURE.md and AURA-AI-TEST-RESULTS.md." \
             --prerelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nayra-ai-debug-apk
+          name: aura-ai-debug-apk
           path: |
-            nayra-ai-debug.apk
-            nayra-ai-debug.apk.sha256
+            aura-ai-debug.apk
+            aura-ai-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
