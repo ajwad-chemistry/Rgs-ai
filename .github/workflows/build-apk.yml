@@ -17,7 +17,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -33,6 +33,7 @@ jobs:
       # still tries to install the removed `tools` package.
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GH_REPO: ${{ github.repository }}
 
     steps:
       - name: Checkout
@@ -92,6 +93,18 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk nayra-ai-debug.apk
           sha256sum nayra-ai-debug.apk > nayra-ai-debug.apk.sha256
           ls -lh nayra-ai-debug.apk nayra-ai-debug.apk.sha256
+
+      - name: Publish APK as a GitHub Release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="nayra-apk-${{ github.run_id }}"
+          gh release create "$TAG" \
+            nayra-ai-debug.apk nayra-ai-debug.apk.sha256 \
+            --target "${{ github.sha }}" \
+            --title "NAYRA AI debug APK (run ${{ github.run_number }})" \
+            --notes "Automated debug-signed APK built from ${{ github.sha }}. See README-APK.md for setup, bug fixes and limitations." \
+            --prerelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
