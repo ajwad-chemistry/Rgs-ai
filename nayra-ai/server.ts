@@ -63,6 +63,7 @@ import {
   isAuraMode,
   normalizeAuraMode,
 } from './server/lib/aura/index';
+import { registerAuraRoutes } from './server/lib/aura/http';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2563,6 +2564,16 @@ async function startServer() {
       const info = extractApiError(err);
       res.status(info.status).json({ error: info.message });
     }
+  });
+
+  // AURA AI: additive /api/aura/* routes (Phase 4+). Registered after all
+  // original endpoints and before the JSON 404 handler.
+  registerAuraRoutes(app, {
+    store: store as unknown as Record<string, any>,
+    saveStore,
+    resolveActor: resolveActorOrRespond401,
+    makeId,
+    now: () => Date.now(),
   });
 
   // Unknown API routes must return JSON, never the SPA index.html fallback.

@@ -135,3 +135,231 @@ test('free subscription policy and bounded limits', () => {
   assert.ok(AURA_CONFIG.preserve.some((x) => x.includes('ai.nayra.app')));
   assert.ok(AURA_CONFIG.preserve.some((x) => x.includes('maya-store.json')));
 });
+
+// ---------------------------------------------------------------- Phase 4 --
+import {
+  backupMemory,
+  forgetMemory,
+  isSensitiveMemoryText,
+  normalizeMemoryKey,
+  promoteOnAccess,
+  pruneExpired,
+  recall,
+  remember,
+  restoreMemory,
+  summarizeMemory,
+  updateMemory,
+  type YaaddashtItem,
+} from './memory';
+import { anonymizeActor, auraAudit } from './audit';
+
+const T0 = 1_700_000_000_000;
+const mem = (over: Partial<YaaddashtItem> = {}): YaaddashtItem => ({
+  id: over.id ?? `m-${Math.random().toString(36).slice(2, 8)}`,
+  title: over.title ?? 'Chai preference',
+  detail: over.detail ?? 'Likes doodh patti chai in the evening',
+  category: over.category ?? 'preference',
+  createdAt: over.createdAt ?? T0,
+  ...over,
+});
+
+test('remember rejects empty detail and all classes of secrets', () => {
+  const r1 = remember([], { id: 'a', title: 'x', detail: '   ' }, T0);
+  assert.ok(r1.error);
+  for (const bad of ['my otp is 1234', 'password: hunter2', 'pin 8891', 'sk-abcdefghijklmnop', 'Bearer abcdefghijk', '4111111111111111']) {
+    const r = remember([], { id: 'a', title: 'note', detail: bad }, T0);
+    assert.ok(r.error, `should block ${bad}`);
+    assert.equal(r.items.length, 0);
+  }
+  assert.equal(isSensitiveMemoryText('normal chai preference'), false);
+  assert.equal(normalizeMemoryKey('  My Chai! Preference '), 'my_chai_preference');
+});
+
+test('remember deduplicates by key, corrects in place and keeps bounded history', () => {
+  const first = remember([], { id: 'm1', title: 'Chai', detail: 'Likes green tea', term: 'long', importance: 0.8 }, T0);
+  assert.equal(first.deduped, false);
+  assert.equal(first.item.term, 'long');
+  const second = remember(first.items, { id: 'm2', title: 'chai', detail: 'Actually prefers doodh patti', category: 'preference' }, T0 + 1000);
+  assert.equal(second.deduped, true);
+  assert.equal(second.items.length, 1);
+  assert.equal(second.item.id, 'm1');
+  assert.match(second.item.detail, /doodh patti/);
+  assert.equal(second.item.history?.length, 1);
+  assert.equal(second.item.history?.[0].detail, 'Likes green tea');
+  assert.equal(second.item.importance, 0.8, 'correction must not lower importance');
+});
+
+test('recall ranks by relevance and promotes frequently used short-term items', () => {
+  const items = [
+    mem({ id: 'chai', title: 'Chai', detail: 'Likes doodh patti chai', importance: 0.9, term: 'long' }),
+    mem({ id: 'meeting', title: 'Standup', detail: 'Daily standup at 9am', importance: 0.3 }),
+    mem({ id: 'archived', title: 'Old', detail: 'Archived chai note', archived: true }),
+  ];
+  const ranked = recall(items, 'chai', { now: T0 });
+  assert.equal(ranked[0].item.id, 'chai');
+  assert.ok(ranked.every((r) => r.item.id !== 'archived'));
+  assert.ok(ranked[0].reasons.includes('exact key') || ranked[0].reasons.includes('text match'));
+  const promoted = promoteOnAccess(items, ['meeting', 'meeting', 'meeting'], T0);
+  assert.equal(promoted.find((m) => m.id === 'meeting')?.term, 'long');
+  assert.equal(promoted.find((m) => m.id === 'meeting')?.accessCount, 3);
+});
+
+test('update_memory is a bounded correction; forget_memory is reversible by default', () => {
+  const items = [mem({ id: 'm1', title: 'City', detail: 'Lahore' })];
+  const updated = updateMemory(items, 'm1', { detail: 'Lahore, Punjab', importance: 0.95 }, T0 + 5);
+  assert.equal(updated.item?.detail, 'Lahore, Punjab');
+  assert.equal(updated.item?.id, 'm1');
+  assert.equal(updated.item?.history?.length, 1);
+  assert.equal(items[0].detail, 'Lahore', 'input array is not mutated');
+  assert.ok(updateMemory(items, 'm1', { detail: 'otp 1234' }, T0).error);
+  assert.equal(updateMemory(items, 'missing', { detail: 'x' }, T0).error, 'Memory not found.');
+
+  const soft = forgetMemory(items, 'm1');
+  assert.equal(soft.archived, true);
+  assert.equal(soft.items[0].archived, true);
+  const hard = forgetMemory(items, 'm1', { permanent: true });
+  assert.equal(hard.removed, true);
+  assert.equal(hard.items.length, 0);
+});
+
+test('expiry, summary and backup/restore never lose existing records', () => {
+  const items = [
+    mem({ id: 'a', expiresAt: T0 - 1 }),
+    mem({ id: 'b', term: 'long', importance: 0.9 }),
+    mem({ id: 'c', archived: true }),
+  ];
+  const pruned = pruneExpired(items, T0);
+  assert.deepEqual(pruned.expiredIds, ['a']);
+  assert.equal(pruned.items.find((m) => m.id === 'a')?.archived, true);
+  const summary = summarizeMemory(pruned.items, T0);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.active, 1);
+  assert.equal(summary.longTerm, 1);
+  assert.equal(summary.byCategory.preference, 1);
+
+  const backup = backupMemory(items, T0);
+  assert.equal(backup.format, 'aura-yaaddasht-backup');
+  assert.equal(backup.count, 3);
+  const restored = restoreMemory([mem({ id: 'existing' })], backup);
+  assert.equal(restored.added, 3);
+  assert.equal(restored.items.length, 4, 'restore merges, never replaces');
+  assert.equal(restoreMemory([], { format: 'wrong' }).error, 'Unsupported backup format.');
+  const tampered = { ...backup, checksum: 'deadbeef' };
+  assert.ok(restoreMemory([], tampered).error);
+  const withSecret = { ...backup, items: [mem({ detail: 'otp 1234' })], checksum: '' };
+  assert.equal(restoreMemory([], withSecret).added, 0, 'secrets are filtered on restore');
+});
+
+test('audit log is bounded, anonymized and reports outcomes', () => {
+  auraAudit.reset();
+  for (let i = 0; i < 5; i++) {
+    auraAudit.record({ actor: 'user-abc', action: 'memory.remember', source: 'memory', outcome: i === 0 ? 'denied' : 'ok' });
+  }
+  const stats = auraAudit.stats();
+  assert.equal(stats.total, 5);
+  assert.equal(stats.denied, 1);
+  assert.equal(auraAudit.list({ outcome: 'denied' }).length, 1);
+  assert.equal(auraAudit.list()[0].actor, anonymizeActor('user-abc'));
+  assert.notEqual(auraAudit.list()[0].actor, 'user-abc');
+  auraAudit.reset();
+});
+
+// ------------------------------------------- Phase 4: HTTP route contract --
+import { registerAuraRoutes, type AuraHttpContext } from './http';
+
+type Handler = (req: any, res: any) => Promise<void> | void;
+
+function createFakeAuraApp() {
+  const routes: Array<{ method: string; path: string; handler: Handler }> = [];
+  const register = (method: string) => (path: string, handler: Handler) => routes.push({ method, path, handler });
+  const app: any = {
+    get: register('GET'), post: register('POST'), patch: register('PATCH'), delete: register('DELETE'),
+  };
+  const dispatch = async (method: string, path: string, opts: { body?: any; headers?: Record<string, string> } = {}) => {
+    for (const route of routes) {
+      if (route.method !== method) continue;
+      const names = [...route.path.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]);
+      const pattern = new RegExp('^' + route.path.replace(/:[A-Za-z]+/g, '([^/]+)') + '$');
+      const match = path.match(pattern);
+      if (!match) continue;
+      const params: Record<string, string> = {};
+      names.forEach((name, i) => { params[name] = decodeURIComponent(match[i + 1]); });
+      const res: any = {
+        statusCode: 200, body: undefined,
+        status(code: number) { this.statusCode = code; return this; },
+        json(body: any) { this.body = body; return this; },
+      };
+      const req: any = {
+        params,
+        body: opts.body ?? {},
+        header: (name: string) => opts.headers?.[name.toLowerCase()] ?? undefined,
+      };
+      await route.handler(req, res);
+      return res;
+    }
+    throw new Error(`No route for ${method} ${path}`);
+  };
+  return { app, dispatch, routeCount: () => routes.length };
+}
+
+function createAuraContext(): AuraHttpContext & { store: Record<string, any> } {
+  let seq = 0;
+  return {
+    store: { memories: [], profile: { auraMode: 'normal' } },
+    saveStore() { /* in-memory for tests */ },
+    resolveActor: async () => ({ uid: 'integration-user' }),
+    makeId: (prefix: string) => `${prefix}-${++seq}`,
+    now: () => T0,
+    isOwner: () => false,
+  };
+}
+
+test('AURA memory HTTP contract: remember, recall, status, confirmation gate, backup, restore', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+
+  const status = await dispatch('GET', '/api/aura/status');
+  assert.equal(status.statusCode, 200);
+  assert.equal(status.body.assistant, 'Zoya');
+  assert.equal(status.body.subscription.policy, 'free');
+  assert.equal(status.body.subscription.enforcePayment, false);
+
+  const created = await dispatch('POST', '/api/aura/memory/remember', {
+    body: { title: 'Chai', detail: 'Doodh patti in the evening', term: 'long', importance: 0.9 },
+  });
+  assert.equal(created.statusCode, 200);
+  assert.equal(created.body.deduped, false);
+  const duplicate = await dispatch('POST', '/api/aura/memory/remember', {
+    body: { title: 'chai', detail: 'Actually karak chai' },
+  });
+  assert.equal(duplicate.body.deduped, true);
+  assert.equal(ctx.store.memories.length, 1, 'deduplication persisted to store');
+
+  const secret = await dispatch('POST', '/api/aura/memory/remember', {
+    body: { title: 'x', detail: 'password hunter2' },
+  });
+  assert.equal(secret.statusCode, 400);
+
+  const found = await dispatch('POST', '/api/aura/memory/recall', { body: { query: 'chai' } });
+  assert.equal(found.statusCode, 200);
+  assert.ok(found.body.results.length >= 1);
+
+  const blocked = await dispatch('DELETE', `/api/aura/memory/${created.body.memory.id}`, { body: { permanent: true } });
+  assert.equal(blocked.statusCode, 428, 'permanent deletion requires explicit confirmation');
+  assert.equal(auraAudit.stats().denied, 1);
+
+  const confirmed = await dispatch('DELETE', `/api/aura/memory/${created.body.memory.id}`, {
+    body: { permanent: true, confirm: 'DELETE' },
+  });
+  assert.equal(confirmed.statusCode, 200);
+  assert.equal(confirmed.body.removed, true);
+  assert.equal(ctx.store.memories.length, 0);
+
+  const backup = await dispatch('GET', '/api/aura/memory/backup');
+  assert.equal(backup.body.format, 'aura-yaaddasht-backup');
+  await dispatch('POST', '/api/aura/memory/remember', { body: { title: 'New', detail: 'Fresh note' } });
+  const restored = await dispatch('POST', '/api/aura/memory/restore', { body: { backup: backup.body } });
+  assert.equal(restored.statusCode, 200);
+  assert.equal(restored.body.summary.total >= 1, true);
+});
