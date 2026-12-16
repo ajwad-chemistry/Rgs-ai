@@ -24,3 +24,4 @@ android/app/src/main/assets/*
 *.aab
 *.jks
 *.keystore
+build-artifacts/

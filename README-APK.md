@@ -12,9 +12,11 @@
 | `nayra-ai/` | Fixed PWA + Express backend source (extracted from the archive). |
 | `android/` | Native Android WebView wrapper (Gradle / Kotlin). |
 | `.github/workflows/build-apk.yml` | CI: lint → test → Vite build → copy `dist/` → `assembleDebug` → upload APK. |
-| `nayra-ai-debug.apk` | **Build artifact**, not committed. Download it from the Actions run. |
+| `build-artifacts/nayra-ai-debug.apk` | Verified debug APK in this workspace; also attached to the GitHub Release and the Actions artifact. |
 
 ## 2. Getting the APK from GitHub
+
+**Direct download:** [github.com/ajwad-chemistry/Rgs-ai/releases](https://github.com/ajwad-chemistry/Rgs-ai/releases) → newest **NAYRA AI debug APK** pre-release → `nayra-ai-debug.apk`. The successful build for this session is run `49754618102` / tag [`nayra-apk-49754618102`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49754618102). A `nayra-ai-debug.apk.sha256` checksum is attached too.
 
 The workflow runs automatically on pushes to `arena/**` that touch `nayra-ai/`, `android/`, `sources/`, or the workflow file. It can also be started manually:
 
@@ -25,7 +27,7 @@ gh run list --workflow "Build NAYRA AI APK"
 gh run download <run-id> --name nayra-ai-debug-apk
 ```
 
-Or open the run in the GitHub UI and download the **`nayra-ai-debug-apk`** artifact. A `nayra-ai-debug.apk.sha256` checksum is included.
+You can also open the run in the GitHub UI and download the **`nayra-ai-debug-apk`** artifact. In this workspace the same file is at `build-artifacts/nayra-ai-debug.apk` (SHA-256 `26c3bab47678288a36c794410e348e552673b750eb6bb791968457da199ef49f`).
 
 > This is a **debug-signed** APK, suitable for sideloading/testing. For Play Store or production distribution, generate your own release keystore and sign a release build.
 
