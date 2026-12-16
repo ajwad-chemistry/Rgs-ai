@@ -1,0 +1,11 @@
+{
+  "name": "Remix NAYRA AI",
+  "description": "Premium AI voice assistant command surface with a living golden reactor core.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,378 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 240));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'assistantName', 'bossName', 'character', 'personality', 'personalityNames', 'persona', 'mood',
+        'language', 'voiceName', 'autoMemory', 'drivingMode', 'drivingAutoReply',
+        'proactiveMode', 'wakeWordEnabled', 'customInstructions', 'primaryProviderId',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'assistantName', 'bossName', 'character', 'personality', 'personalityNames', 'persona', 'mood',
+        'language', 'voiceName', 'autoMemory', 'drivingMode', 'drivingAutoReply',
+        'proactiveMode', 'wakeWordEnabled', 'customInstructions', 'primaryProviderId',
+        'createdAt', 'updatedAt'
+      ])
+      && data.ownerId == userId
+      && isStringBounded(data.assistantName, 1, 24)
+      && isStringBounded(data.bossName, 1, 24)
+      && data.character in ['nayra', 'maya', 'friday', 'jarvis', 'venom']
+      && data.personality in ['girlfriend', 'jarvis_pro', 'boyfriend']
+      && data.personalityNames is map
+      && data.personalityNames.keys().hasAll(['girlfriend', 'jarvis_pro', 'boyfriend'])
+      && data.personalityNames.keys().hasOnly(['girlfriend', 'jarvis_pro', 'boyfriend'])
+      && isStringBounded(data.personalityNames.girlfriend, 1, 24)
+      && isStringBounded(data.personalityNames.jarvis_pro, 1, 24)
+      && isStringBounded(data.personalityNames.boyfriend, 1, 24)
+      && data.persona in ['calm', 'friendly', 'witty', 'intense']
+      && data.mood in ['happy', 'loving', 'sulky', 'angry']
+      && isStringBounded(data.language, 2, 16)
+      && isStringBounded(data.voiceName, 2, 32)
+      && data.autoMemory is bool
+      && data.drivingMode is bool
+      && isStringBounded(data.drivingAutoReply, 0, 200)
+      && data.proactiveMode is bool
+      && data.wakeWordEnabled is bool
+      && isStringBounded(data.customInstructions, 0, 400)
+      && isStringBounded(data.primaryProviderId, 2, 32)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProviderConfig(data, userId, providerId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'enabled', 'model', 'priority', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'enabled', 'model', 'priority', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.providerId == providerId
+        && isStringBounded(data.providerId, 2, 32)
+        && data.enabled is bool
+        && isStringBounded(data.model, 1, 120)
+        && data.priority is int && data.priority >= 0 && data.priority <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'detail', 'category', 'source', 'key', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'detail', 'category', 'source', 'key', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.title, 1, 80)
+        && isStringBounded(data.detail, 1, 400)
+        && data.category in ['person', 'preference', 'routine', 'note', 'personal', 'contacts']
+        && data.source in ['manual', 'auto_regex', 'tool']
+        && isStringBounded(data.key, 0, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'dueAt', 'kind', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'dueAt', 'kind', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.title, 1, 140)
+        && (data.dueAt is int || data.dueAt is float) && data.dueAt > 0
+        && data.kind in ['reminder', 'alarm', 'mission']
+        && data.status in ['pending', 'done']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMacroItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'command', 'steps', 'builtin', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'command', 'steps', 'builtin', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.name, 1, 48)
+        && isStringBounded(data.command, 1, 300)
+        && isBoundedStringList(data.steps, 10)
+        && data.builtin is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMissionItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'goal', 'status', 'steps', 'currentStep', 'result', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'goal', 'status', 'steps', 'currentStep', 'result', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.goal, 1, 220)
+        && data.status in ['running', 'completed', 'cancelled', 'failed']
+        && isBoundedStringList(data.steps, 10)
+        && data.currentStep is int && data.currentStep >= 0 && data.currentStep <= 10
+        && isStringBounded(data.result, 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'entry', 'mood', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'entry', 'mood', 'createdAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.entry, 1, 800)
+        && isStringBounded(data.mood, 1, 32)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeadItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'contact', 'stage', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'contact', 'stage', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.name, 1, 80)
+        && isStringBounded(data.contact, 0, 80)
+        && data.stage in ['new', 'followup', 'won']
+        && isStringBounded(data.notes, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRelayItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'label', 'content', 'kind', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'content', 'kind', 'createdAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.label, 1, 60)
+        && isStringBounded(data.content, 1, 2000)
+        && data.kind in ['text', 'url', 'code']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'provider', 'model', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'provider', 'model', 'createdAt'])
+        && data.ownerId == userId
+        && data.role in ['user', 'model']
+        && isStringBounded(data.text, 1, 4000)
+        && isStringBounded(data.provider, 0, 40)
+        && isStringBounded(data.model, 0, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPairedDevice(data, userId) {
+      return data.keys().hasAll(['ownerId', 'deviceName', 'platform', 'online', 'capabilities', 'lastSeenAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceName', 'platform', 'online', 'capabilities', 'lastSeenAt', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isStringBounded(data.deviceName, 1, 64)
+        && data.platform in ['android', 'web']
+        && data.online is bool
+        && isBoundedStringList(data.capabilities, 25)
+        && data.lastSeenAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'assistantName', 'bossName', 'character', 'personality', 'personalityNames', 'persona', 'mood',
+          'language', 'voiceName', 'autoMemory', 'drivingMode', 'drivingAutoReply',
+          'proactiveMode', 'wakeWordEnabled', 'customInstructions', 'primaryProviderId', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /providers/{providerId} {
+        allow get: if isValidId(userId) && isValidId(providerId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(providerId) && isOwner(userId)
+          && isValidProviderConfig(incoming(), userId, providerId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(providerId) && isOwner(userId)
+          && isValidProviderConfig(incoming(), userId, providerId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerId == existing().providerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'model', 'priority', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(providerId) && isOwner(userId);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemoryItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemoryItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'detail', 'category', 'source', 'key', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+          && isValidTaskItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+          && isValidTaskItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'title', 'dueAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
+
+      match /macros/{macroId} {
+        allow get: if isValidId(userId) && isValidId(macroId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(macroId) && isOwner(userId)
+          && isValidMacroItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(macroId) && isOwner(userId)
+          && isValidMacroItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'command', 'steps', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(macroId) && isOwner(userId) && existing().builtin == false;
+      }
+
+      match /missions/{missionId} {
+        allow get: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(missionId) && isOwner(userId)
+          && isValidMissionItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(missionId) && isOwner(userId)
+          && isValidMissionItem(incoming(), userId)
+          && parentUserExists(userId)
+          && existing().status == 'running'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'steps', 'currentStep', 'result', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+      }
+
+      match /journal/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidJournalEntry(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      match /leads/{leadId} {
+        allow get: if isValidId(userId) && isValidId(leadId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(leadId) && isOwner(userId)
+          && isValidLeadItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(leadId) && isOwner(userId)
+          && isValidLeadItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'notes', 'contact', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(leadId) && isOwner(userId);
+      }
+
+      match /relay/{relayId} {
+        allow get: if isValidId(userId) && isValidId(relayId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(relayId) && isOwner(userId)
+          && isValidRelayItem(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(relayId) && isOwner(userId);
+      }
+
+      match /chatHistory/{msgId} {
+        allow get: if isValidId(userId) && isValidId(msgId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(msgId) && isOwner(userId)
+          && isValidChatMessage(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(msgId) && isOwner(userId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(deviceId) && isOwner(userId)
+          && isValidPairedDevice(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(deviceId) && isOwner(userId)
+          && isValidPairedDevice(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'online', 'capabilities', 'lastSeenAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+      }
+    }
+  }
+}

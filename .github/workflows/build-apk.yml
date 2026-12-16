@@ -1,0 +1,97 @@
+name: Build NAYRA AI APK
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+    paths:
+      - 'nayra-ai/**'
+      - 'android/**'
+      - 'sources/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Optional HTTPS URL of a hosted NAYRA page (baked in as the default)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NAYRA_APP_URL: ${{ github.event.inputs.app_url || '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: nayra-ai/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: nayra-ai
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate web source (lint + tests + build)
+        working-directory: nayra-ai
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Bundle web assets into the Android project
+        run: |
+          rm -rf android/app/src/main/assets
+          mkdir -p android/app/src/main/assets
+          cp -R nayra-ai/dist/. android/app/src/main/assets/
+          test -f android/app/src/main/assets/index.html
+          test -f android/app/src/main/assets/sw.js
+          test -f android/app/src/main/assets/nayra-config.js
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Android 35 platform is available
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+          yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK + checksum
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk nayra-ai-debug.apk
+          sha256sum nayra-ai-debug.apk > nayra-ai-debug.apk.sha256
+          ls -lh nayra-ai-debug.apk nayra-ai-debug.apk.sha256
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nayra-ai-debug-apk
+          path: |
+            nayra-ai-debug.apk
+            nayra-ai-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,698 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Synchronized assistant configuration, personality, language, voice, and safety preferences for a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assistantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "bossName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "character": {
+          "type": "string",
+          "enum": [
+            "nayra",
+            "maya",
+            "friday",
+            "jarvis",
+            "venom"
+          ]
+        },
+        "personality": {
+          "type": "string",
+          "enum": [
+            "girlfriend",
+            "jarvis_pro",
+            "boyfriend"
+          ]
+        },
+        "persona": {
+          "type": "string",
+          "enum": [
+            "calm",
+            "friendly",
+            "witty",
+            "intense"
+          ]
+        },
+        "mood": {
+          "type": "string",
+          "enum": [
+            "happy",
+            "loving",
+            "sulky",
+            "angry"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16
+        },
+        "voiceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "autoMemory": {
+          "type": "boolean"
+        },
+        "drivingMode": {
+          "type": "boolean"
+        },
+        "drivingAutoReply": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "proactiveMode": {
+          "type": "boolean"
+        },
+        "wakeWordEnabled": {
+          "type": "boolean"
+        },
+        "customInstructions": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "primaryProviderId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "personalityNames": {
+          "type": "object",
+          "properties": {
+            "girlfriend": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            },
+            "jarvis_pro": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            },
+            "boyfriend": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            }
+          },
+          "required": [
+            "girlfriend",
+            "jarvis_pro",
+            "boyfriend"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ownerId",
+        "assistantName",
+        "bossName",
+        "character",
+        "personality",
+        "personalityNames",
+        "persona",
+        "mood",
+        "language",
+        "voiceName",
+        "autoMemory",
+        "drivingMode",
+        "drivingAutoReply",
+        "proactiveMode",
+        "wakeWordEnabled",
+        "customInstructions",
+        "primaryProviderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProviderConfig": {
+      "title": "ProviderConfig",
+      "description": "Non-secret AI provider priority, enablement, and selected model ID for multi-provider failover.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "providerId",
+        "enabled",
+        "model",
+        "priority",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Persistent Yaaddasht memory item created manually, by tool call, or by auto-learning extractor.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "person",
+            "preference",
+            "routine",
+            "note",
+            "personal",
+            "contacts"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "auto_regex",
+            "tool"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "detail",
+        "category",
+        "source",
+        "key",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Timed reminder, alarm, or scheduled mission.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "dueAt": {
+          "type": "number"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reminder",
+            "alarm",
+            "mission"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "done"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "dueAt",
+        "kind",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MacroItem": {
+      "title": "MacroItem",
+      "description": "One-tap automation voice directive macro.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "steps": {
+          "type": "array"
+        },
+        "builtin": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "command",
+        "steps",
+        "builtin",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MissionItem": {
+      "title": "MissionItem",
+      "description": "Autonomous background research or planning mission.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "completed",
+            "cancelled",
+            "failed"
+          ]
+        },
+        "steps": {
+          "type": "array"
+        },
+        "currentStep": {
+          "type": "integer"
+        },
+        "result": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "goal",
+        "status",
+        "steps",
+        "currentStep",
+        "result",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Personal daily journal or reflection entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "mood": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "entry",
+        "mood",
+        "createdAt"
+      ]
+    },
+    "LeadItem": {
+      "title": "LeadItem",
+      "description": "Business follow-up lead item scoped strictly to the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "contact": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "new",
+            "followup",
+            "won"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "contact",
+        "stage",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RelayItem": {
+      "title": "RelayItem",
+      "description": "Cross-device PC and Android clipboard relay snippet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "url",
+            "code"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "content",
+        "kind",
+        "createdAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persistent cross-device conversation turn.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "model"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "role",
+        "text",
+        "provider",
+        "model",
+        "createdAt"
+      ]
+    },
+    "PairedDevice": {
+      "title": "PairedDevice",
+      "description": "Paired Web or Android APK endpoint metadata for the device bridge.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "android",
+            "web"
+          ]
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "type": "array"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "deviceName",
+        "platform",
+        "online",
+        "capabilities",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Primary assistant profile and personality/language settings per user."
+    },
+    "/users/{userId}/providers/{providerId}": {
+      "schema": {
+        "$ref": "#/entities/ProviderConfig"
+      },
+      "description": "Non-secret AI provider model and failover order preferences."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/MemoryItem"
+      },
+      "description": "Yaaddasht long-term personal memories and auto-learned user facts."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/TaskItem"
+      },
+      "description": "Reminders, alarms, and scheduled tasks."
+    },
+    "/users/{userId}/macros/{macroId}": {
+      "schema": {
+        "$ref": "#/entities/MacroItem"
+      },
+      "description": "1-tap automation macros."
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": {
+        "$ref": "#/entities/MissionItem"
+      },
+      "description": "Autonomous background missions."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/JournalEntry"
+      },
+      "description": "Daily journal entries."
+    },
+    "/users/{userId}/leads/{leadId}": {
+      "schema": {
+        "$ref": "#/entities/LeadItem"
+      },
+      "description": "Business leads and follow-up pipeline."
+    },
+    "/users/{userId}/relay/{relayId}": {
+      "schema": {
+        "$ref": "#/entities/RelayItem"
+      },
+      "description": "PC-to-phone clipboard relay queue."
+    },
+    "/users/{userId}/chatHistory/{msgId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Synchronized chat history across Web and Android."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/PairedDevice"
+      },
+      "description": "Paired Web and Android devices."
+    }
+  }
+}

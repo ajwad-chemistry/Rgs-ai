@@ -1,0 +1,26 @@
+# Node / web build output
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/src/main/assets/*
+!android/app/src/main/assets/.gitkeep
+
+# Signed / built app artifacts (the CI workflow publishes these as artifacts)
+*.apk
+*.aab
+*.jks
+*.keystore

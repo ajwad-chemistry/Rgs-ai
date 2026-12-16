@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- crimson iris core -->
+    <path android:fillColor="#FF2D1A"
+        android:pathData="M54,34a20,20 0 1,0 0.001,0z" />
+    <path android:fillColor="#240605"
+        android:pathData="M54,42a12,12 0 1,0 0.001,0z" />
+    <path android:fillColor="#FFF8F5"
+        android:pathData="M54,50a4,4 0 1,0 0.001,0z" />
+</vector>

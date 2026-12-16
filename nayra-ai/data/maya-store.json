@@ -1,0 +1,210 @@
+{
+  "profile": {
+    "assistantName": "NAYRA",
+    "character": "nayra",
+    "personality": "girlfriend",
+    "personalityNames": {
+      "girlfriend": "AYESHA AI V6",
+      "jarvis_pro": "RASHEED AI",
+      "boyfriend": "ABUBEKER AI"
+    },
+    "voiceName": "Kore",
+    "bossName": "Boss",
+    "persona": "calm",
+    "mood": "happy",
+    "language": "hinglish",
+    "autoMemory": true,
+    "drivingMode": true,
+    "drivingAutoReply": "Abhi drive kar raha hoon, thodi der me call karta hoon.",
+    "proactiveMode": true,
+    "wakeWordEnabled": false,
+    "customInstructions": "",
+    "primaryProviderId": "gemini"
+  },
+  "providerPrefs": {
+    "gemini": {
+      "providerId": "gemini",
+      "enabled": true,
+      "model": "gemini-4-hydrogen",
+      "priority": 1
+    },
+    "groq": {
+      "providerId": "groq",
+      "enabled": true,
+      "model": "llama-3.3-70b-versatile",
+      "priority": 2
+    },
+    "cerebras": {
+      "providerId": "cerebras",
+      "enabled": true,
+      "model": "llama-3.3-70b",
+      "priority": 3
+    },
+    "openrouter": {
+      "providerId": "openrouter",
+      "enabled": true,
+      "model": "meta-llama/llama-3.3-70b-instruct:free",
+      "priority": 4
+    },
+    "nvidia": {
+      "providerId": "nvidia",
+      "enabled": true,
+      "model": "meta/llama-3.3-70b-instruct",
+      "priority": 5
+    },
+    "github": {
+      "providerId": "github",
+      "enabled": true,
+      "model": "openai/gpt-4.1",
+      "priority": 6
+    },
+    "sambanova": {
+      "providerId": "sambanova",
+      "enabled": true,
+      "model": "Meta-Llama-3.3-70B-Instruct",
+      "priority": 7
+    },
+    "mistral": {
+      "providerId": "mistral",
+      "enabled": true,
+      "model": "mistral-small-latest",
+      "priority": 8
+    },
+    "deepseek": {
+      "providerId": "deepseek",
+      "enabled": true,
+      "model": "deepseek-chat",
+      "priority": 9
+    },
+    "openai": {
+      "providerId": "openai",
+      "enabled": true,
+      "model": "gpt-4o-mini",
+      "priority": 10
+    },
+    "claude": {
+      "providerId": "claude",
+      "enabled": true,
+      "model": "claude-3-5-haiku-latest",
+      "priority": 11
+    },
+    "custom": {
+      "providerId": "custom",
+      "enabled": true,
+      "model": "custom-model",
+      "priority": 12
+    }
+  },
+  "memories": [],
+  "tasks": [],
+  "macros": [
+    {
+      "id": "macro-morning",
+      "name": "Morning Brief",
+      "command": "Check battery status, summarize my pending tasks, leads and missions, and give a crisp morning kickoff.",
+      "steps": [
+        "Check battery",
+        "Read reminders",
+        "Pulse core"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "macro-driving",
+      "name": "Driving Shield",
+      "command": "Turn driving mode on and confirm auto-reply protection is active.",
+      "steps": [
+        "Enable Driving Mode",
+        "Keep screen awake",
+        "Voice confirmation"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "macro-torch",
+      "name": "Flashlight Beacon",
+      "command": "Turn flashlight on and vibrate twice to confirm.",
+      "steps": [
+        "Toggle camera torch",
+        "Haptic pulse"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "macro-focus",
+      "name": "Focus Core",
+      "command": "Set a 25 minute focus reminder called Deep Work Sprint and trigger success pulse.",
+      "steps": [
+        "Schedule 25m timer",
+        "Green reactor lock"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "macro-roast",
+      "name": "Playful Roast",
+      "command": "Switch to witty mode for a second and give me a clever playful Hinglish roast.",
+      "steps": [
+        "Witty tone",
+        "Hinglish roast"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "macro-debrief",
+      "name": "Evening Debrief",
+      "command": "Summarize my journal notes, completed tasks, and pending follow-ups for today.",
+      "steps": [
+        "Review journal",
+        "Check follow-ups"
+      ],
+      "builtin": true
+    }
+  ],
+  "missions": [],
+  "journal": [],
+  "leads": [],
+  "relay": [],
+  "chatHistory": [],
+  "devicesByUid": {
+    "local-preview": [
+      {
+        "id": "web-local-prev",
+        "deviceName": "NAYRA Web Core",
+        "platform": "web",
+        "capabilities": [
+          "web_audio",
+          "relay"
+        ],
+        "createdAt": 1797315928689,
+        "lastSeenAt": 1797315948908,
+        "online": false
+      }
+    ],
+    "OPMNjmoP5pWbn5kjpkUySKfqRY83": [
+      {
+        "id": "web-OPMNjmoP5p",
+        "deviceName": "NAYRA Web Core",
+        "platform": "web",
+        "capabilities": [
+          "web_audio",
+          "relay"
+        ],
+        "createdAt": 1797315925812,
+        "lastSeenAt": 1797315925812,
+        "online": true
+      }
+    ]
+  },
+  "agentJobs": [],
+  "usage": {
+    "day": "2026-12-15",
+    "requests": 0,
+    "estimatedTokens": 0,
+    "estimatedCostUsd": 0,
+    "dailyRequestLimit": 250,
+    "dailyTokenLimit": 250000,
+    "dailyCostLimitUsd": 5
+  },
+  "geminiActiveSlot": 1
+}
