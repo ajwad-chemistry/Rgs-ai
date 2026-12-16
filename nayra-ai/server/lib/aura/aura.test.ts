@@ -627,3 +627,109 @@ test('AURA tool HTTP contract: list, detail and verified execution through the b
   assert.equal(native.body.ok, false);
   assert.match(native.body.error, /not integrated or verified/);
 });
+
+// ---------------------------------------------------------------- Phase 7 --
+import { auraBrain, compressPlan, createPlan, detectIntent } from './brain';
+
+function registerBrainTools(fail = false) {
+  auraToolRegistry.clearExecutors();
+  for (const id of ['get_weather', 'set_volume', 'save_journal', 'save_memory']) {
+    auraToolRegistry.registerExecutor(id, () => fail
+      ? { ok: false, error: 'simulated outage' }
+      : { ok: true, result: `verified:${id}` });
+  }
+}
+
+test('Brain detects intent and builds a bounded, registered-tool-only plan', () => {
+  assert.equal(detectIntent('quiz ke liye padhai karni hai'), 'study');
+  assert.equal(detectIntent('meri chai wali baat yaad rakho'), 'memory');
+  assert.equal(detectIntent('kal subah remind karna'), 'task');
+  assert.equal(detectIntent('weather check karo then volume set karo'), 'multi_step');
+  assert.equal(detectIntent('open the website'), 'tool');
+  assert.equal(detectIntent('What is the meaning of this?'), 'question');
+  assert.equal(detectIntent(''), 'unknown');
+
+  const goal = Array.from({ length: 30 }, (_, i) => `step ${i + 1} weather then`).join(' ');
+  const plan = createPlan(goal, 'p-bound', T0);
+  assert.ok(plan.steps.length <= AURA_LIMITS.brainMaxSteps);
+  for (const step of plan.steps) {
+    if (step.toolId) assert.ok(auraToolRegistry.get(step.toolId), 'plan must not invent tools');
+  }
+  const compressed = compressPlan(plan);
+  assert.ok(compressed.length <= 1200);
+  assert.match(compressed, /Goal:/);
+});
+
+test('Brain completes only when every step is verified; failures stop with recovery advice', async () => {
+  registerBrainTools(false);
+  auraBrain.reset();
+  const plan = auraBrain.create('check weather in Lahore then set volume', 'p-ok', T0);
+  assert.equal(plan.intent, 'multi_step');
+  const done = await auraBrain.run(plan.id, { actor: 'u1' });
+  assert.equal(done.state, 'completed');
+  assert.ok(done.steps.every((s) => s.status === 'completed'));
+  assert.ok(done.finishedAt);
+
+  registerBrainTools(true);
+  const failing = auraBrain.create('check weather in Lahore', 'p-fail', T0);
+  const failed = await auraBrain.run(failing.id, { actor: 'u1' });
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.steps[0].status, 'failed');
+  assert.match(failed.error!, /simulated outage/);
+  assert.match(failed.recoverySuggestion!, /tool arguments|provider-backed/);
+  assert.equal(auraAudit.list({ source: 'brain', outcome: 'error' }).length >= 1, true);
+});
+
+test('Brain never fabricates reasoning results and honours cancellation', async () => {
+  registerBrainTools(false);
+  auraBrain.reset();
+  const plan = auraBrain.create('Explain the meaning of this paragraph', 'p-reason', T0);
+  const failed = await auraBrain.run(plan.id, { actor: 'u1' });
+  assert.equal(failed.state, 'failed');
+  assert.match(failed.steps[0].error!, /No model-backed reasoner/);
+
+  const withReasoner = auraBrain.create('Explain the meaning of this paragraph', 'p-reason2', T0);
+  const ok = await auraBrain.run(withReasoner.id, {
+    actor: 'u1',
+    reasoner: async (prompt) => ({ ok: true, result: `reasoned:${prompt.slice(0, 10)}` }),
+  });
+  assert.equal(ok.state, 'completed');
+
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = auraBrain.create('check weather in Lahore', 'p-cancel', T0);
+  const result = await auraBrain.run(cancelled.id, { actor: 'u1', signal: controller.signal });
+  assert.equal(result.state, 'failed');
+  assert.match(result.error!, /cancelled by signal/);
+});
+
+test('AURA Brain HTTP contract: plan, bounded run, compression and stats', async () => {
+  registerBrainTools(false);
+  auraBrain.reset();
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  ctx.brainReasoner = async () => ({ ok: true, result: 'reasoned locally for test' });
+  registerAuraRoutes(app, ctx);
+  // registerAuraRoutes clears executors; re-register for this integration test.
+  for (const id of ['get_weather', 'set_volume']) {
+    auraToolRegistry.registerExecutor(id, () => ({ ok: true, result: `verified:${id}` }));
+  }
+
+  const created = await dispatch('POST', '/api/aura/brain/plan', {
+    body: { goal: 'check weather in Lahore then set volume' },
+  });
+  assert.equal(created.statusCode, 200);
+  assert.match(created.body.compressedContext, /Goal:/);
+  const id = created.body.plan.id;
+
+  const ran = await dispatch('POST', `/api/aura/brain/${id}/run`);
+  assert.equal(ran.statusCode, 200);
+  assert.equal(ran.body.plan.state, 'completed');
+
+  const listed = await dispatch('GET', '/api/aura/brain');
+  assert.equal(listed.body.stats.completed, 1);
+  assert.ok(listed.body.limits.brainMaxSteps <= 8);
+
+  const detail = await dispatch('GET', `/api/aura/brain/${id}`);
+  assert.ok(detail.body.compressedContext.length <= 1200);
+});

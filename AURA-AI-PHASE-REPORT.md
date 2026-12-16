@@ -12,7 +12,7 @@
 | 4 | Yaaddasht memory | `AURA-AI-MEMORY-REPORT.md`, `memory.ts`, `audit.ts`, `http.ts` + 10 additive `/api/aura/memory/*` routes | lint ✅ · 33/33 tests ✅ (incl. route integration + 428 confirmation gate) · no DB migration | tag `aura-phase4-checkpoint` |
 | 5 | Task automation | `AURA-AI-TASK-REPORT.md`, `tasks.ts`, persisted `store.auraTasks`, 7 additive routes | lint ✅ · 38/38 tests ✅ (incl. HTTP integration) · native alarm bridge documented, not built | tag `aura-phase5-checkpoint` |
 | 6 | 60+ tool registry & inventory | `AURA-AI-TOOL-INVENTORY.md` (91 tools), `tool-catalog.json` (3 synced copies), `tools.ts`, `AuraToolRegistry.kt`, 3 additive routes | lint ✅ · 44/44 tests ✅ · 91 tools (20 active / 66 archived / 5 disabled) · catalog sync ✅ | tag `aura-phase6-checkpoint` |
-| 7 | AI Brain / multi-step execution | ⏸ | — | — |
+| 7 | AI Brain / multi-step execution | `AURA-AI-BRAIN-REPORT.md`, `brain.ts`, `AuraBrain.kt`, 5 additive routes | lint ✅ · 48/48 tests ✅ · verified-only state machine, bounded retries/cancellation/compression | tag `aura-phase7-checkpoint` |
 | 8 | Voice engine (Hey Zoya) | ⏸ | — | — |
 | 9 | Screen intelligence | ⏸ | — | — |
 | 10 | Proactive intelligence | ⏸ | — | — |

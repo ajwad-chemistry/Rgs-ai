@@ -5,3 +5,4 @@ export * from './audit';
 export * from './memory';
 export * from './tasks';
 export * from './tools';
+export * from './brain';

@@ -6,10 +6,11 @@
  * unauthenticated access is introduced. No existing route is modified.
  */
 import type { Express, Request, Response } from 'express';
-import { AURA_CONFIG } from './config';
+import { AURA_CONFIG, AURA_LIMITS } from './config';
 import { ZOYA_PERSONA_META } from './persona';
 import { auraAudit } from './audit';
 import { auraToolRegistry, type ToolDefinition } from './tools';
+import { auraBrain, compressPlan, type BrainReasoner } from './brain';
 import {
   assertSilentAllowed,
   cancelTask,
@@ -46,6 +47,8 @@ export interface AuraHttpContext {
   taskExecutor?: TaskExecutor;
   /** Bridge to the existing `executeUnifiedTool()` dispatcher in server.ts. */
   toolExecutor?: (toolId: string, args: Record<string, unknown>, actor: string) => Promise<{ ok: boolean; [k: string]: unknown }>;
+  /** Optional provider-backed reasoner for non-tool Brain steps. */
+  brainReasoner?: BrainReasoner;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
@@ -416,5 +419,53 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
       timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
     });
     res.status(outcome.ok ? 200 : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled') ? 403 : 502).json(outcome);
+  });
+
+  // ------------------------------------------------- Phase 7: AI Brain --
+  app.post('/api/aura/brain/plan', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const goal = String(body.goal ?? '').trim();
+    if (!goal) { res.status(400).json({ error: 'A goal is required.' }); return; }
+    const plan = auraBrain.create(goal, ctx.makeId('brain'), ctx.now());
+    res.json({ plan, compressedContext: compressPlan(plan) });
+  });
+
+  app.get('/api/aura/brain', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ plans: auraBrain.list(), stats: auraBrain.stats(), limits: AURA_LIMITS });
+  });
+
+  app.get('/api/aura/brain/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const plan = auraBrain.get(req.params.id);
+    if (!plan) { res.status(404).json({ error: 'Plan not found.' }); return; }
+    res.json({ plan, compressedContext: compressPlan(plan) });
+  });
+
+  app.post('/api/aura/brain/:id/run', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    if (!auraBrain.get(req.params.id)) { res.status(404).json({ error: 'Plan not found.' }); return; }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const plan = await auraBrain.run(req.params.id, {
+      actor: actorUid(actor),
+      confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
+      reasoner: ctx.brainReasoner,
+    });
+    res.status(plan.state === 'completed' ? 200 : plan.error?.includes('confirmation') ? 428 : 502).json({
+      plan, compressedContext: compressPlan(plan),
+    });
+  });
+
+  app.post('/api/aura/brain/:id/cancel', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const plan = auraBrain.cancel(req.params.id, ctx.now());
+    if (!plan) { res.status(404).json({ error: 'Plan not found.' }); return; }
+    res.json({ plan });
   });
 }
