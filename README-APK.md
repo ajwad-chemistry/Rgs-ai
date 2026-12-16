@@ -16,7 +16,10 @@
 
 ## 2. Getting the APK from GitHub
 
-**Direct download:** [github.com/ajwad-chemistry/Rgs-ai/releases](https://github.com/ajwad-chemistry/Rgs-ai/releases) → newest **NAYRA AI debug APK** pre-release → `nayra-ai-debug.apk`. The successful build for this session is run `49754618102` / tag [`nayra-apk-49754618102`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49754618102). A `nayra-ai-debug.apk.sha256` checksum is attached too.
+**Direct download:**
+
+- GitHub Release: [github.com/ajwad-chemistry/Rgs-ai/releases](https://github.com/ajwad-chemistry/Rgs-ai/releases) → newest **NAYRA AI debug APK** pre-release → `nayra-ai-debug.apk`. The successful build for this session is run `49754618102` / tag [`nayra-apk-49754618102`](https://github.com/ajwad-chemistry/Rgs-ai/releases/tag/nayra-apk-49754618102). A `nayra-ai-debug.apk.sha256` checksum is attached too.
+- Dropbox mirror: [nayra-ai-debug.apk](https://www.dropbox.com/scl/fi/tm8lsumvdphad1t4od249/nayra-ai-debug.apk?rlkey=l22w1jvzgabzxshp2nevpocw4&dl=1) (use `dl=1` for a direct download).
 
 The workflow runs automatically on pushes to `arena/**` that touch `nayra-ai/`, `android/`, `sources/`, or the workflow file. It can also be started manually:
 
