@@ -243,6 +243,14 @@ class MainActivity : AppCompatActivity() {
             window.NAYRA_WS_BASE = $safeBase;
             window.NAYRA_BACKEND_READY = $backendReady;
             window.NAYRA_SETUP_MESSAGE = ${JSONObject.quote(setupMessage)};
+            // AURA AI branding (additive; all NAYRA_* bridge globals preserved).
+            window.AURA_BRAND = {
+              name: "AURA AI",
+              previousName: "NAYRA AI",
+              tagline: "Now Aura in Your Pocket.",
+              assistant: "Zoya",
+              creatorOwner: "Abdurrehman Sir"
+            };
             window.NAYRA_NATIVE_HOOKS = window.NAYRA_NATIVE_HOOKS || {};
             window.NAYRA_RESOLVE_URL = function (url) {
               var b = window.NAYRA_API_BASE;

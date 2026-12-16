@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NAYRA AI</string>
+    <string name="app_name">AURA AI</string>
+    <string name="aura_tagline">Now Aura in Your Pocket.</string>
+    <string name="assistant_name">Zoya</string>
+    <string name="owner_name">Abdurrehman Sir</string>
 </resources>

@@ -27,9 +27,9 @@ export default defineConfig(() => {
         includeManifestIcons: false,
         manifest: {
           id: './',
-          name: 'NAYRA AI',
-          short_name: 'NAYRA AI',
-          description: 'Installable NAYRA AI companion and personal assistant with voice, memory, and task tools.',
+          name: 'AURA AI — Now Aura in Your Pocket.',
+          short_name: 'AURA AI',
+          description: 'AURA AI: Zoya, your warm Hinglish AI assistant. Now Aura in Your Pocket.',
           theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',

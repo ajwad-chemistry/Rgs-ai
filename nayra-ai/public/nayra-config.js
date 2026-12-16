@@ -8,6 +8,14 @@
   window.NAYRA_API_BASE = base;
   window.NAYRA_WS_BASE = window.NAYRA_WS_BASE || base;
   window.NAYRA_BACKEND_READY = true;
+  // AURA AI branding is additive: every window.NAYRA_* global above is preserved.
+  window.AURA_BRAND = {
+    name: 'AURA AI',
+    previousName: 'NAYRA AI',
+    tagline: 'Now Aura in Your Pocket.',
+    assistant: 'Zoya',
+    creatorOwner: 'Abdurrehman Sir'
+  };
   window.NAYRA_NATIVE_HOOKS = window.NAYRA_NATIVE_HOOKS || {};
   window.NAYRA_RESOLVE_URL = function (url) {
     var b = window.NAYRA_API_BASE;

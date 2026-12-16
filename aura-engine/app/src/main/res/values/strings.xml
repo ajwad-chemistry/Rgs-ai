@@ -6,8 +6,11 @@
         <item>Top</item>
         <item>Bottom</item>
     </string-array>
-    <string name="app_name">JARVIS</string>
-    <string name="jarvis_title">JARVIS</string>
+    <string name="app_name">AURA AI</string>
+    <string name="jarvis_title">AURA AI</string>
+    <string name="aura_tagline">Now Aura in Your Pocket.</string>
+    <string name="assistant_name">Zoya</string>
+    <string name="owner_name">Abdurrehman Sir</string>
 
     <string name="state_idle">IDLE</string>
     <string name="state_listening">LISTENING</string>

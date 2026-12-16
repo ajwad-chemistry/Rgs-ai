@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>NAYRA AI</title>
-  <meta name="description" content="Premium AI voice assistant command surface with a living golden reactor core.">
-  <meta property="og:title" content="NAYRA AI">
-  <meta property="og:description" content="Premium AI voice assistant command surface with a living golden reactor core.">
+  <title>AURA AI — Now Aura in Your Pocket.</title>
+  <meta name="description" content="AURA AI — Now Aura in Your Pocket. Zoya, your warm Hinglish AI assistant by Abdurrehman Sir.">
+  <meta property="og:title" content="AURA AI — Now Aura in Your Pocket.">
+  <meta property="og:description" content="AURA AI — Now Aura in Your Pocket. Zoya, your warm Hinglish AI assistant by Abdurrehman Sir.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="NAYRA AI">
+  <meta name="apple-mobile-web-app-title" content="AURA AI">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -2098,9 +2098,9 @@
       <div class="boot-spinner-inner"></div>
       <div class="boot-core-dot"></div>
     </div>
-    <div class="boot-wordmark">NAYRA<span>AI</span></div>
+    <div class="boot-wordmark">AURA<span>AI</span></div>
     <div class="boot-track"><div class="boot-fill"></div></div>
-    <div class="boot-caption">INITIALIZING CRIMSON CORE</div>
+    <div class="boot-caption">NOW AURA IN YOUR POCKET</div>
     <button type="button" class="boot-skip" id="boot-skip" aria-label="Skip intro sequence">Skip Intro</button>
   </div>
 
@@ -2109,7 +2109,8 @@
       <div class="top-left" aria-hidden="true"></div>
 
       <h1 class="brand-title">
-        <span class="brand-nayra" id="brand-nayra">NAYRA</span><span class="brand-ai">AI</span>
+        <span class="brand-nayra" id="brand-nayra">AURA</span><span class="brand-ai">AI</span>
+        <small class="brand-tagline" style="display:block;font-size:8px;font-weight:500;letter-spacing:.14em;color:var(--muted);margin-top:5px;text-transform:uppercase">Now Aura in Your Pocket.</small>
       </h1>
 
       <div class="top-right" aria-hidden="true"></div>
@@ -2117,7 +2118,7 @@
 
     <div class="hairline" aria-hidden="true"></div>
 
-    <section class="hero-stage" aria-label="NAYRA IRIS reactor core">
+    <section class="hero-stage" aria-label="AURA IRIS reactor core">
       <div class="hero-wrap" id="hero-wrap" role="img" aria-label="Interactive crimson obsidian reactor core. Tap for shockwave, drag to rotate, or double-click to complete task.">
         <span class="hud-bracket hud-tl" aria-hidden="true"></span>
         <span class="hud-bracket hud-tr" aria-hidden="true"></span>
@@ -2236,12 +2237,12 @@
       <div class="chat-scroll" id="chat-scroll">
         <div class="chat-empty" id="chat-empty">
           <strong>Obsidian Stream Ready</strong>
-          <span>Speak through the reactor mic or send a prompt below to converse with NAYRA AI.</span>
+          <span>Speak through the reactor mic or send a prompt below to converse with Zoya from AURA AI.</span>
         </div>
         <button type="button" class="chat-jump-btn" id="chat-jump-btn">Latest ↓</button>
       </div>
       <form class="chat-composer" id="chat-form">
-        <input type="text" class="quick-prompt-input" id="chat-input" placeholder="Message NAYRA AI..." maxlength="800" autocomplete="off">
+        <input type="text" class="quick-prompt-input" id="chat-input" placeholder="Message Zoya..." maxlength="800" autocomplete="off">
         <button type="submit" class="quick-prompt-send">Send</button>
       </form>
     </section>
@@ -2390,7 +2391,7 @@
 
           <div class="maya-card" id="maya-install-card" style="display:none">
             <div class="maya-card-title">Android Standalone App</div>
-            <span class="privacy-note">Install NAYRA AI to your home screen for full-screen standalone mode.</span>
+            <span class="privacy-note">Install AURA AI to your home screen for full-screen standalone mode.</span>
             <button type="button" class="maya-btn" id="maya-install-cta">Install App</button>
           </div>
         </div>
@@ -2399,12 +2400,12 @@
   </main>
 
   <div class="ios-backdrop" id="ios-backdrop" aria-hidden="true">
-    <div class="ios-card" role="dialog" aria-label="Install NAYRA AI on iOS">
+    <div class="ios-card" role="dialog" aria-label="Install AURA AI on iOS">
       <div class="maya-card-title">Install on iPhone / iPad</div>
       <p style="font-size:12px;line-height:1.5;color:var(--muted)">
         1. Tap the <strong>Share</strong> button in Safari toolbar.<br>
         2. Scroll down and tap <strong>Add to Home Screen</strong>.<br>
-        3. Launch <strong>NAYRA AI</strong> in full-screen standalone mode.
+        3. Launch <strong>AURA AI</strong> in full-screen standalone mode.
       </p>
       <button type="button" class="maya-btn" id="ios-close-btn">Got It</button>
     </div>
@@ -2669,7 +2670,7 @@
         speaking: {
           id: 'speaking',
           line1: 'SPEAKING',
-          line2: 'NAYRA IS TALKING',
+          line2: 'ZOYA IS TALKING',
           ticker: 'VOCALIZING RESPONSE · HARMONIC STREAM',
           live: true,
           accent: '#ff3826',
@@ -6326,7 +6327,7 @@
         meta.className = 'chat-meta';
         const brandLbl = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.assistantName)
           ? mayaCtrl.state.profile.assistantName.toUpperCase() + ' AI'
-          : 'NAYRA AI';
+          : 'ZOYA · AURA AI';
         meta.textContent = role === 'user'
           ? 'YOU'
           : role === 'error'
@@ -6640,10 +6641,10 @@
             r.interimResults = true;
             r.onresult = (ev) => {
               if (voiceCtrl.active || !mayaCtrl.state.profile.wakeWordEnabled) return;
-              const name = (mayaCtrl.state.profile.assistantName || 'NAYRA').toLowerCase();
+              const name = (mayaCtrl.state.profile.assistantName || 'Zoya').toLowerCase();
               for (let i = ev.resultIndex; i < ev.results.length; i++) {
                 const said = ev.results[i][0].transcript.toLowerCase();
-                if (said.includes(name) || said.includes('maya') || said.includes('nayra')) {
+                if (said.includes(name) || said.includes('zoya') || said.includes('hey zoya') || said.includes('maya') || said.includes('nayra')) {
                   this.stop();
                   soundEngine.unlock();
                   voiceCtrl.startListening();
@@ -6687,7 +6688,7 @@
       const mayaCtrl = {
         state: {
           profile: {
-            assistantName: 'NAYRA',
+            assistantName: 'Zoya',
             character: 'nayra',
             personality: 'girlfriend',
             personalityNames: { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
@@ -6815,7 +6816,7 @@
         },
         renderAll() {
           const p = this.state.profile;
-          const displayName = (p.assistantName || 'NAYRA').toUpperCase();
+          const displayName = (p.assistantName || 'Zoya').toUpperCase();
           brandNayraEl.textContent = displayName;
 
           const personalityNames = { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI', ...(p.personalityNames || {}) };
@@ -7143,7 +7144,7 @@
                 voiceCtrl.speakFallback(`${this.state.profile.bossName || 'Boss'}, reminder: ${tk.title}`);
               }
               if ('Notification' in window && Notification.permission === 'granted') {
-                try { new Notification('NAYRA AI Reminder', { body: tk.title, icon: '/pwa-192x192.png' }); } catch (_) {}
+                try { new Notification('AURA AI Reminder', { body: tk.title, icon: '/pwa-192x192.png' }); } catch (_) {}
               }
             }
           });
