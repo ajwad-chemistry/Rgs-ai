@@ -1207,3 +1207,90 @@ test('AURA admin HTTP contract denies non-admins and exposes verified aggregate 
   assert.equal(overview.body.toolUsage.registry.total, 91);
   assert.equal(overview.body.preserved.legacyAdminEndpoint.includes('/api/admin/overview'), true);
 });
+
+// --------------------------------------------------------------- Phase 14 --
+import {
+  PERFORMANCE_BUDGETS,
+  PERFORMANCE_POLICY,
+  AuraBoundedCache,
+  AuraPerformanceTracker,
+  auraPerformance,
+  auraResponseCache,
+  measureAsync,
+} from './performance';
+
+test('performance budgets cover startup, memory, CPU, battery, voice, AI, DB, network, background, Compose and tools', () => {
+  const metrics = PERFORMANCE_BUDGETS.map((b) => b.metric);
+  for (const required of ['startup', 'memory', 'cpu', 'battery', 'voice', 'ai', 'db', 'network', 'background', 'compose', 'tool']) {
+    assert.ok(metrics.includes(required as any), `${required} budget missing`);
+  }
+  assert.equal(PERFORMANCE_BUDGETS.length, 11);
+  assert.equal(PERFORMANCE_BUDGETS.find((b) => b.metric === 'tool')?.deviceMeasured, true);
+  assert.equal(PERFORMANCE_BUDGETS.find((b) => b.metric === 'battery')?.deviceMeasured, false);
+  assert.equal(PERFORMANCE_POLICY.noUnmeasuredClaims, true);
+  assert.equal(PERFORMANCE_POLICY.deviceVerified, false);
+});
+
+test('bounded performance tracker computes p95, flags exceeded budgets and prunes old samples', () => {
+  const tracker = new AuraPerformanceTracker(500, 60_000);
+  assert.equal(tracker.summary('ai', T0).status, 'no-data');
+  // p95 must be above budget: 20 slow samples + 1 fast sample.
+  for (let i = 0; i < 20; i++) tracker.record('ai', 9000 + i, T0);
+  tracker.record('ai', 100, T0);
+  const summary = tracker.summary('ai', T0);
+  assert.equal(summary.count, 21);
+  assert.equal(summary.status, 'exceeded');
+  assert.ok(summary.p95 > 8000);
+  tracker.prune(T0 + 60_001);
+  assert.equal(tracker.summary('ai', T0 + 60_001).count, 0);
+  assert.equal(tracker.record('ai', -1, T0), null);
+  const tiny = new AuraPerformanceTracker(3, 60_000);
+  for (let i = 0; i < 10; i++) tiny.record('tool', i, T0);
+  assert.equal(tiny.list('tool').length, 3);
+  const report = tracker.report(T0) as any;
+  assert.equal(report.deviceVerified, false);
+  assert.equal(report.deviceMetrics, null);
+  assert.ok(report.process.heapUsedMb >= 0);
+});
+
+test('bounded TTL cache evicts expired/overflow entries and measureAsync records tool timing', async () => {
+  const cache = new AuraBoundedCache<number>(2, 1000);
+  cache.set('a', 1, T0);
+  cache.set('b', 2, T0);
+  assert.equal(cache.get('a', T0), 1);
+  assert.equal(cache.get('a', T0 + 1001), undefined);
+  cache.set('c', 3, T0);
+  cache.set('d', 4, T0);
+  assert.equal(cache.stats().entries <= 2, true);
+  auraPerformance.reset();
+  let tick = T0;
+  const { result, durationMs } = await measureAsync('tool', async () => 'verified', () => (tick += 25));
+  assert.equal(result, 'verified');
+  assert.equal(durationMs, 25);
+  assert.equal(auraPerformance.summary('tool', tick).count, 1);
+  await assert.rejects(() => measureAsync('ai', async () => { throw new Error('provider down'); }, () => (tick += 10)));
+  assert.equal(auraPerformance.summary('ai', tick).count, 1, 'failed operations are still timed');
+  auraResponseCache.clear();
+});
+
+test('AURA performance HTTP contract and tool execution duration are exposed without device claims', async () => {
+  auraPerformance.reset();
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+  const budgets = await dispatch('GET', '/api/aura/performance/budgets');
+  assert.equal(budgets.body.budgets.length, 11);
+  assert.equal(budgets.body.policy.noUnmeasuredClaims, true);
+  const report = await dispatch('GET', '/api/aura/performance/report');
+  assert.equal(report.body.deviceVerified, false);
+  assert.equal(report.body.summaries.length, 11);
+  const recorded = await dispatch('POST', '/api/aura/performance/record', { body: { metric: 'network', value: 120 } });
+  assert.equal(recorded.body.recorded, true);
+  assert.equal(recorded.body.summary.count, 1);
+  const invalid = await dispatch('POST', '/api/aura/performance/record', { body: { metric: 'not-a-metric', value: 5 } });
+  assert.equal(invalid.statusCode, 400);
+  const cache = await dispatch('GET', '/api/aura/performance/cache');
+  assert.equal(cache.body.cache.maxEntries, 128);
+  const timed = await dispatch('POST', '/api/aura/tools/not_a_tool/execute', { body: { args: {} } });
+  assert.equal(typeof timed.body.durationMs, 'number');
+});

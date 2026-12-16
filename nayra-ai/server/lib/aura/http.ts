@@ -64,6 +64,14 @@ import {
 } from './security';
 import { ADMIN_POLICY, buildAdminOverview } from './admin';
 import {
+  PERFORMANCE_BUDGETS,
+  PERFORMANCE_POLICY,
+  auraPerformance,
+  auraResponseCache,
+  measureAsync,
+  type PerformanceMetric,
+} from './performance';
+import {
   assertSilentAllowed,
   cancelTask,
   executeTask,
@@ -498,13 +506,13 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     if (!actor) return;
     const body = (req.body || {}) as Record<string, unknown>;
     const args = body.args && typeof body.args === 'object' ? body.args as Record<string, unknown> : {};
-    const outcome = await auraToolRegistry.execute(req.params.id, args, {
+    const { result: outcome, durationMs } = await measureAsync('tool', () => auraToolRegistry.execute(req.params.id, args, {
       actor: actorUid(actor),
       confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
       idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
       timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
-    });
-    res.status(outcome.ok ? 200 : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled') ? 403 : 502).json(outcome);
+    }), () => ctx.now());
+    res.status(outcome.ok ? 200 : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled') ? 403 : 502).json({ ...outcome, durationMs });
   });
 
   // ------------------------------------------------- Phase 7: AI Brain --
@@ -876,5 +884,38 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
       rateLimiterStats: ((ctx as AuraHttpContext & { rateLimiter?: AuraRateLimiter }).rateLimiter ?? auraRateLimiter).stats(),
     });
     res.json(overview);
+  });
+
+  // ------------------------------------------- Phase 14: performance --
+  app.get('/api/aura/performance/budgets', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ budgets: PERFORMANCE_BUDGETS, policy: PERFORMANCE_POLICY });
+  });
+
+  app.get('/api/aura/performance/report', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    auraPerformance.prune(ctx.now());
+    res.json(auraPerformance.report(ctx.now()));
+  });
+
+  app.post('/api/aura/performance/record', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const metric = String(body.metric ?? '') as PerformanceMetric;
+    const budget = PERFORMANCE_BUDGETS.find((b) => b.metric === metric);
+    const value = Number(body.value);
+    if (!budget || !Number.isFinite(value) || value < 0) { res.status(400).json({ error: 'Unknown metric or invalid non-negative value.' }); return; }
+    const sample = auraPerformance.record(metric, value, ctx.now());
+    res.json({ recorded: sample !== null, summary: auraPerformance.summary(metric, ctx.now()) });
+  });
+
+  app.get('/api/aura/performance/cache', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    auraResponseCache.prune(ctx.now());
+    res.json({ cache: auraResponseCache.stats(), note: 'Bounded TTL cache; no user data is cached by default.' });
   });
 }

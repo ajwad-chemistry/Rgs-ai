@@ -12,3 +12,4 @@ export * from './proactive';
 export * from './study';
 export * from './security';
 export * from './admin';
+export * from './performance';
