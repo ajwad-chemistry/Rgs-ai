@@ -62,6 +62,7 @@ import {
   validateExternalUrl,
   auraRateLimiter,
 } from './security';
+import { ADMIN_POLICY, buildAdminOverview } from './admin';
 import {
   assertSilentAllowed,
   cancelTask,
@@ -104,6 +105,9 @@ export interface AuraHttpContext {
   voiceSessions?: Map<string, VoiceSessionState>;
   proactiveConsents?: Map<string, ProactiveConsent>;
   studySessions?: Map<string, StudySession>;
+  /** Optional server-side role lookup (e.g. Supabase `admin_roles`). */
+  resolveServerRole?(actor: { uid: string; email?: string; authMode?: string }, req: Request): Promise<string | null | undefined>;
+  rateLimiter?: AuraRateLimiter;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
@@ -159,6 +163,12 @@ function confirmation(req: Request): boolean {
 
 function actorUid(actor: { uid: string } | null): string {
   return actor?.uid || 'local-preview';
+}
+
+/** Role facts must originate on the server, never from a client header. */
+async function verifiedActor(ctx: AuraHttpContext, actor: { uid: string; email?: string; authMode?: string; serverRole?: string }, req: Request) {
+  const lookedUp = ctx.resolveServerRole ? await ctx.resolveServerRole(actor, req) : undefined;
+  return { ...actor, ...(lookedUp ? { serverRole: lookedUp } : {}) };
 }
 
 export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
@@ -803,13 +813,13 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.get('/api/aura/security/role', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    res.json({ ...resolveAuraRole(actor), uidHint: String(actor.uid).slice(0, 0), note: 'Role resolved server-side only.' });
+    res.json({ ...resolveAuraRole(await verifiedActor(ctx, actor, req)), note: 'Role resolved server-side only.' });
   });
 
   app.get('/api/aura/security/audit', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const gate = requireAdmin(actor);
+    const gate = requireAdmin(await verifiedActor(ctx, actor, req));
     if (!gate.allowed) {
       auraAudit.record({ actor: actorUid(actor), action: 'security.audit', source: 'security', outcome: 'denied' });
       res.status(403).json({ error: gate.reason });
@@ -838,5 +848,33 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
     res.json({ redacted: redactSecrets(String((req.body || {}).text ?? '')) });
+  });
+
+  // ---------------------------------------- Phase 13: admin overview --
+  app.get('/api/aura/admin/policy', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ policy: ADMIN_POLICY, subscription: AURA_CONFIG.subscription });
+  });
+
+  app.get('/api/aura/admin/overview', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const identity = await verifiedActor(ctx, actor, req);
+    const gate = requireAdmin(identity);
+    if (!gate.allowed) {
+      auraAudit.record({ actor: actorUid(actor), action: 'admin.overview', source: 'admin', outcome: 'denied', detail: gate.reason });
+      res.status(403).json({ error: gate.reason });
+      return;
+    }
+    auraAudit.record({ actor: actorUid(actor), action: 'admin.overview', source: 'admin', detail: gate.role });
+    const overview = buildAdminOverview({
+      actorUid: actorUid(actor),
+      role: gate.role as 'admin' | 'owner',
+      store: ctx.store,
+      now: ctx.now(),
+      rateLimiterStats: ((ctx as AuraHttpContext & { rateLimiter?: AuraRateLimiter }).rateLimiter ?? auraRateLimiter).stats(),
+    });
+    res.json(overview);
   });
 }

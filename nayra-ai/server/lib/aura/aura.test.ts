@@ -322,6 +322,8 @@ function createAuraContext(): AuraHttpContext & { store: Record<string, any> } {
     makeId: (prefix: string) => `${prefix}-${++seq}`,
     now: () => T0,
     isOwner: () => false,
+    // Fresh limiter per test so the global rate-limit state never leaks.
+    rateLimiter: new AuraRateLimiter(1000, 60_000),
   };
 }
 
@@ -1136,4 +1138,72 @@ test('AURA security HTTP contract: headers, rate limit 429, admin gate, confirma
   assert.match(redacted.body.redacted, /REDACTED/);
   const badVersion = await fresh.dispatch('GET', '/api/aura/security/policy', { headers: { 'x-aura-api-version': '99' } });
   assert.equal(badVersion.statusCode, 400);
+});
+
+// --------------------------------------------------------------- Phase 13 --
+import { ADMIN_POLICY, AURA_TASK_STATES, buildAdminOverview } from './admin';
+
+test('admin overview is read-only, privacy-preserving and keeps subscriptions free', () => {
+  auraAudit.reset();
+  auraAudit.record({ actor: 'user-1', action: 'tool.execute', source: 'tool', outcome: 'ok', detail: 'Bearer abcdefghijk' });
+  auraAudit.record({ actor: 'user-1', action: 'security.rate_limit', source: 'security', outcome: 'denied' });
+  const overview = buildAdminOverview({
+    actorUid: 'super-secret-uid',
+    role: 'owner',
+    store: {
+      devicesByUid: { 'private-uid-1': { status: 'active' }, 'private-uid-2': {} },
+      auraTasks: [{ status: 'scheduled' }, { status: 'completed' }],
+      agentJobs: [{ status: 'running' }],
+      usage: { tokens: 42, prompt: 'never expose this' },
+    },
+    now: T0,
+  }) as any;
+  assert.equal(overview.verified, true);
+  assert.equal(overview.adminRole, 'owner');
+  assert.equal(overview.app, 'AURA AI');
+  assert.equal(overview.users.count, 2);
+  assert.equal(JSON.stringify(overview).includes('super-secret-uid'), false);
+  assert.equal(JSON.stringify(overview).includes('private-uid-1'), false);
+  assert.equal(JSON.stringify(overview).includes('never expose this'), false);
+  assert.equal(JSON.stringify(overview).includes('abcdefghijk'), false);
+  assert.equal(overview.subscriptions.policy, 'free');
+  assert.equal(overview.subscriptions.enforcePayment, false);
+  assert.equal(overview.subscriptions.paymentGateAdded, false);
+  assert.equal(overview.subscriptions.recordsModified, 0);
+  assert.equal(overview.toolUsage.executions, 1);
+  assert.equal(overview.aiUsage.tokens, 42);
+  assert.equal(overview.aiUsage.prompt, undefined);
+  assert.equal(overview.tasks.auraTasks, 2);
+  assert.equal(overview.tasks.legacyAgentJobs, 1);
+  assert.equal(overview.errors.total, 1);
+  assert.equal(overview.securityLogs.total, 1);
+  assert.ok(overview.auditHistory.length <= 50);
+  assert.equal(ADMIN_POLICY.rawUidsExposed, false);
+  assert.equal(ADMIN_POLICY.serverSideVerifiedOnly, true);
+  assert.ok(AURA_TASK_STATES.includes('completed'));
+});
+
+test('AURA admin HTTP contract denies non-admins and exposes verified aggregate to a server-verified owner', async () => {
+  const deniedCtx = createAuraContext() as any;
+  deniedCtx.resolveServerRole = async () => null;
+  const deniedApp = createFakeAuraApp();
+  registerAuraRoutes(deniedApp.app, deniedCtx);
+  const denied = await deniedApp.dispatch('GET', '/api/aura/admin/overview');
+  assert.equal(denied.statusCode, 403);
+  assert.match(denied.body.error, /Admin or owner role required/);
+
+  const allowedCtx = createAuraContext() as any;
+  allowedCtx.resolveServerRole = async () => 'owner';
+  allowedCtx.store = { devicesByUid: { 'uid-x': {} }, auraTasks: [], agentJobs: [], usage: { requests: 3 } };
+  const allowedApp = createFakeAuraApp();
+  registerAuraRoutes(allowedApp.app, allowedCtx);
+  const policy = await allowedApp.dispatch('GET', '/api/aura/admin/policy');
+  assert.equal(policy.body.policy.readOnly, true);
+  const overview = await allowedApp.dispatch('GET', '/api/aura/admin/overview');
+  assert.equal(overview.statusCode, 200);
+  assert.equal(overview.body.adminRole, 'owner');
+  assert.equal(overview.body.users.count, 1);
+  assert.equal(overview.body.subscriptions.policy, 'free');
+  assert.equal(overview.body.toolUsage.registry.total, 91);
+  assert.equal(overview.body.preserved.legacyAdminEndpoint.includes('/api/admin/overview'), true);
 });

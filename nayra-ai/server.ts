@@ -2579,6 +2579,22 @@ async function startServer() {
     resolveActor: resolveActorOrRespond401,
     makeId,
     now: () => Date.now(),
+    // Phase 13: admin roles are verified against the existing Supabase
+    // `admin_roles` table or server-side allowlists. No client role claim.
+    resolveServerRole: async (actor, req) => {
+      if (actor.authMode !== 'supabase' || !process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) return null;
+      try {
+        const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        const url = `${process.env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/admin_roles?uid=eq.${encodeURIComponent(actor.uid)}&select=role`;
+        const response = await fetch(url, {
+          headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(5000),
+        });
+        const rows = response.ok ? await response.json() as Array<{ role?: string }> : [];
+        const role = rows.find((row) => ['admin', 'staff', 'super_admin', 'owner'].includes(String(row.role || '').toLowerCase()));
+        return role?.role ?? null;
+      } catch { return null; }
+    },
     // Phase 6: bridge the 20 existing unified tools into the central
     // registry without rewriting or replacing the original dispatcher.
     toolExecutor: async (toolId, args, uid) => {
