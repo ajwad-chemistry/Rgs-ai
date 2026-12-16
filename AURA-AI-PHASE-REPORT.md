@@ -8,7 +8,7 @@
 | 0 | Full repository audit | `AURA-AI-PHASE0-AUDIT.md` | Static audit; 17/17 existing tests; CI run `49889168739` | tag `aura-phase0-checkpoint` (`fe735aa`) |
 | 1 | Backup / architecture / canonical source | `AURA-AI-ARCHITECTURE.md`, `aura-engine/` (340 preserved files), `aura-core/aura-config.json`, manual-only APK gate | `validate-aura.yml` run `49896497626` ✅; no APK run created | tag `aura-phase1-checkpoint` (`fada37b`) |
 | 2 | AURA brand migration | `AURA-AI-BRANDING-REPORT.md`, visible strings, PWA manifest, both `strings.xml`, `AURA_BRAND` shim | lint ✅ · 17/17 tests ✅ · build ✅ · inline JS `node --check` ✅ · XML parse ✅ | tag `aura-phase2-checkpoint` |
-| 3 | Zoya identity + centralized persona | 🔄 | — | — |
+| 3 | Zoya identity + centralized persona | `AURA-AI-ZOYA-REPORT.md`, shared config (3 copies), `config.ts`, `persona.ts`, `AuraConfig.kt`, `ZoyaPersona.kt`, `AuraPromptComposer.kt`, server wiring | lint ✅ · 26/26 tests ✅ · config sync ✅ · native static ✅ (not compiled) | tag `aura-phase3-checkpoint` |
 | 4 | Yaaddasht memory | ⏸ | — | — |
 | 5 | Task automation | ⏸ | — | — |
 | 6 | 60+ tool registry & inventory | ⏸ | — | — |

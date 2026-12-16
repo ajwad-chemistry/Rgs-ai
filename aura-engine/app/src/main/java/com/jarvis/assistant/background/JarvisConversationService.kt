@@ -848,7 +848,11 @@ class JarvisConversationService : Service() {
         return withContext(Dispatchers.IO) {
             val memoryContext = app.memoryManager.getSystemPromptContext()
             val favSong = app.memoryManager.resolveSongQuery("my favorite song")
-            com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
+            // AURA AI Phase 3: Zoya is the canonical identity; the original
+            // JARVIS prompt is preserved as a subordinate legacy voice style.
+            com.jarvis.assistant.aura.AuraPromptComposer.compose(
+                context = this@JarvisConversationService,
+                legacy = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
                 personality = preferences.personality,
                 userName = preferences.userName,
                 memoryContext = memoryContext,
@@ -858,7 +862,9 @@ class JarvisConversationService : Service() {
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
                 isSilentExecutionMode = preferences.isSilentExecutionMode
-            ) + PersonaEngine.getActiveDirective(preferences)
+                ) + PersonaEngine.getActiveDirective(preferences),
+                language = preferences.language
+            )
         }
     }
 

@@ -10,6 +10,7 @@ const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8
 
 const config = readJson('aura-core/aura-config.json');
 const native = readJson('aura-engine/app/src/main/assets/aura-config.json');
+const backend = readJson('nayra-ai/server/lib/aura/aura-config.json');
 const errors = [];
 
 const expect = (cond, msg) => { if (!cond) errors.push(msg); };
@@ -28,7 +29,10 @@ expect(config.subscription.enforcePayment === false, 'payment must NOT be enforc
 expect(config.subscription.preserveSafepay === true, 'Safepay rules must be preserved');
 expect(config.owner.enforcement === 'server-side-only', 'owner role must be server-side only');
 expect(JSON.stringify(config) === JSON.stringify(native), 'native aura-config.json is out of sync with aura-core/aura-config.json');
-expect(fs.readFileSync(path.join(root, 'aura-core/aura-config.json'), 'utf8') === fs.readFileSync(path.join(root, 'aura-engine/app/src/main/assets/aura-config.json'), 'utf8'), 'native asset copy must be byte-identical');
+expect(JSON.stringify(config) === JSON.stringify(backend), 'backend aura-config.json is out of sync with aura-core/aura-config.json');
+const canonical = fs.readFileSync(path.join(root, 'aura-core/aura-config.json'), 'utf8');
+expect(canonical === fs.readFileSync(path.join(root, 'aura-engine/app/src/main/assets/aura-config.json'), 'utf8'), 'native asset copy must be byte-identical');
+expect(canonical === fs.readFileSync(path.join(root, 'nayra-ai/server/lib/aura/aura-config.json'), 'utf8'), 'backend asset copy must be byte-identical');
 
 if (errors.length) {
   console.error('AURA config verification FAILED:');

@@ -53,6 +53,16 @@ import {
   type SyncMutation,
   type VerifiedActor,
 } from './server/lib/authAndBridge';
+import {
+  AURA_BRAND,
+  AURA_CONFIG,
+  AURA_LIMITS,
+  ZOYA_PERSONA_META,
+  buildZoyaInstruction,
+  detectLanguage,
+  isAuraMode,
+  normalizeAuraMode,
+} from './server/lib/aura/index';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -247,7 +257,7 @@ function buildDefaultProviderPrefs(): Record<string, ProviderUserPref> {
 
 const DEFAULT_STORE: MayaStore = {
   profile: {
-    assistantName: 'NAYRA',
+    assistantName: 'Zoya',
     character: 'nayra',
     personality: 'girlfriend',
     personalityNames: { ...DEFAULT_PERSONALITY_NAMES },
@@ -263,6 +273,8 @@ const DEFAULT_STORE: MayaStore = {
     wakeWordEnabled: false,
     customInstructions: '',
     primaryProviderId: 'gemini',
+    auraMode: 'normal',
+    proactiveConsent: false,
   },
   providerPrefs: buildDefaultProviderPrefs(),
   memories: [],
@@ -503,7 +515,10 @@ function getProviderPublicList(uid: string) {
 }
 
 function buildSystemInstructionForUid(uid = 'local-preview', currentMessage = '', includeHistory = false): string {
-  return buildUnifiedSystemInstruction({
+  // AURA AI Phase 3: Zoya is the canonical identity. The original NAYRA
+  // instruction is preserved verbatim as a subordinate legacy voice style,
+  // so all existing personas, moods, memory lines and context still apply.
+  const legacyInstruction = buildUnifiedSystemInstruction({
     profile: store.profile,
     currentMessage,
     conversationHistory: includeHistory ? store.chatHistory.slice(-8).map((entry) => ({ role: entry.role, text: entry.text })) : [],
@@ -521,6 +536,13 @@ function buildSystemInstructionForUid(uid = 'local-preview', currentMessage = ''
       platform: d.platform,
       online: d.online,
     })),
+  });
+  const detected = detectLanguage(currentMessage);
+  return buildZoyaInstruction({
+    mode: normalizeAuraMode(store.profile.auraMode),
+    language: store.profile.language === 'auto' ? detected : store.profile.language,
+    legacyPersonaInstruction: legacyInstruction,
+    ownerDisplayName: store.profile.bossName,
   });
 }
 
@@ -1313,6 +1335,16 @@ async function startServer() {
         liveVoice: Boolean((process.env.GEMINI_API_KEY || '').trim()),
         firebaseProjectId: FIREBASE_PROJECT_ID,
       },
+      aura: {
+        ...ZOYA_PERSONA_META,
+        mode: normalizeAuraMode(store.profile.auraMode),
+        memoryOperations: AURA_CONFIG.memory.operations,
+        taskOperations: AURA_CONFIG.tasks.operations,
+        subscriptionPolicy: AURA_CONFIG.subscription.policy,
+        enforcePayment: AURA_CONFIG.subscription.enforcePayment,
+        toolTimeoutMs: AURA_LIMITS.toolTimeoutMs,
+        ownerEnforcement: AURA_CONFIG.owner.enforcement,
+      },
     });
   });
 
@@ -1636,6 +1668,13 @@ async function startServer() {
     if (typeof body.primaryProviderId === 'string' && getProviderById(body.primaryProviderId.trim())) {
       store.profile.primaryProviderId = body.primaryProviderId.trim();
     }
+    // AURA AI Phase 3: 7 Zoya modes (server-side validated, no free text).
+    if (body.auraMode !== undefined) {
+      if (!isAuraMode(body.auraMode)) { res.status(400).json({ error: 'Unknown AURA mode.' }); return; }
+      store.profile.auraMode = body.auraMode;
+    }
+    // AURA AI Phase 10: proactive intelligence needs explicit opt-in.
+    if (typeof body.proactiveConsent === 'boolean') store.profile.proactiveConsent = body.proactiveConsent;
 
     saveStore();
     bridgeHub.broadcastEvent(actor.uid, { type: 'profile:updated', profile: store.profile });

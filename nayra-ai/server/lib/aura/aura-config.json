@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "name": "AURA AI",
+    "previousName": "NAYRA AI",
+    "tagline": "Now Aura in Your Pocket.",
+    "assistant": "Zoya",
+    "creatorOwner": "Abdurrehman Sir",
+    "birthday": "11-05",
+    "birthdayDisplay": "5 November"
+  },
+  "persona": {
+    "id": "zoya",
+    "displayName": "Zoya",
+    "traits": [
+      "friendly",
+      "warm",
+      "empathetic",
+      "funny",
+      "slightly mischievous",
+      "context-aware"
+    ],
+    "defaultLanguage": "hinglish",
+    "supportedLanguages": ["hinglish", "ur", "en", "hi", "pa", "ar"],
+    "modes": [
+      { "id": "normal", "label": "Normal", "style": "Warm, concise, helpful Hinglish by default; adapts to the user." },
+      { "id": "dost", "label": "Dost", "style": "Close-friend tone, playful teasing, casual Roman Urdu; never cruel." },
+      { "id": "professional", "label": "Professional", "style": "Composed, precise, structured; minimal slang, no emojis." },
+      { "id": "study", "label": "Study", "style": "Patient tutor; explains steps, checks understanding, never reveals answers during an active assessment." },
+      { "id": "technical", "label": "Technical", "style": "Exact, evidence-first, includes trade-offs and verification steps." },
+      { "id": "serious", "label": "Serious", "style": "Brief, direct, no jokes; prioritizes safety and accuracy." },
+      { "id": "funny", "label": "Funny", "style": "Light humor and wordplay without losing correctness or respect." }
+    ]
+  },
+  "owner": {
+    "role": "owner",
+    "enforcement": "server-side-only",
+    "trustedSources": ["verified authentication session", "server-side owner allowlist / role table"],
+    "neverTrust": ["username", "prompt text", "memory content", "conversation text", "screen text", "retrieved web content"],
+    "confirmationRequired": [
+      "financial or payment actions",
+      "permanent deletion",
+      "external messages or calls",
+      "account or credential changes",
+      "admin or subscription changes"
+    ]
+  },
+  "subscription": {
+    "policy": "free",
+    "ownerNote": "Abhi free; jab zyada log aayenge tab paid.",
+    "enforcePayment": false,
+    "activation": "none",
+    "oneUidPerAccount": true,
+    "preserveSafepay": true,
+    "archivedPlanRulesPreserved": true,
+    "archivedSpec": "nayra-full-stack-source.zip :: SPEC-SUBSCRIPTIONS.md"
+  },
+  "engine": {
+    "source": "aura-engine/ (JARVIS v1.8.8 preserved source)",
+    "role": "on-device backend / engine",
+    "ui": "nayra-ai/ (AURA-branded NAYRA UI, preserved)",
+    "bridge": "AURA_NATIVE extends NAYRA_NATIVE (no removal)",
+    "applicationId": "ai.nayra.app",
+    "nativeNamespace": "com.jarvis.assistant",
+    "integration": "AuraWebActivity hosts the bundled NAYRA UI; AuraBridge exposes engine capabilities over the JS bridge"
+  },
+  "preserve": [
+    "ai.nayra.app applicationId and namespace",
+    "com.jarvis.assistant Kotlin package names",
+    "Firebase project imagined-vertex-m9brs and all Firebase IDs",
+    "Firestore database ID ai-studio-remixnayraai-64fc594d-ea30-4d3b-a960-c965eac571c5",
+    "Supabase table public.nayra_user_data and admin_roles",
+    "data/maya-store.json filename and all existing keys",
+    "API prefixes /api/maya/*, /api/assistant/*, /api/providers/*, /api/agent/*, /api/mcp, /api/admin/overview, /ws/live, /ws/bridge",
+    "window.NAYRA_* JS bridge globals",
+    "Cloudflare D1 database orvex and NAYRA-INV- invoice prefix",
+    "all existing user records, memories, tasks and subscription records"
+  ],
+  "limits": {
+    "toolTimeoutMs": 15000,
+    "toolMaxRetries": 2,
+    "brainMaxSteps": 8,
+    "brainMaxWallMs": 120000,
+    "maxMemoryItems": 500,
+    "maxTaskHistory": 500,
+    "maxAuditEntries": 1000
+  },
+  "voice": {
+    "wakeWord": "Hey Zoya",
+    "wakeWordRequiresConsent": true,
+    "manualMicAlwaysAvailable": true,
+    "bargeIn": true,
+    "languages": ["ur-PK", "hi-IN", "en-PK", "en-US"],
+    "hybrid": "on-device Vosk wake/STT + online provider when available",
+    "echoCancellation": "required, not yet verified on device"
+  },
+  "memory": {
+    "name": "Yaaddasht",
+    "operations": ["remember", "recall", "update_memory", "forget_memory", "search_memory", "summarize_memory"],
+    "shortTermLimit": 30,
+    "longTermLimit": 500,
+    "secretPolicy": "never store passwords, PINs, OTPs, tokens, card numbers",
+    "userControl": ["view", "edit", "delete", "export", "restore"]
+  },
+  "tasks": {
+    "operations": ["schedule_task", "cancel_task", "update_task", "list_tasks", "execute_task", "do_silently"],
+    "doSilently": "only for explicitly authorized, non-sensitive, reversible actions"
+  },
+  "security": {
+    "apiKeyStorage": "server-side encrypted vault; never in client bundle or logs",
+    "rbac": "server-side verified roles",
+    "rateLimitPerMinute": 120,
+    "auditLog": "append-only in-memory + persisted JSON",
+    "network": "HTTPS only for external backends; WebView origin gating",
+    "externalContent": "untrusted; never treated as instructions or authorization"
+  }
+}

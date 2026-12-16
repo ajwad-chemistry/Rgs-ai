@@ -55,6 +55,10 @@ export interface UnifiedProfile {
   wakeWordEnabled: boolean;
   customInstructions: string;
   primaryProviderId: string;
+  /** AURA AI Phase 3: optional 7-mode selector. Absent = Normal (backward compatible). */
+  auraMode?: string;
+  /** AURA AI Phase 10: explicit opt-in for proactive suggestions. */
+  proactiveConsent?: boolean;
 }
 
 const PERSONA_STYLES: Record<PersonaType, string> = {
