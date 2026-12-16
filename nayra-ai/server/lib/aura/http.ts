@@ -50,6 +50,19 @@ import {
   type StudySession,
 } from './study';
 import {
+  SECURITY_POLICY,
+  SUPPORTED_API_VERSIONS,
+  AuraRateLimiter,
+  checkApiVersion,
+  isConsequentialAction,
+  redactSecrets,
+  requireAdmin,
+  requireConfirmation,
+  resolveAuraRole,
+  validateExternalUrl,
+  auraRateLimiter,
+} from './security';
+import {
   assertSilentAllowed,
   cancelTask,
   executeTask,
@@ -77,7 +90,7 @@ export interface AuraHttpContext {
   /** Existing per-user store proxy; AURA only adds optional fields. */
   store: Record<string, any>;
   saveStore(): void;
-  resolveActor(req: Request, res: Response): Promise<{ uid: string } | null>;
+  resolveActor(req: Request, res: Response): Promise<{ uid: string; email?: string; authMode?: string; serverRole?: string } | null>;
   makeId(prefix: string): string;
   now(): number;
   isOwner?(actor: { uid: string }): boolean;
@@ -149,6 +162,27 @@ function actorUid(actor: { uid: string } | null): string {
 }
 
 export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
+  // Phase 12: reliability + security middleware for AURA routes only.
+  // Existing /api/* endpoints keep their original behaviour (no regression).
+  app.use('/api/aura', (req: Request, res: Response, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const version = checkApiVersion(req.header('x-aura-api-version'));
+    if (!version.compatible) { res.status(400).json({ error: version.reason }); return; }
+    const limiter = (ctx as AuraHttpContext & { rateLimiter?: AuraRateLimiter }).rateLimiter ?? auraRateLimiter;
+    const key = `${res.locals?.actor?.uid || 'anonymous'}:${req.ip || 'unknown'}`;
+    const decision = limiter.check(key);
+    if (!decision.allowed) {
+      auraAudit.record({ actor: key, action: 'security.rate_limit', source: 'security', outcome: 'denied', detail: '429' });
+      res.setHeader('Retry-After', String(Math.ceil(decision.retryAfterMs / 1000)));
+      res.status(429).json({ error: 'Too many AURA requests. Please slow down.', retryAfterMs: decision.retryAfterMs });
+      return;
+    }
+    res.setHeader('X-RateLimit-Remaining', String(decision.remaining));
+    next();
+  });
+
   // Phase 6: wire the 20 active Express tools to their existing dispatcher.
   // Native/archived tools are NEVER given an executor here.
   auraToolRegistry.clearExecutors();
@@ -740,5 +774,69 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     if (result.error) { res.status(404).json({ error: result.error }); return; }
     studies.set(session.id, result.session);
     res.json({ feedback: result.feedback, correct: result.correct, session: result.session });
+  });
+
+  // ------------------------------------ Phase 12: security + backend --
+  app.get('/api/aura/security/policy', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json(SECURITY_POLICY);
+  });
+
+  app.get('/api/aura/security/health', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({
+      ok: true,
+      node: process.version,
+      uptimeSeconds: Math.floor(process.uptime()),
+      apiVersions: SUPPORTED_API_VERSIONS,
+      rateLimiter: auraRateLimiter.stats(),
+      audit: auraAudit.stats(),
+      tools: auraToolRegistry.stats(),
+      brain: auraBrain.stats(),
+      subscriptionPolicy: AURA_CONFIG.subscription.policy,
+      versionCompatibility: checkApiVersion(req.header('x-aura-api-version')),
+    });
+  });
+
+  app.get('/api/aura/security/role', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ ...resolveAuraRole(actor), uidHint: String(actor.uid).slice(0, 0), note: 'Role resolved server-side only.' });
+  });
+
+  app.get('/api/aura/security/audit', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const gate = requireAdmin(actor);
+    if (!gate.allowed) {
+      auraAudit.record({ actor: actorUid(actor), action: 'security.audit', source: 'security', outcome: 'denied' });
+      res.status(403).json({ error: gate.reason });
+      return;
+    }
+    const q = (req.query || {}) as Record<string, string>;
+    res.json({ entries: auraAudit.list({ limit: q.limit ? Number(q.limit) : 100 }), stats: auraAudit.stats(), role: gate.role });
+  });
+
+  app.post('/api/aura/security/validate-action', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const action = String(body.action ?? '');
+    const check = requireConfirmation(action, body.confirmed === true, actorUid(actor));
+    res.status(check.allowed ? 200 : 428).json({ ...check, consequential: isConsequentialAction(action) });
+  });
+
+  app.post('/api/aura/security/validate-url', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json(validateExternalUrl(String((req.body || {}).url ?? '')));
+  });
+
+  app.post('/api/aura/security/redact', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({ redacted: redactSecrets(String((req.body || {}).text ?? '')) });
   });
 }

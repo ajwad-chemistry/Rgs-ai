@@ -267,15 +267,35 @@ test('audit log is bounded, anonymized and reports outcomes', () => {
 // ------------------------------------------- Phase 4: HTTP route contract --
 import { registerAuraRoutes, type AuraHttpContext } from './http';
 
-type Handler = (req: any, res: any) => Promise<void> | void;
+type Handler = (req: any, res: any, next?: () => void) => Promise<void> | void;
 
 function createFakeAuraApp() {
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const register = (method: string) => (path: string, handler: Handler) => routes.push({ method, path, handler });
   const app: any = {
     get: register('GET'), post: register('POST'), patch: register('PATCH'), delete: register('DELETE'),
+    use: register('USE'),
   };
   const dispatch = async (method: string, path: string, opts: { body?: any; headers?: Record<string, string>; query?: Record<string, string> } = {}) => {
+    const res: any = {
+      statusCode: 200, body: undefined, headers: {} as Record<string, string>, locals: {},
+      status(code: number) { this.statusCode = code; return this; },
+      json(body: any) { this.body = body; return this; },
+      setHeader(name: string, value: string) { this.headers[name] = value; return this; },
+    };
+    const req: any = {
+      params: {} as Record<string, string>,
+      body: opts.body ?? {},
+      query: opts.query ?? {},
+      ip: '127.0.0.1',
+      header: (name: string) => opts.headers?.[name.toLowerCase()] ?? undefined,
+    };
+    // Phase 12: run USE middlewares (security / rate limiting) first.
+    for (const route of routes.filter((r) => r.method === 'USE' && path.startsWith(r.path))) {
+      let proceeded = false;
+      await route.handler(req, res, () => { proceeded = true; });
+      if (!proceeded) return res;
+    }
     for (const route of routes) {
       if (route.method !== method) continue;
       const names = [...route.path.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]);
@@ -284,17 +304,7 @@ function createFakeAuraApp() {
       if (!match) continue;
       const params: Record<string, string> = {};
       names.forEach((name, i) => { params[name] = decodeURIComponent(match[i + 1]); });
-      const res: any = {
-        statusCode: 200, body: undefined,
-        status(code: number) { this.statusCode = code; return this; },
-        json(body: any) { this.body = body; return this; },
-      };
-      const req: any = {
-        params,
-        body: opts.body ?? {},
-        query: opts.query ?? {},
-        header: (name: string) => opts.headers?.[name.toLowerCase()] ?? undefined,
-      };
+      req.params = params;
       await route.handler(req, res);
       return res;
     }
@@ -1023,4 +1033,107 @@ test('AURA proactive + study HTTP contract', async () => {
   const quiz = await dispatch('POST', `/api/aura/study/${id}/quiz`, { body: { count: 2 } });
   assert.equal(quiz.body.questions.length, 1);
   assert.equal(quiz.body.questions[0].expected, undefined);
+});
+
+// --------------------------------------------------------------- Phase 12 --
+import {
+  SECURITY_POLICY,
+  AuraRateLimiter,
+  checkApiVersion,
+  isConsequentialAction,
+  redactSecrets,
+  requireAdmin,
+  requireConfirmation,
+  resolveAuraRole,
+  validateExternalUrl,
+} from './security';
+
+test('RBAC is resolved only from server-side allowlists / verified role tables', () => {
+  const saved = { ...process.env };
+  try {
+    process.env.AURA_OWNER_UIDS = 'owner-1';
+    process.env.NAYRA_ADMIN_UIDS = 'admin-1';
+    process.env.NAYRA_ADMIN_EMAILS = 'boss@example.com';
+    assert.equal(resolveAuraRole({ uid: 'owner-1' }).role, 'owner');
+    assert.equal(resolveAuraRole({ uid: 'admin-1' }).role, 'admin');
+    assert.equal(resolveAuraRole({ uid: 'x', email: 'BOSS@example.com' }).role, 'admin');
+    assert.equal(resolveAuraRole({ uid: 'x', serverRole: 'super_admin' }).role, 'owner');
+    assert.equal(resolveAuraRole({ uid: 'random', email: 'user@example.com' }).role, 'user');
+    assert.equal(requireAdmin({ uid: 'random' }).allowed, false);
+    assert.equal(requireAdmin({ uid: 'admin-1' }).allowed, true);
+    assert.equal(resolveAuraRole({ uid: 'owner-1' }).trusted, true);
+  } finally {
+    process.env = saved;
+  }
+});
+
+test('consequential actions need explicit confirmation; silence is never consent', () => {
+  assert.equal(isConsequentialAction('transfer payment to vendor'), true);
+  assert.equal(isConsequentialAction('permanently delete account'), true);
+  assert.equal(isConsequentialAction('send whatsapp message'), true);
+  assert.equal(isConsequentialAction('read weather'), false);
+  assert.equal(requireConfirmation('pay invoice', false).allowed, false);
+  assert.equal(requireConfirmation('pay invoice', true).allowed, true);
+  assert.equal(requireConfirmation('read weather', false).allowed, true);
+  assert.match(requireConfirmation('pay invoice', false).reason, /Explicit confirmation/);
+});
+
+test('secret redaction, HTTPS-only networking and API version compatibility', () => {
+  assert.match(redactSecrets('key sk-abcdefghijklmnop and Bearer abcdefghijk and otp: 123456 and 4111111111111111'), /\[REDACTED_KEY\]/);
+  assert.doesNotMatch(redactSecrets('password: hunter2'), /hunter2/);
+  assert.equal(validateExternalUrl('https://api.example.com/v1').allowed, true);
+  assert.equal(validateExternalUrl('http://api.example.com').allowed, false);
+  assert.equal(validateExternalUrl('https://localhost/x').allowed, false);
+  assert.equal(validateExternalUrl('https://192.168.1.5/x').allowed, false);
+  assert.equal(checkApiVersion('1').compatible, true);
+  assert.equal(checkApiVersion('99').compatible, false);
+  assert.equal(SECURITY_POLICY.rbac, 'server-side verified only');
+});
+
+test('rate limiter is bounded and returns a retry delay', () => {
+  const limiter = new AuraRateLimiter(2, 60_000);
+  assert.equal(limiter.check('u1', T0).allowed, true);
+  assert.equal(limiter.check('u1', T0 + 1).allowed, true);
+  const blocked = limiter.check('u1', T0 + 2);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterMs > 0);
+  assert.equal(limiter.check('u2', T0 + 2).allowed, true, 'separate key');
+  assert.equal(limiter.check('u1', T0 + 60_001).allowed, true, 'window rolls over');
+});
+
+test('AURA security HTTP contract: headers, rate limit 429, admin gate, confirmation, URL, redaction', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext() as any;
+  ctx.rateLimiter = new AuraRateLimiter(1, 60_000);
+  registerAuraRoutes(app, ctx);
+
+  const policy = await dispatch('GET', '/api/aura/security/policy');
+  assert.equal(policy.statusCode, 200);
+  assert.equal(policy.body.rbac, 'server-side verified only');
+  assert.equal(policy.headers['X-Content-Type-Options'], 'nosniff');
+  assert.equal(policy.headers['X-Frame-Options'], 'SAMEORIGIN');
+  assert.ok(Number(policy.headers['X-RateLimit-Remaining']) >= 0);
+
+  const limited = await dispatch('GET', '/api/aura/security/policy');
+  assert.equal(limited.statusCode, 429);
+  assert.match(limited.body.error, /Too many/);
+
+  const fresh = createFakeAuraApp();
+  const ctx2 = createAuraContext();
+  registerAuraRoutes(fresh.app, ctx2);
+  const deniedAudit = await fresh.dispatch('GET', '/api/aura/security/audit');
+  assert.equal(deniedAudit.statusCode, 403);
+  const health = await fresh.dispatch('GET', '/api/aura/security/health');
+  assert.equal(health.body.ok, true);
+  assert.ok(health.body.tools.total >= 60);
+  const confirmation = await fresh.dispatch('POST', '/api/aura/security/validate-action', { body: { action: 'delete account permanently' } });
+  assert.equal(confirmation.statusCode, 428);
+  const allowed = await fresh.dispatch('POST', '/api/aura/security/validate-action', { body: { action: 'delete account permanently', confirmed: true } });
+  assert.equal(allowed.statusCode, 200);
+  const url = await fresh.dispatch('POST', '/api/aura/security/validate-url', { body: { url: 'http://localhost' } });
+  assert.equal(url.body.allowed, false);
+  const redacted = await fresh.dispatch('POST', '/api/aura/security/redact', { body: { text: 'Bearer abcdefghijk' } });
+  assert.match(redacted.body.redacted, /REDACTED/);
+  const badVersion = await fresh.dispatch('GET', '/api/aura/security/policy', { headers: { 'x-aura-api-version': '99' } });
+  assert.equal(badVersion.statusCode, 400);
 });

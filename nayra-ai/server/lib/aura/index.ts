@@ -10,3 +10,4 @@ export * from './voice';
 export * from './screen';
 export * from './proactive';
 export * from './study';
+export * from './security';
