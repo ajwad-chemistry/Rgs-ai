@@ -9,6 +9,7 @@ import type { Express, Request, Response } from 'express';
 import { AURA_CONFIG } from './config';
 import { ZOYA_PERSONA_META } from './persona';
 import { auraAudit } from './audit';
+import { auraToolRegistry, type ToolDefinition } from './tools';
 import {
   assertSilentAllowed,
   cancelTask,
@@ -43,6 +44,8 @@ export interface AuraHttpContext {
   isOwner?(actor: { uid: string }): boolean;
   /** Injected by Phase 7 (AI Brain / tool registry). */
   taskExecutor?: TaskExecutor;
+  /** Bridge to the existing `executeUnifiedTool()` dispatcher in server.ts. */
+  toolExecutor?: (toolId: string, args: Record<string, unknown>, actor: string) => Promise<{ ok: boolean; [k: string]: unknown }>;
 }
 
 function memories(ctx: AuraHttpContext): YaaddashtItem[] {
@@ -65,11 +68,26 @@ function setAuraTasks(ctx: AuraHttpContext, next: AuraTask[]): void {
  * NO external or system side effects, so it can honestly report verified.
  * Real tool executors are injected by Phase 6/7.
  */
-const defaultTaskExecutor: TaskExecutor = (task) => ({
-  ok: true,
-  verified: true,
-  result: `Task state advanced and persisted for "${task.title}"; no external or system side effect performed (native alarm bridge not connected).`,
-});
+const defaultTaskExecutor: TaskExecutor = async (task) => {
+  const toolId = typeof task.payload?.toolId === 'string' ? task.payload.toolId : '';
+  if (toolId) {
+    const outcome = await auraToolRegistry.execute(toolId, (task.payload?.args ?? {}) as Record<string, unknown>, {
+      actor: 'task-engine',
+      confirmed: task.authorized,
+    });
+    return {
+      ok: outcome.ok,
+      verified: outcome.verified,
+      result: outcome.ok ? `Tool ${toolId} verified.` : undefined,
+      error: outcome.error,
+    };
+  }
+  return {
+    ok: true,
+    verified: true,
+    result: `Task state advanced and persisted for "${task.title}"; no external or system side effect performed (native alarm bridge not connected).`,
+  };
+};
 
 function setMemories(ctx: AuraHttpContext, next: YaaddashtItem[]): void {
   ctx.store.memories = next;
@@ -86,6 +104,14 @@ function actorUid(actor: { uid: string } | null): string {
 }
 
 export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
+  // Phase 6: wire the 20 active Express tools to their existing dispatcher.
+  // Native/archived tools are NEVER given an executor here.
+  auraToolRegistry.clearExecutors();
+  if (ctx.toolExecutor) {
+    for (const tool of auraToolRegistry.list({ status: 'active-backend' })) {
+      auraToolRegistry.registerExecutor(tool.id, (args, o) => ctx.toolExecutor!(tool.id, args, o.actor));
+    }
+  }
   // ------------------------------------------------------------- identity --
   app.get('/api/aura/status', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
@@ -355,5 +381,40 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     auraAudit.record({ actor: actorUid(actor), action: 'task.do_silently', source: 'task', target: task.id, detail: 'silent, authorized, non-sensitive' });
     // Silent by design: no result body is broadcast, only a minimal ack.
     res.json({ operation: 'do_silently', acknowledged: result.outcome?.ok === true });
+  });
+
+  // ------------------------------------------- Phase 6: central registry --
+  app.get('/api/aura/tools', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const q = (req.query || {}) as Record<string, string>;
+    const tools = auraToolRegistry.list({
+      status: q.status as ToolDefinition['status'] | undefined,
+      category: q.category,
+      risk: q.risk,
+    });
+    res.json({ tools, stats: auraToolRegistry.stats() });
+  });
+
+  app.get('/api/aura/tools/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const tool = auraToolRegistry.get(req.params.id);
+    if (!tool) { res.status(404).json({ error: 'Tool not found.' }); return; }
+    res.json({ tool, hasExecutor: Boolean(ctx.toolExecutor) && tool.status === 'active-backend' });
+  });
+
+  app.post('/api/aura/tools/:id/execute', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const args = body.args && typeof body.args === 'object' ? body.args as Record<string, unknown> : {};
+    const outcome = await auraToolRegistry.execute(req.params.id, args, {
+      actor: actorUid(actor),
+      confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
+      idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
+      timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+    });
+    res.status(outcome.ok ? 200 : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled') ? 403 : 502).json(outcome);
   });
 }

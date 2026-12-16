@@ -1,0 +1,4053 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/generate-tool-catalog.py",
+  "claim": "JARVIS v1.8.8 CHANGES.md claims 100 autonomous tools; this catalog is a source-derived audit, not a proof of working executors.",
+  "total": 91,
+  "activeBackend": 20,
+  "nativeArchived": 66,
+  "disabledByPolicy": 5,
+  "tools": [
+    {
+      "id": "analyze_camera_view",
+      "function": "Analyze camera view",
+      "category": "Vision & OCR",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CAMERA",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "analyze_local_document",
+      "function": "Analyze local document",
+      "category": "Vision & OCR",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CAMERA",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "analyze_screenshot_or_clipboard",
+      "function": "Analyze screenshot or clipboard",
+      "category": "Vision & OCR",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CAMERA",
+        "INTERNET",
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "build_apk_from_zip_github",
+      "function": "Build apk from zip github",
+      "category": "Developer & Device",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "QUERY_ALL_PACKAGES"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "builtin_chrome_search",
+      "function": "Builtin chrome search",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "call_contact",
+      "function": "Call contact",
+      "category": "Communication",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 4,
+      "status": "disabled-by-policy",
+      "executor": "none (social/call actions blocked)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CALL_PHONE",
+        "INTERNET",
+        "READ_CONTACTS",
+        "SEND_SMS"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "blocked by isRemovedSocialOrCallLink"
+    },
+    {
+      "id": "call_mcp_tool",
+      "function": "Call mcp tool",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "cancel_mission",
+      "function": "Cancel mission",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "click_ui_element",
+      "function": "Click ui element",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "complete_reminder",
+      "function": "Complete reminder",
+      "category": "Schedule & Reminders",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "control_afk_quest_farmer",
+      "function": "Control afk quest farmer",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_antitheft_guard",
+      "function": "Control antitheft guard",
+      "category": "Security",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_bluetooth_cockpit",
+      "function": "Control bluetooth cockpit",
+      "category": "Device Control",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_clutch_highlight_clipper",
+      "function": "Control clutch highlight clipper",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_esports_callout_copilot",
+      "function": "Control esports callout copilot",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_game_turbo_booster",
+      "function": "Control game turbo booster",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_incoming_call",
+      "function": "Control incoming call",
+      "category": "Communication",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CALL_PHONE",
+        "INTERNET",
+        "READ_CONTACTS",
+        "SEND_SMS"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_live_interpreter",
+      "function": "Control live interpreter",
+      "category": "Voice & Audio",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "RECORD_AUDIO"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_live_screen_coach",
+      "function": "Control live screen coach",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET",
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_memory_screen_mode",
+      "function": "Control memory screen mode",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_pc_bridge",
+      "function": "Control pc bridge",
+      "category": "Developer & Device",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_pixel_reflex_trigger",
+      "function": "Control pixel reflex trigger",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_pomodoro_bio_guardian",
+      "function": "Control pomodoro bio guardian",
+      "category": "Schedule & Reminders",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_pro_gaming_engine",
+      "function": "Control pro gaming engine",
+      "category": "Gaming",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_reels_scroller",
+      "function": "Control reels scroller",
+      "category": "Device Control",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_NOTIFICATION_LISTENER_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_security_guard",
+      "function": "Control security guard",
+      "category": "Security",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_system_modes",
+      "function": "Control system modes",
+      "category": "Device Control",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "control_wifi_file_drop",
+      "function": "Control wifi file drop",
+      "category": "Developer & Device",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "READ_MEDIA_IMAGES"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "currency_crypto_math_solver",
+      "function": "Currency crypto math solver",
+      "category": "Finance & Math",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "device_action",
+      "function": "Device action",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "execute_chained_workflow",
+      "function": "Execute chained workflow",
+      "category": "General Automation",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "get_finance_and_currency",
+      "function": "Get finance and currency",
+      "category": "Finance & Math",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "get_mission_status",
+      "function": "Get mission status",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "get_weather",
+      "function": "Get weather",
+      "category": "Schedule & Reminders",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "go_to_background",
+      "function": "Go to background",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "inspect_screen",
+      "function": "Inspect screen",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET",
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "install_app_play_store",
+      "function": "Install app play store",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "list_mcp_tools",
+      "function": "List mcp tools",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_battery_thermal_guardian",
+      "function": "Manage battery thermal guardian",
+      "category": "Security",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_conversation_notetaker",
+      "function": "Manage conversation notetaker",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_lead",
+      "function": "Manage lead",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "manage_learned_skills",
+      "function": "Manage learned skills",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_permanent_vault",
+      "function": "Manage permanent vault",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_personal_expenses",
+      "function": "Manage personal expenses",
+      "category": "Finance & Math",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_protocol_voice_lock",
+      "function": "Manage protocol voice lock",
+      "category": "Voice & Audio",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "RECORD_AUDIO"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_scheduled_routines",
+      "function": "Manage scheduled routines",
+      "category": "Schedule & Reminders",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_secretary_mode",
+      "function": "Manage secretary mode",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_todos_and_notes",
+      "function": "Manage todos and notes",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_visual_object_memory",
+      "function": "Manage visual object memory",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "manage_voice_macros",
+      "function": "Manage voice macros",
+      "category": "Voice & Audio",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "RECORD_AUDIO"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "media_playback_control",
+      "function": "Media playback control",
+      "category": "Device Control",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 2,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "open_app",
+      "function": "Open app",
+      "category": "Web & Apps",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 5,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "open_settings_if_disabled",
+      "function": "Open settings if disabled",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "open_share_sheet",
+      "function": "Open share sheet",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "open_url",
+      "function": "Open url",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "open_website",
+      "function": "Open website",
+      "category": "Web & Apps",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 4,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "press_key",
+      "function": "Press key",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "query_knowledge_graph",
+      "function": "Query knowledge graph",
+      "category": "Memory & Knowledge",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "read_live_notifications",
+      "function": "Read live notifications",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_NOTIFICATION_LISTENER_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "read_webpage_url",
+      "function": "Read webpage url",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "run_interview_viva_coach",
+      "function": "Run interview viva coach",
+      "category": "General Automation",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "run_multi_agent_swarm",
+      "function": "Run multi agent swarm",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "run_network_system_xray",
+      "function": "Run network system xray",
+      "category": "Developer & Device",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "run_storage_duplicate_doctor",
+      "function": "Run storage duplicate doctor",
+      "category": "Developer & Device",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET",
+        "READ_MEDIA_IMAGES"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "save_journal",
+      "function": "Save journal",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "save_memory",
+      "function": "Save memory",
+      "category": "Memory & Knowledge",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "scan_and_doctor_code_zip",
+      "function": "Scan and doctor code zip",
+      "category": "Developer & Device",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 2,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "scan_rank_api_keys",
+      "function": "Scan rank api keys",
+      "category": "Security",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "scan_scam_phishing_payment",
+      "function": "Scan scam phishing payment",
+      "category": "Security",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "schedule_reminder",
+      "function": "Schedule reminder",
+      "category": "Schedule & Reminders",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "scroll_screen",
+      "function": "Scroll screen",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET",
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "search_and_play_youtube",
+      "function": "Search and play youtube",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "disabled-by-policy",
+      "executor": "none (social/call actions blocked)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "blocked by isRemovedSocialOrCallLink"
+    },
+    {
+      "id": "search_in_chrome",
+      "function": "Search in chrome",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "search_inside_app",
+      "function": "Search inside app",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 3,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "search_memories",
+      "function": "Search memories",
+      "category": "Web & Apps",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "send_direct_sms",
+      "function": "Send direct sms",
+      "category": "Communication",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CALL_PHONE",
+        "INTERNET",
+        "READ_CONTACTS",
+        "SEND_SMS"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "send_to_relay",
+      "function": "Send to relay",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "send_whatsapp_message",
+      "function": "Send whatsapp message",
+      "category": "Communication",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt",
+      "sourceOccurrences": 4,
+      "status": "disabled-by-policy",
+      "executor": "none (social/call actions blocked)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CALL_PHONE",
+        "INTERNET",
+        "READ_CONTACTS",
+        "SEND_SMS"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "blocked by isRemovedSocialOrCallLink"
+    },
+    {
+      "id": "set_assistant_mood",
+      "function": "Set assistant mood",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "set_brightness",
+      "function": "Set brightness",
+      "category": "Device Control",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 4,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "set_driving_mode",
+      "function": "Set driving mode",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "set_flashlight",
+      "function": "Set flashlight",
+      "category": "Device Control",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 4,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "set_volume",
+      "function": "Set volume",
+      "category": "Device Control",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 4,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "smart_clipboard_and_autofill",
+      "function": "Smart clipboard and autofill",
+      "category": "General Automation",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "start_mission",
+      "function": "Start mission",
+      "category": "General Automation",
+      "source": "nayra-ai/server/lib/toolsAndWeb.ts",
+      "sourceOccurrences": 1,
+      "status": "active-backend",
+      "executor": "Express unified tool dispatcher",
+      "dependencies": [
+        "nayra-ai Express backend"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "unit-tested via registry contract"
+    },
+    {
+      "id": "task_completed",
+      "function": "Task completed",
+      "category": "General Automation",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "type_text",
+      "function": "Type text",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "weather_prayer_smart_alarm",
+      "function": "Weather prayer smart alarm",
+      "category": "Schedule & Reminders",
+      "source": "aura-engine/CHANGES.md",
+      "sourceOccurrences": 4,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "web_search_live",
+      "function": "Web search live",
+      "category": "Web & Apps",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "native-archived",
+      "executor": "JARVIS engine (preserved, not wired into active APK)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "low",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "static source audit only; NOT executed or device-tested"
+    },
+    {
+      "id": "whatsapp_call",
+      "function": "Whatsapp call",
+      "category": "Communication",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "disabled-by-policy",
+      "executor": "none (social/call actions blocked)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "CALL_PHONE",
+        "INTERNET",
+        "READ_CONTACTS",
+        "SEND_SMS"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": true,
+        "risk": "high",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "blocked by isRemovedSocialOrCallLink"
+    },
+    {
+      "id": "youtube_accessibility_action",
+      "function": "Youtube accessibility action",
+      "category": "Screen Intelligence",
+      "source": "aura-engine/app/src/main/java/com/jarvis/assistant/util/PromptGenerator.kt",
+      "sourceOccurrences": 1,
+      "status": "disabled-by-policy",
+      "executor": "none (social/call actions blocked)",
+      "dependencies": [
+        "aura-engine (JARVIS v1.8.8)"
+      ],
+      "permissions": [
+        "BIND_ACCESSIBILITY_SERVICE",
+        "INTERNET"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "note": "Exact arguments are defined in the source file listed above; validated at execution time."
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errorHandling": "Structured error result; timeout, cancellation and bounded retry; never report success on failure.",
+      "security": {
+        "externalContent": "untrusted",
+        "requiresConfirmation": false,
+        "risk": "medium",
+        "notes": "Server-side authorization only; no admin privilege from prompt/memory/screen."
+      },
+      "verification": "blocked by isRemovedSocialOrCallLink"
+    }
+  ]
+}

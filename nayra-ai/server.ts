@@ -2579,6 +2579,14 @@ async function startServer() {
     resolveActor: resolveActorOrRespond401,
     makeId,
     now: () => Date.now(),
+    // Phase 6: bridge the 20 existing unified tools into the central
+    // registry without rewriting or replacing the original dispatcher.
+    toolExecutor: async (toolId, args, uid) => {
+      const queuedActions: DeviceAction[] = [];
+      const syncMutations: SyncMutation[] = [];
+      const outcome = await requestUid.run(uid, () => executeUnifiedTool(toolId, args, uid, queuedActions, syncMutations));
+      return outcome as { ok: boolean; [k: string]: unknown };
+    },
   });
 
   // Unknown API routes must return JSON, never the SPA index.html fallback.

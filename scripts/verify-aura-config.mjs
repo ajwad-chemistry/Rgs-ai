@@ -34,9 +34,27 @@ const canonical = fs.readFileSync(path.join(root, 'aura-core/aura-config.json'),
 expect(canonical === fs.readFileSync(path.join(root, 'aura-engine/app/src/main/assets/aura-config.json'), 'utf8'), 'native asset copy must be byte-identical');
 expect(canonical === fs.readFileSync(path.join(root, 'nayra-ai/server/lib/aura/aura-config.json'), 'utf8'), 'backend asset copy must be byte-identical');
 
+// Phase 6: tool catalog must stay in sync and cover 60+ audited tools.
+const catalog = readJson('aura-core/tool-catalog.json');
+const catalogPaths = [
+  'nayra-ai/server/lib/aura/tool-catalog.json',
+  'aura-engine/app/src/main/assets/tool-catalog.json',
+];
+expect(catalog.total >= 60, `tool catalog has only ${catalog.total} tools (need >= 60)`);
+expect(Array.isArray(catalog.tools) && catalog.tools.length === catalog.total, 'tool catalog count mismatch');
+expect(new Set(catalog.tools.map((t) => t.id)).size === catalog.tools.length, 'duplicate tool ids');
+for (const t of catalog.tools) {
+  expect(Boolean(t.id && t.function && t.category && t.source && t.status), `incomplete tool entry: ${t.id}`);
+  expect(Boolean(t.inputSchema && t.outputSchema && t.errorHandling && t.security), `missing schema/security for ${t.id}`);
+}
+const canonicalCatalog = fs.readFileSync(path.join(root, 'aura-core/tool-catalog.json'), 'utf8');
+for (const rel of catalogPaths) {
+  expect(canonicalCatalog === fs.readFileSync(path.join(root, rel), 'utf8'), `${rel} is out of sync`);
+}
+
 if (errors.length) {
   console.error('AURA config verification FAILED:');
   for (const e of errors) console.error(' - ' + e);
   process.exit(1);
 }
-console.log(`AURA config OK: ${config.persona.modes.length} modes, ${config.memory.operations.length} memory ops, ${config.tasks.operations.length} task ops, policy=${config.subscription.policy}`);
+console.log(`AURA config OK: ${config.persona.modes.length} modes, ${config.memory.operations.length} memory ops, ${config.tasks.operations.length} task ops, ${catalog.total} tools, policy=${config.subscription.policy}`);

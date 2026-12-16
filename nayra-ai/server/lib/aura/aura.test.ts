@@ -486,3 +486,144 @@ test('AURA task HTTP contract: schedule, execute, silent denial, cancel', async 
   assert.equal(cancelled.body.task.status, 'cancelled');
   assert.equal((ctx.store.auraTasks as AuraTask[])[0].status, 'cancelled', 'persisted to store');
 });
+
+// ---------------------------------------------------------------- Phase 6 --
+import { AURA_TOOL_CATALOG, AuraToolRegistry, auraToolRegistry, type ToolDefinition } from './tools';
+
+const toolDef = (over: Partial<ToolDefinition> = {}): ToolDefinition => ({
+  id: 'test_tool', function: 'Test tool', category: 'General Automation',
+  source: 'test-fixture', sourceOccurrences: 1, status: 'active-backend',
+  executor: 'injected test executor', dependencies: [], permissions: [],
+  inputSchema: { type: 'object' }, outputSchema: { type: 'object' },
+  errorHandling: 'structured error', verification: 'unit test',
+  security: { externalContent: 'untrusted', requiresConfirmation: false, risk: 'low', notes: 'test' },
+  ...over,
+});
+const customRegistry = (tools: ToolDefinition[]) => new AuraToolRegistry({ schemaVersion: 1, total: tools.length, tools });
+
+test('tool catalog: 60+ source-derived tools, unique ids, complete metadata', () => {
+  assert.ok(AURA_TOOL_CATALOG.total >= 60);
+  assert.equal(AURA_TOOL_CATALOG.tools.length, AURA_TOOL_CATALOG.total);
+  assert.equal(new Set(AURA_TOOL_CATALOG.tools.map((t) => t.id)).size, AURA_TOOL_CATALOG.total);
+  const stats = auraToolRegistry.stats();
+  assert.equal(stats.total, AURA_TOOL_CATALOG.total);
+  assert.equal(stats.byStatus['active-backend'], 20);
+  assert.ok(stats.byStatus['native-archived'] >= 60);
+  assert.equal(stats.byStatus['disabled-by-policy'], 5);
+  for (const t of AURA_TOOL_CATALOG.tools) {
+    assert.ok(t.id && t.function && t.category && t.source && t.status, `incomplete: ${t.id}`);
+    assert.ok(t.inputSchema && t.outputSchema && t.errorHandling && t.security, `schema missing: ${t.id}`);
+    assert.ok(Array.isArray(t.permissions) && Array.isArray(t.dependencies));
+  }
+});
+
+test('registry never executes disabled or unintegrated native tools', async () => {
+  const disabled = auraToolRegistry.list({ status: 'disabled-by-policy' })[0];
+  const native = auraToolRegistry.list({ status: 'native-archived' })[0];
+  assert.ok(disabled && native);
+  const r1 = await auraToolRegistry.execute(disabled.id, {}, { actor: 'u1' });
+  const r2 = await auraToolRegistry.execute(native.id, {}, { actor: 'u1' });
+  const r3 = await auraToolRegistry.execute('does_not_exist', {}, { actor: 'u1' });
+  for (const r of [r1, r2, r3]) {
+    assert.equal(r.ok, false);
+    assert.equal(r.verified, false);
+    assert.ok(r.error);
+  }
+  assert.match(r2.error!, /not integrated or verified/);
+});
+
+test('registry verifies success, rejects failure, and enforces timeouts and cancellation', async () => {
+  auraAudit.reset();
+  const reg = customRegistry([toolDef()]);
+  reg.registerExecutor('test_tool', async () => ({ ok: true, result: { value: 42 }, verified: true }));
+  const ok = await reg.execute('test_tool', { a: 1 }, { actor: 'u1' });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.verified, true);
+  assert.deepEqual(ok.result, { value: 42 });
+  assert.equal(ok.attempts, 1);
+
+  reg.registerExecutor('test_tool', async () => ({ ok: false, error: 'backend down' }));
+  const bad = await reg.execute('test_tool', {}, { actor: 'u1' });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.verified, false);
+  assert.equal(bad.error, 'backend down');
+  assert.equal(auraAudit.list({ outcome: 'error' }).length, 1);
+
+  reg.registerExecutor('test_tool', () => new Promise(() => {}));
+  const timedOut = await reg.execute('test_tool', {}, { actor: 'u1', timeoutMs: 30, maxRetries: 0 });
+  assert.equal(timedOut.ok, false);
+  assert.match(timedOut.error!, /timed out/);
+
+  const controller = new AbortController();
+  reg.registerExecutor('test_tool', () => new Promise(() => {}));
+  const pending = reg.execute('test_tool', {}, { actor: 'u1', signal: controller.signal, timeoutMs: 5000 });
+  controller.abort();
+  const cancelled = await pending;
+  assert.equal(cancelled.ok, false);
+  assert.match(cancelled.error!, /cancelled/);
+});
+
+test('registry retries only when explicitly retryable, bounded by maxRetries', async () => {
+  let calls = 0;
+  const reg = customRegistry([toolDef()]);
+  reg.registerExecutor('test_tool', () => {
+    calls++;
+    return calls < 3 ? { ok: false, error: 'transient', retryable: true } : { ok: true, result: 'recovered' };
+  });
+  const r = await reg.execute('test_tool', {}, { actor: 'u1', maxRetries: 2 });
+  assert.equal(r.ok, true);
+  assert.equal(r.attempts, 3);
+  assert.equal(calls, 3);
+
+  let bounded = 0;
+  reg.registerExecutor('test_tool', () => { bounded++; return { ok: false, error: 'always', retryable: true }; });
+  const failed = await reg.execute('test_tool', {}, { actor: 'u1', maxRetries: 1 });
+  assert.equal(failed.ok, false);
+  assert.equal(bounded, 2);
+});
+
+test('registry prevents duplicate side effects and requires confirmation for consequential tools', async () => {
+  let calls = 0;
+  const reg = customRegistry([toolDef({ id: 'pay_bill' }), toolDef({ id: 'risky', security: { externalContent: 'untrusted', requiresConfirmation: true, risk: 'high', notes: 'financial' } })]);
+  reg.registerExecutor('pay_bill', () => { calls++; return { ok: true, result: 'paid' }; });
+  const first = await reg.execute('pay_bill', {}, { actor: 'u1', idempotencyKey: 'k1' });
+  const second = await reg.execute('pay_bill', {}, { actor: 'u1', idempotencyKey: 'k1' });
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.cached, true);
+  assert.equal(calls, 1, 'duplicate side effect prevented');
+
+  reg.registerExecutor('risky', () => ({ ok: true }));
+  const denied = await reg.execute('risky', {}, { actor: 'u1' });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error!, /Explicit confirmation/);
+  const allowed = await reg.execute('risky', {}, { actor: 'u1', confirmed: true });
+  assert.equal(allowed.ok, true);
+  assert.ok(auraAudit.list({ outcome: 'denied' }).length >= 1);
+});
+
+test('AURA tool HTTP contract: list, detail and verified execution through the bridge', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  ctx.toolExecutor = async (toolId) => ({ ok: true, result: `bridged:${toolId}` });
+  registerAuraRoutes(app, ctx);
+
+  const list = await dispatch('GET', '/api/aura/tools');
+  assert.equal(list.statusCode, 200);
+  assert.ok(list.body.stats.total >= 60);
+  assert.equal(list.body.tools.length, list.body.stats.total);
+
+  const detail = await dispatch('GET', '/api/aura/tools/get_weather');
+  assert.equal(detail.body.tool.status, 'active-backend');
+  assert.equal(detail.body.hasExecutor, true);
+
+  const run = await dispatch('POST', '/api/aura/tools/get_weather/execute', { body: { args: { city: 'Lahore' } } });
+  assert.equal(run.statusCode, 200);
+  assert.equal(run.body.ok, true);
+  assert.equal(run.body.verified, true);
+  assert.match(run.body.result, /bridged:get_weather/);
+
+  const native = await dispatch('POST', '/api/aura/tools/control_antitheft_guard/execute', { body: { args: {} } });
+  assert.equal(native.body.ok, false);
+  assert.match(native.body.error, /not integrated or verified/);
+});
