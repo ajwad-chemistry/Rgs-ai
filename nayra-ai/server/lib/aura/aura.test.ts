@@ -1294,3 +1294,47 @@ test('AURA performance HTTP contract and tool execution duration are exposed wit
   const timed = await dispatch('POST', '/api/aura/tools/not_a_tool/execute', { body: { args: {} } });
   assert.equal(typeof timed.body.durationMs, 'number');
 });
+
+// --------------------------------------------------------------- Phase 15 --
+test('Phase 15 end-to-end AURA regression: all subsystems reachable, no legacy claim broken', async () => {
+  const { app, dispatch, routeCount } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+  assert.ok(routeCount() >= 55, `expected >=55 AURA routes, got ${routeCount()}`);
+
+  const status = await dispatch('GET', '/api/aura/status');
+  assert.equal(status.statusCode, 200);
+  assert.equal(status.body.assistant, 'Zoya');
+  assert.equal(status.body.subscription.policy, 'free');
+  assert.equal(status.body.subscription.enforcePayment, false);
+
+  const memory = await dispatch('POST', '/api/aura/memory/remember', { body: { title: 'Regression', detail: 'Zoya remembers chai', term: 'long' } });
+  assert.equal(memory.statusCode, 200);
+  const task = await dispatch('POST', '/api/aura/tasks/schedule', { body: { title: 'Regression task', runAt: T0 + 5000 } });
+  assert.equal(task.statusCode, 200);
+  const tools = await dispatch('GET', '/api/aura/tools');
+  assert.equal(tools.body.stats.total, 91);
+  const brain = await dispatch('POST', '/api/aura/brain/plan', { body: { goal: 'check weather in Lahore then set volume' } });
+  assert.equal(brain.statusCode, 200);
+  const voice = await dispatch('GET', '/api/aura/voice/config');
+  assert.equal(voice.body.config.wakeWord, 'Hey Zoya');
+  assert.equal(voice.body.capabilities.deviceTested, false);
+  const screen = await dispatch('GET', '/api/aura/screen/policy');
+  assert.equal(screen.body.noAuthBypass, true);
+  const proactive = await dispatch('GET', '/api/aura/proactive/policy');
+  assert.equal(proactive.body.policy.silenceGrantsNothing, true);
+  const study = await dispatch('GET', '/api/aura/study/policy');
+  assert.equal(study.body.cameraPermissionRequiredForOcr, true);
+  const security = await dispatch('GET', '/api/aura/security/policy');
+  assert.equal(security.body.rbac, 'server-side verified only');
+  const admin = await dispatch('GET', '/api/aura/admin/policy');
+  assert.equal(admin.body.policy.readOnly, true);
+  const performance = await dispatch('GET', '/api/aura/performance/budgets');
+  assert.equal(performance.body.budgets.length, 11);
+  assert.equal(performance.body.policy.deviceVerified, false);
+
+  const deniedAdmin = await dispatch('GET', '/api/aura/admin/overview');
+  assert.equal(deniedAdmin.statusCode, 403);
+  const badVersion = await dispatch('GET', '/api/aura/security/policy', { headers: { 'x-aura-api-version': '99' } });
+  assert.equal(badVersion.statusCode, 400);
+});

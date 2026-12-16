@@ -46,3 +46,6 @@ jobs:
 
       - name: Static native checks
         run: bash scripts/check-aura-native.sh
+
+      - name: AURA phase 15 regression gate
+        run: node scripts/verify-aura-regression.mjs

@@ -17,10 +17,10 @@
 | 9 | Screen intelligence | `AURA-AI-SCREEN-REPORT.md`, `screen.ts`, `AuraScreenGuard.kt`, 4 additive routes; JARVIS AccessibilityService preserved | lint ✅ · 58/58 tests ✅ · auth/payment/sensitive guards + action verification | tag `aura-phase9-checkpoint` |
 | 10 | Proactive intelligence | `AURA-AI-PROACTIVE-STUDY-REPORT.md`, `proactive.ts`, `AuraProactive.kt`, 4 additive routes | lint ✅ · 62/62 tests ✅ · silence never grants private access | tag `aura-phase10-checkpoint` |
 | 11 | Study Mode | `AURA-AI-PROACTIVE-STUDY-REPORT.md`, `study.ts`, `AuraStudyGuard.kt`, 7 additive routes | lint ✅ · 62/62 tests ✅ · camera gate + active-assessment answer block | tag `aura-phase11-checkpoint` |
-| 12 | Security + backend | ⏸ | — | — |
-| 13 | Subscription + admin | ⏸ | — | — |
-| 14 | Performance | ⏸ | — | — |
-| 15 | Regression + full test report | ⏸ | — | — |
+| 12 | Security + backend | `AURA-AI-BACKEND-SECURITY-REPORT.md`, `security.ts`, `AuraSecurity.kt`, 7 routes + AURA-only middleware; no DB migration | lint ✅ · 67/67 tests ✅ · build ✅ · RBAC/SSRF/429/428/redaction verified | tag `aura-phase12-checkpoint` |
+| 13 | Subscription + admin | `AURA-AI-ADMIN-REPORT.md`, `admin.ts`, server-verified Supabase role bridge, 2 additive read-only routes; free policy preserved | lint ✅ · 69/69 tests ✅ · build ✅ · 403/200 admin gate, no raw records, zero DB writes | tag `aura-phase13-checkpoint` |
+| 14 | Performance | `AURA-AI-PERFORMANCE-REPORT.md`, `performance.ts`, `AuraPerformance.kt`, 4 routes + tool timing; bounded tracker/cache | lint ✅ · 73/73 tests ✅ · build ✅ · **no unmeasured performance claims** | tag `aura-phase14-checkpoint` |
+| 15 | Regression + full test report | `AURA-AI-FINAL-REPORT.md`, `AURA-AI-MODIFIED-FILE-INVENTORY.md`, `scripts/verify-aura-regression.mjs`, CI regression gate, end-to-end AURA route test | lint ✅ · 74/74 tests ✅ · build ✅ · config/native/regression static ✅ · no APK | tag `aura-phase15-checkpoint` |
 | 16 | Final build / delivery | ⏸ **blocked on owner approval** | — | — |
 
 Legend: ✅ verified in this environment · 🟡 static/documentary only · ⏸ not started.
