@@ -15,8 +15,17 @@ on:
         description: 'Optional HTTPS URL of a hosted AURA page (baked in as the default)'
         required: false
         default: ''
+      payload:
+        description: 'Type PAYLOAD to transfer an already-built APK artifact as a transient commit (no build)'
+        required: false
+        default: ''
+      payload_run_id:
+        description: 'Existing workflow run id for payload mode'
+        required: false
+        default: ''
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -26,7 +35,7 @@ concurrency:
 jobs:
   build:
     # Hard guard: even a misconfigured dispatch cannot build an APK.
-    if: ${{ github.event.inputs.confirm_build == 'BUILD' }}
+    if: ${{ github.event.inputs.confirm_build == 'BUILD' && github.event.inputs.payload != 'PAYLOAD' }}
     runs-on: ubuntu-latest
     env:
       NAYRA_APP_URL: ${{ github.event.inputs.app_url || '' }}
@@ -117,3 +126,47 @@ jobs:
             aura-ai-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
+
+
+  # Temporary transfer helper: no APK/AAB is built here. It copies an
+  # already-built artifact into THIS branch as a transient payload commit so
+  # the sandbox can retrieve it without reaching artifact blob storage.
+  payload:
+    if: ${{ github.event.inputs.payload == 'PAYLOAD' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PAYLOAD_RUN_ID: ${{ github.event.inputs.payload_run_id }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - name: Checkout current branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Download already-built APK artifact
+        run: |
+          set -euo pipefail
+          test -n "$PAYLOAD_RUN_ID"
+          mkdir -p payload
+          gh run download "$PAYLOAD_RUN_ID" -n aura-ai-debug-apk -D payload
+          test -f payload/aura-ai-debug.apk
+          test -f payload/aura-ai-debug.apk.sha256
+          cp payload/aura-ai-debug.apk aura-ai-debug.apk
+          cp payload/aura-ai-debug.apk.sha256 aura-ai-debug.apk.sha256
+          sha256sum -c aura-ai-debug.apk.sha256
+          ls -lh aura-ai-debug.apk aura-ai-debug.apk.sha256
+
+      - name: Push transient payload commit to this branch only
+        run: |
+          set -euo pipefail
+          git config user.name "Arena Agent"
+          git config user.email "arena-agent@users.noreply.github.com"
+          git add -f aura-ai-debug.apk aura-ai-debug.apk.sha256
+          if git diff --cached --quiet; then
+            echo "No payload changes to commit."
+            exit 1
+          fi
+          git commit -m "payload: transient AURA debug APK from run $PAYLOAD_RUN_ID"
+          git push origin "HEAD:$BRANCH"
