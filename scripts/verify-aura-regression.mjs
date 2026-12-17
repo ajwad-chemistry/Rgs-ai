@@ -125,6 +125,8 @@ check('phase reports 0–14 delivered; final report, inventory and rollback docs
     'AURA-AI-BACKEND-SECURITY-REPORT.md', 'AURA-AI-ADMIN-REPORT.md',
     'AURA-AI-PERFORMANCE-REPORT.md', 'AURA-AI-PHASE-REPORT.md',
     'AURA-AI-MODIFIED-FILE-INVENTORY.md', 'AURA-AI-FINAL-REPORT.md',
+    'AURA-AI-DROIDPOD-IMPLANT-PLAN.md', 'AURA-AI-DROIDPOD-IMPLANT-REPORT.md',
+    'AURA-AI-PHASE16-REPORT.md',
   ];
   for (const report of reports) assert.ok(exists(report) && fs.statSync(path.join(ROOT, report)).size > 200, report);
   const phase = read('AURA-AI-PHASE-REPORT.md');
@@ -137,6 +139,31 @@ check('phase reports 0–14 delivered; final report, inventory and rollback docs
   const final = read('AURA-AI-FINAL-REPORT.md');
   assert.match(final, /[Rr]ollback/);
   assert.match(final, /[Kk]nown limitations/);
+});
+
+check('DroidPod v0.8.1 contract extraction is synced, disabled and license-attributed', () => {
+  const canonical = sha('aura-core/droidpod-tools.json');
+  assert.equal(sha('nayra-ai/server/lib/aura/droidpod-tools.json'), canonical);
+  assert.equal(sha('aura-engine/app/src/main/assets/droidpod-tools.json'), canonical);
+  const d = json('aura-core/droidpod-tools.json');
+  assert.equal(d.toolCount, 22);
+  assert.equal(d.tools.length, 22);
+  assert.equal(d.runtimeEnabled, false);
+  assert.equal(d.deviceVerified, false);
+  assert.equal(d.defaultNetworkMode, 'tailnet-only');
+  assert.equal(d.policy.publicFunnelAllowed, false);
+  assert.equal(d.policy.agentUpdates, false);
+  assert.equal(d.policy.arbitraryScripts, false);
+  assert.equal(d.policy.notificationWebhook, false);
+  assert.equal(d.policy.authPaymentBypass, false);
+  assert.equal(d.policy.sensitiveFieldFill, false);
+  assert.ok(d.tools.every((t) => t.auraStatus === 'disabled-by-policy'));
+  assert.ok(d.protectedApps.exact.length >= 50);
+  assert.match(d.license, /MIT/);
+  assert.match(d.attribution, /HyunSeob/);
+  assert.ok(exists('scripts/generate-droidpod-contract.py'));
+  assert.ok(exists('nayra-ai/server/lib/aura/droidpod.ts'));
+  assert.ok(exists('aura-engine/app/src/main/java/com/jarvis/assistant/aura/AuraDroidPodGuard.kt'));
 });
 
 check('no APK build on push; no payment gate; CI regression gate present', () => {

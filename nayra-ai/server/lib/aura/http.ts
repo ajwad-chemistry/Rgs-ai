@@ -72,6 +72,16 @@ import {
   type PerformanceMetric,
 } from './performance';
 import {
+  DROIDPOD_CONTRACT,
+  DROIDPOD_GUARD_NOTE,
+  DROIDPOD_POLICY,
+  DROIDPOD_TOOLS,
+  DROIDPOD_TOOL_COUNT,
+  mapDroidPodOutcome,
+  validateDroidPodCall,
+  type DroidPodOutcome,
+} from './droidpod';
+import {
   assertSilentAllowed,
   cancelTask,
   executeTask,
@@ -917,5 +927,70 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     if (!actor) return;
     auraResponseCache.prune(ctx.now());
     res.json({ cache: auraResponseCache.stats(), note: 'Bounded TTL cache; no user data is cached by default.' });
+  });
+
+  // ------------------- Phase 16: DroidPod contract-only extraction --
+  // No MCP client, phone runtime, Tailscale node or APK is started here.
+  app.get('/api/aura/droidpod/policy', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({
+      policy: DROIDPOD_POLICY,
+      outcomeContract: DROIDPOD_CONTRACT.outcomeContract,
+      note: DROIDPOD_GUARD_NOTE,
+      attribution: DROIDPOD_CONTRACT.attribution,
+    });
+  });
+
+  app.get('/api/aura/droidpod/tools', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    res.json({
+      tools: DROIDPOD_TOOLS,
+      count: DROIDPOD_TOOL_COUNT,
+      runtimeEnabled: false,
+      resources: DROIDPOD_CONTRACT.resources,
+      note: 'All 22 tools are contract-only and disabled by policy; no executor is registered.',
+    });
+  });
+
+  app.post('/api/aura/droidpod/validate', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const check = validateDroidPodCall({
+      toolName: String(body.toolName ?? ''),
+      args: body.args && typeof body.args === 'object' ? body.args as Record<string, unknown> : {},
+      scope: String(body.scope ?? 'none') as any,
+      authorized: body.authorized === true,
+      confirmed: body.confirmed === true,
+      enabledByOwner: body.enabledByOwner === true,
+      packageName: typeof body.packageName === 'string' ? body.packageName : '',
+      screenKind: String(body.screenKind ?? 'unknown') as any,
+      targetResourceId: typeof body.targetResourceId === 'string' ? body.targetResourceId : '',
+      screenText: typeof body.screenText === 'string' ? body.screenText : '',
+      networkMode: String(body.networkMode ?? 'tailnet-only') as any,
+    });
+    if (!check.allowed) {
+      auraAudit.record({
+        actor: actorUid(actor), action: 'droidpod.validate', source: 'security',
+        outcome: 'denied', detail: check.reason,
+      });
+      res.status(check.requiresConfirmation ? 428 : 403).json(check);
+      return;
+    }
+    res.json(check);
+  });
+
+  app.post('/api/aura/droidpod/outcome', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const outcome = String((req.body || {}).outcome ?? '') as DroidPodOutcome;
+    if (!['sent', 'not_sent', 'unknown'].includes(outcome)) {
+      res.status(400).json({ error: 'Outcome must be sent, not_sent or unknown.' });
+      return;
+    }
+    const mapped = mapDroidPodOutcome(outcome);
+    res.status(mapped.ok ? 200 : 422).json({ outcome, ...mapped });
   });
 }

@@ -1338,3 +1338,129 @@ test('Phase 15 end-to-end AURA regression: all subsystems reachable, no legacy c
   const badVersion = await dispatch('GET', '/api/aura/security/policy', { headers: { 'x-aura-api-version': '99' } });
   assert.equal(badVersion.statusCode, 400);
 });
+
+// ------------------------------------- Phase 16: DroidPod contract guard --
+import {
+  DROIDPOD_CONTRACT,
+  DROIDPOD_POLICY,
+  DROIDPOD_TOOL_COUNT,
+  DROIDPOD_TOOLS,
+  isProtectedPackage,
+  mapDroidPodOutcome,
+  validateDroidPodCall,
+} from './droidpod';
+
+test('DroidPod contract snapshot has 22 tools, 2 resources and is disabled by default', () => {
+  assert.equal(DROIDPOD_TOOL_COUNT, 22);
+  assert.equal(DROIDPOD_TOOLS.length, 22);
+  assert.equal(DROIDPOD_CONTRACT.runtimeEnabled, false);
+  assert.equal(DROIDPOD_CONTRACT.deviceVerified, false);
+  assert.equal(DROIDPOD_CONTRACT.defaultNetworkMode, 'tailnet-only');
+  assert.equal(DROIDPOD_CONTRACT.resources.length, 2);
+  assert.equal(DROIDPOD_CONTRACT.policy.publicFunnelAllowed, false);
+  assert.equal(DROIDPOD_CONTRACT.policy.agentUpdates, false);
+  assert.equal(DROIDPOD_CONTRACT.policy.arbitraryScripts, false);
+  assert.equal(DROIDPOD_CONTRACT.policy.notificationWebhook, false);
+  assert.equal(DROIDPOD_TOOLS.every((t) => t.auraStatus === 'disabled-by-policy'), true);
+  assert.equal(DROIDPOD_TOOLS.find((t) => t.name === 'phone_update')?.disabledByAuraPolicy, true);
+  assert.equal(DROIDPOD_POLICY.runtimeEnabled, false);
+  assert.equal(DROIDPOD_POLICY.toolCount, 22);
+});
+
+test('DroidPod Sensitive App Guard list protects known apps, prefixes and AURA packages', () => {
+  assert.equal(isProtectedPackage('com.google.android.apps.walletnfcrel'), true);
+  assert.equal(isProtectedPackage('com.lastpass.lpandroid'), true);
+  assert.equal(isProtectedPackage('com.kbstar.anything'), true, 'prefix rule');
+  assert.equal(isProtectedPackage('ai.nayra.app'), true, 'AURA wrapper');
+  assert.equal(isProtectedPackage('com.jarvis.assistant'), true, 'AURA engine');
+  assert.equal(isProtectedPackage('me.hyunseob.droidpod'), true, 'companion app');
+  assert.equal(isProtectedPackage('com.example.normal'), false);
+});
+
+test('DroidPod call guard enforces scope, consent, confirmation, protected apps, auth/payment and sensitive fields', () => {
+  const base = {
+    toolName: 'phone_status', scope: 'phone:read' as const, authorized: true, enabledByOwner: true,
+    networkMode: 'tailnet-only' as const, screenKind: 'content' as const,
+  };
+  assert.equal(validateDroidPodCall(base).allowed, true);
+  assert.equal(validateDroidPodCall({ ...base, enabledByOwner: false }).allowed, false, 'runtime disabled');
+  assert.equal(validateDroidPodCall({ ...base, networkMode: 'public-funnel' }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...base, toolName: 'phone_update', scope: 'phone:control' }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...base, packageName: 'com.google.android.apps.walletnfcrel' }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...base, screenKind: 'auth' }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...base, screenKind: 'payment' }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...base, targetResourceId: 'otp_input' }).allowed, false);
+
+  const click = { ...base, toolName: 'phone_click', scope: 'phone:control' as const, args: { node_id: 'n1' } };
+  assert.equal(validateDroidPodCall({ ...click, scope: 'phone:read' }).allowed, false, 'control scope');
+  assert.equal(validateDroidPodCall({ ...click, authorized: false }).allowed, false);
+  const needsConfirm = validateDroidPodCall(click);
+  assert.equal(needsConfirm.allowed, false);
+  assert.equal(needsConfirm.requiresConfirmation, true);
+  assert.equal(validateDroidPodCall({ ...click, confirmed: true }).allowed, true);
+
+  const url = { ...click, toolName: 'phone_open_url', confirmed: true, args: { url: 'https://example.com' } };
+  assert.equal(validateDroidPodCall(url).allowed, true);
+  assert.equal(validateDroidPodCall({ ...url, args: { url: 'http://localhost' } }).allowed, false);
+  assert.equal(validateDroidPodCall({ ...url, args: { url: 'https://example.com', allow_deep_link: true } }).allowed, false);
+
+  const reply = { ...click, toolName: 'phone_reply_notification', confirmed: true, args: { text: 'OK' } };
+  assert.equal(validateDroidPodCall(reply).allowed, false, 'operation_id required');
+  assert.equal(validateDroidPodCall({ ...reply, args: { text: 'OK', operation_id: 'op-1' } }).allowed, true);
+});
+
+test('DroidPod outcome contract never treats unknown as success or blindly retryable', () => {
+  const sent = mapDroidPodOutcome('sent');
+  assert.equal(sent.ok, true);
+  assert.equal(sent.verified, true);
+  const notSent = mapDroidPodOutcome('not_sent');
+  assert.equal(notSent.ok, false);
+  assert.equal(notSent.verified, false);
+  assert.equal(notSent.retryable, true);
+  const unknown = mapDroidPodOutcome('unknown');
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.verified, false);
+  assert.equal(unknown.retryable, false);
+  assert.match(unknown.reason, /never success|never blindly/i);
+});
+
+test('AURA DroidPod HTTP contract: policy, 22 tools, guard denial, outcome mapping', async () => {
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  registerAuraRoutes(app, ctx);
+
+  const policy = await dispatch('GET', '/api/aura/droidpod/policy');
+  assert.equal(policy.body.policy.runtimeEnabled, false);
+  assert.equal(policy.body.policy.toolCount, 22);
+  const tools = await dispatch('GET', '/api/aura/droidpod/tools');
+  assert.equal(tools.body.count, 22);
+  assert.equal(tools.body.runtimeEnabled, false);
+  assert.equal(tools.body.tools.every((t: any) => t.auraStatus === 'disabled-by-policy'), true);
+
+  const denied = await dispatch('POST', '/api/aura/droidpod/validate', {
+    body: { toolName: 'phone_click', scope: 'phone:control', authorized: true, enabledByOwner: true, screenKind: 'payment' },
+  });
+  assert.equal(denied.statusCode, 403);
+  assert.match(denied.body.reason, /payment bypass/);
+
+  const confirm = await dispatch('POST', '/api/aura/droidpod/validate', {
+    body: { toolName: 'phone_click', scope: 'phone:control', authorized: true, enabledByOwner: true, screenKind: 'content', args: { node_id: 'n1' } },
+  });
+  assert.equal(confirm.statusCode, 428);
+  assert.equal(confirm.body.requiresConfirmation, true);
+
+  const allowed = await dispatch('POST', '/api/aura/droidpod/validate', {
+    body: { toolName: 'phone_status', scope: 'phone:read', authorized: true, enabledByOwner: true, screenKind: 'content' },
+  });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.body.allowed, true);
+
+  const unknown = await dispatch('POST', '/api/aura/droidpod/outcome', { body: { outcome: 'unknown' } });
+  assert.equal(unknown.statusCode, 422);
+  assert.equal(unknown.body.verified, false);
+  const sent = await dispatch('POST', '/api/aura/droidpod/outcome', { body: { outcome: 'sent' } });
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.body.verified, true);
+  const bad = await dispatch('POST', '/api/aura/droidpod/outcome', { body: { outcome: 'maybe' } });
+  assert.equal(bad.statusCode, 400);
+});

@@ -1,7 +1,18 @@
 # AURA AI — DroidPod implant plan
 
-**Status:** PLAN ONLY. No AURA source was modified, no APK/AAB was built, and no DroidPod runtime was started.
+**Status:** PLAN + D1–D3 CONTRACT-ONLY IMPLEMENTATION. No DroidPod runtime, Tailscale node, MCP connection, device pairing or native port was started. The Phase 16 AURA debug APK build is a separate, owner-authorized delivery step.
 **Source:** `https://github.com/HyunSeob/droidpod` · cloned to `sources/droidpod/` (ignored research copy)
+
+**Implementation update (owner instruction: “16 phase poora karo … kaam ka code nikal kar dalo”):**
+D1–D3 are implemented as a **contract-only extraction**: 22 tool schemas, the
+`sent / not_sent / unknown` outcome contract, OAuth scopes, the Sensitive App
+Guard package list, and AURA's stricter guard policy now live in three synced
+`droidpod-tools.json` copies, `droidpod.ts`, `AuraDroidPodGuard.kt` and four
+additive read-only/validation routes. All 22 tools remain
+`disabled-by-policy`; no executor, MCP client, Tailscale node, phone runtime,
+notification webhook, script engine or self-update was added. See
+`AURA-AI-DROIDPOD-IMPLANT-REPORT.md`.
+
 **Pinned clone:** `2b5f767b96c8fb43eb9a0922156c8e0c44f9666d` · release `v0.8.1` / Android versionCode 27
 **License:** MIT © 2026 HyunSeob; embeds Tailscale (BSD-3-Clause). Attribution is required if code is vendored.
 
@@ -201,4 +212,4 @@ report. D0 is this document. D1–D6 are **not started**.
 
 ---
 
-**Next decision needed:** choose Option A (hybrid bridge), B (full native port), C (contract-only), or keep this as plan-only before any D1 implementation begins.
+**Current state:** D0 + D1–D3 (contract-only) delivered. D4 native source port, D5 UI/admin/perf work and D6 real-device QA remain future work; no APK/AAB is built by the DroidPod module. The separate AURA Phase 16 debug APK is delivered only under the owner's explicit Phase 16 instruction.

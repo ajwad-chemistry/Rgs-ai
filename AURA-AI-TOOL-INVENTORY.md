@@ -138,3 +138,13 @@ python3 scripts/generate-tool-catalog.py
 python3 scripts/generate-tool-inventory.py
 node scripts/verify-aura-config.mjs
 ```
+
+## Phase 16 addendum — DroidPod contract-only tools
+
+`aura-core/droidpod-tools.json` records **22 additional `phone_*` MCP tools**
+derived from `HyunSeob/droidpod` v0.8.1. They are **not** part of the 91-tool
+AURA catalog above, are all `disabled-by-policy`, and have **no executor**.
+AURA only extracted their schemas, `sent / not_sent / unknown` outcome
+contract, scopes and Sensitive App Guard package list. No DroidPod runtime,
+Tailscale node, MCP connection, APK or native port was added. See
+`AURA-AI-DROIDPOD-IMPLANT-REPORT.md`.
