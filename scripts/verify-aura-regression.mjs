@@ -135,7 +135,7 @@ check('phase reports 0–16 delivered; final report, inventory and rollback docs
     assert.ok(row, `phase ${p} row`);
     assert.ok(!row.includes('⏸'), `phase ${p} still pending`);
   }
-  assert.ok(phase.includes('final delivery pending explicit `BUILD` confirmation'));
+  assert.ok(phase.includes('debug APK built and delivered after owner'));
   const final = read('AURA-AI-FINAL-REPORT.md');
   assert.match(final, /[Rr]ollback/);
   assert.match(final, /[Kk]nown limitations/);

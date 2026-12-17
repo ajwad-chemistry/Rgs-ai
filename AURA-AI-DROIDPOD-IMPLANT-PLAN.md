@@ -1,6 +1,6 @@
 # AURA AI — DroidPod implant plan
 
-**Status:** PLAN + D1–D3 CONTRACT-ONLY IMPLEMENTATION. No DroidPod runtime, Tailscale node, MCP connection, device pairing or native port was started. A separate AURA debug APK was built at Phase 16; its final delivery is pending explicit `BUILD` confirmation.
+**Status:** PLAN + D1–D3 CONTRACT-ONLY IMPLEMENTATION. No DroidPod runtime, Tailscale node, MCP connection, device pairing or native port was started. A separate AURA debug APK was built at Phase 16 and delivered after the owner's “ACHA to APK do” confirmation.
 **Source:** `https://github.com/HyunSeob/droidpod` · cloned to `sources/droidpod/` (ignored research copy)
 
 **Implementation update (owner instruction: “16 phase poora karo … kaam ka code nikal kar dalo”):**
@@ -145,7 +145,7 @@ daily-driver app. AURA must enforce:
 11. **No raw screen/notification content in logs, admin overview or audit**; bounded metadata only.
 12. **Free subscription policy unchanged**; no payment gate, no Safepay/subscription record change.
 13. **No DB migration, no user-record deletion, no applicationId/namespace change**.
-14. **No DroidPod APK/AAB build**. A separate AURA debug APK was built under an interpreted Phase 16 instruction; a fresh explicit `BUILD` confirmation is now pending before final delivery. No AAB exists.
+14. **No DroidPod APK/AAB build**. A separate AURA debug APK was built under an interpreted Phase 16 instruction and later delivered after the owner's explicit “ACHA to APK do”. No AAB exists.
 
 ## 7. Phased implementation plan
 
@@ -157,7 +157,7 @@ daily-driver app. AURA must enforce:
 | D3 | Backend guard (contract-only subset) | ✅ `droidpod.ts` guard + outcome mapper, `http.ts` additive routes `/policy`, `/tools`, `/validate`, `/outcome`; **no MCP client, no executor, no registry wiring, no Brain chaining** | 5 unit tests; 22 tools all `disabled-by-policy`; `unknown` never success; no live network |
 | D4 | Native optional bridge | ◐ `AuraDroidPodGuard.kt` parity object delivered; no Java/Go port, no manifest/permission change, `JarvisAccessibilityService.kt` untouched | static native checks only; **no Gradle/Go compile** |
 | D5 | UI / admin / performance / regression | ◐ 12th regression gate + reports delivered; no settings card, admin counters or MCP latency budget | `npm run lint`, 79/79 tests, `npm run build`, config/native/regression static, no-APK CI |
-| D6 | Device QA + Phase 16 gate | ❌ not started: no spare phone, Tailscale, restricted settings, OAuth pairing or device verification | real-device checklist; no DroidPod APK/AAB built; separate AURA debug APK awaits explicit `BUILD` |
+| D6 | Device QA + Phase 16 gate | ❌ not started: no spare phone, Tailscale, restricted settings, OAuth pairing or device verification | real-device checklist; no DroidPod APK/AAB built; separate AURA debug APK delivered |
 
 D0 is this document; D1–D3 were delivered together as one combined
 `aura-droidpod-d1-d3-checkpoint` tag and `AURA-AI-DROIDPOD-IMPLANT-REPORT.md`.
@@ -202,7 +202,7 @@ D4 is partial, D5 is partial, D6 is not started. The owner confirmed that
 - Disable the companion APK with **Pause** then **Revoke All**; uninstall it from the spare phone if desired.
 - Never delete `data/maya-store.json`, per-UID user files, Supabase/Firebase records, archived Safepay/subscription data, or AURA configs.
 - Per-step rollback via `aura-droidpod-dN-checkpoint` tags in a clean worktree; do not destructively rewrite the active branch.
-- The manual-only `build-apk.yml` remains push-independent; this plan triggers no DroidPod APK. A separate AURA debug APK was built and is pending explicit `BUILD`.
+- The manual-only `build-apk.yml` remains push-independent; this plan triggers no DroidPod APK. A separate AURA debug APK was built and delivered after owner confirmation.
 
 ## 11. Known limitations of this plan
 
@@ -210,8 +210,8 @@ D4 is partial, D5 is partial, D6 is not started. The owner confirmed that
 - No DroidPod build, Go vet/test, Java test, Robolectric test, Gradle compile, APK install or device pairing was performed.
 - No Tailscale account, OAuth client, spare phone, provider keys or signing credentials were supplied.
 - DroidPod v0.8.1's own docs note early-release status, sensitive-app guard limits, browser banking-site blindness, manufacturer background restrictions and no webhook retries.
-- A separate AURA debug APK was built without a fresh explicit approval; final delivery now awaits an explicit `BUILD` from the owner. No AAB was built.
+- A separate AURA debug APK was built before a fresh approval, then delivered after the owner's explicit “ACHA to APK do”. No AAB was built.
 
 ---
 
-**Current state:** D0 + D1–D3 (contract-only) delivered; D4/D5 partial, D6 not started. No DroidPod APK/AAB exists. The separate AURA Phase 16 debug APK was built under the agent's interpretation of “16 phase poora karo”; its final delivery is pending explicit `BUILD` confirmation.
+**Current state:** D0 + D1–D3 (contract-only) delivered; D4/D5 partial, D6 not started. No DroidPod APK/AAB exists. The separate AURA Phase 16 debug APK was built under the agent's interpretation of “16 phase poora karo” and delivered after the owner's explicit “ACHA to APK do”.

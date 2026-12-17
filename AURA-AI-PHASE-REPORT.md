@@ -1,7 +1,7 @@
 # AURA AI — Sequential phase report
 
 **Branch:** `arena/60821046-rgs-ai` · **Strategy:** existing-project upgrade, never rebuild
-**Owner gate:** Phase 16 debug APK built; final delivery pending explicit `BUILD` confirmation; no AAB/release build.
+**Owner gate:** Phase 16 debug APK built and delivered after owner's “ACHA to APK do”; no AAB/release build.
 
 | Phase | Name | Deliverable | Verification | Checkpoint |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@
 | 13 | Subscription + admin | `AURA-AI-ADMIN-REPORT.md`, `admin.ts`, server-verified Supabase role bridge, 2 additive read-only routes; free policy preserved | lint ✅ · 69/69 tests ✅ · build ✅ · 403/200 admin gate, no raw records, zero DB writes | tag `aura-phase13-checkpoint` |
 | 14 | Performance | `AURA-AI-PERFORMANCE-REPORT.md`, `performance.ts`, `AuraPerformance.kt`, 4 routes + tool timing; bounded tracker/cache | lint ✅ · 73/73 tests ✅ · build ✅ · **no unmeasured performance claims** | tag `aura-phase14-checkpoint` |
 | 15 | Regression + full test report | `AURA-AI-FINAL-REPORT.md`, `AURA-AI-MODIFIED-FILE-INVENTORY.md`, `scripts/verify-aura-regression.mjs`, CI regression gate, end-to-end AURA route test | lint ✅ · 74/74 tests ✅ · build ✅ · config/native/regression static ✅ · no APK | tag `aura-phase15-checkpoint` |
-| 16 | Final build / delivery | `AURA-AI-PHASE16-REPORT.md`, DroidPod contract-only extraction, 22 disabled tool schemas, 79/79 tests, 12 regression gates, debug APK built | build run `49995667257` ✅ · SHA `3d4b561…` · release `aura-apk-49995667257` · **final delivery pending explicit `BUILD`** · device QA pending | tag `aura-phase16-checkpoint` |
+| 16 | Final build / delivery | `AURA-AI-PHASE16-REPORT.md`, DroidPod contract-only extraction, 22 disabled tool schemas, 79/79 tests, 12 regression gates, owner-confirmed debug APK | build run `49995667257` ✅ · SHA `3d4b561…` · release `aura-apk-49995667257` · **delivered** · device QA pending | tag `aura-phase16-checkpoint` |
 
 Legend: ✅ verified in this environment · 🟡 static/documentary only · ⏸ not started.
 Native Kotlin is **not compiled** here (no Android SDK); every native claim is

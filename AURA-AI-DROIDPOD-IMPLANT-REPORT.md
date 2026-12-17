@@ -5,8 +5,8 @@ connection, device pairing, notification webhook, script engine, self-update or
 native Java/Go port was added. No APK/AAB was produced by this module.
 **Interpretation note:** the owner's “kaam ka code … nikal kar dalo” was read as
 “extract the useful code/contract”; the owner has since confirmed **extract**,
-not remove. A separate AURA debug APK was built at Phase 16 but is not produced
-by this DroidPod module; see `AURA-AI-PHASE16-REPORT.md`.
+not remove. A separate AURA debug APK was built and delivered at Phase 16 but is not
+produced by this DroidPod module; see `AURA-AI-PHASE16-REPORT.md`.
 
 ---
 

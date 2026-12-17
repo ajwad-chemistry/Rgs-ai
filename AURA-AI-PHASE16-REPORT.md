@@ -1,9 +1,9 @@
 # AURA AI — Phase 16: final build & delivery report
 
-**Status:** source implementation complete; **a debug APK was built**, but its
-**final delivery is pending an explicit `BUILD` confirmation** from the owner.
-No AAB / release-signed build exists. The owner confirmed that DroidPod
-“kaam ka code nikal kar dalo” meant **extract**, not remove.
+**Status:** source implementation complete; **debug APK built and delivered**.
+The owner gave final-delivery confirmation with **“ACHA to APK do”**. No AAB /
+release-signed build exists. The owner also confirmed that DroidPod “kaam ka
+code nikal kar dalo” meant **extract**, not remove.
 
 ---
 
@@ -16,9 +16,11 @@ agent as approval for the Phase 16 debug build, and the manual workflow was
 dispatched with `confirm_build=BUILD`. A fresh explicit `BUILD` confirmation
 was **not** obtained before that dispatch.
 
-The owner has now been told the exact build facts below and asked to either
-confirm `BUILD` for final delivery or request removal of the release + local
-copy. Until that answer, this APK is **not presented as the final deliverable**.
+The owner was then told the exact build facts and asked for a fresh
+confirmation. The owner replied **“ACHA to APK do”** (“okay then give the APK”),
+which is recorded as explicit final-delivery approval. The debug APK is now
+presented as the Phase 16 deliverable; it is still **not claimed device-ready**
+or release-signed.
 
 ## 2. Completed in this phase
 
@@ -84,7 +86,7 @@ is tracked in Git.
 
 ## 6. Rollback
 
-- **APK rollback:** if the owner does not confirm `BUILD`, delete local `build-artifacts/aura-ai-debug.apk*` and delete release `aura-apk-49995667257`; the older v2 release remains untouched.
+- **APK rollback:** if delivery is later withdrawn, delete local `build-artifacts/aura-ai-debug.apk*` and delete release `aura-apk-49995667257`; the older v2 release remains untouched.
 - **Code rollback:** no DB migration exists; check out `aura-phase15-checkpoint` or `aura-droidpod-d0-checkpoint` in a clean worktree, or reverse the additive Phase 16 diff.
 - Never delete `nayra-ai/data/maya-store.json`, per-UID user files, Supabase/Firebase records, archived Safepay/subscription data, or AURA configs.
 - The manual APK workflow cannot be triggered by a push; a fresh dispatch requires `confirm_build=BUILD`.
