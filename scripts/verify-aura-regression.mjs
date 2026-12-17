@@ -116,7 +116,7 @@ check('AURA HTTP surface is additive and >= 50 routes', () => {
   assert.ok(!/app\.delete\('\/api\/maya/.test(http), 'legacy routes not removed by AURA http.ts');
 });
 
-check('phase reports 0–14 delivered; final report, inventory and rollback docs exist', () => {
+check('phase reports 0–16 delivered; final report, inventory and rollback docs exist', () => {
   const reports = [
     'AURA-AI-PHASE0-AUDIT.md', 'AURA-AI-ARCHITECTURE.md', 'AURA-AI-BRANDING-REPORT.md',
     'AURA-AI-ZOYA-REPORT.md', 'AURA-AI-MEMORY-REPORT.md', 'AURA-AI-TASK-REPORT.md',
@@ -130,12 +130,12 @@ check('phase reports 0–14 delivered; final report, inventory and rollback docs
   ];
   for (const report of reports) assert.ok(exists(report) && fs.statSync(path.join(ROOT, report)).size > 200, report);
   const phase = read('AURA-AI-PHASE-REPORT.md');
-  for (let p = 0; p <= 14; p++) {
+  for (let p = 0; p <= 16; p++) {
     const row = phase.split('\n').find((line) => line.startsWith(`| ${p} |`));
     assert.ok(row, `phase ${p} row`);
     assert.ok(!row.includes('⏸'), `phase ${p} still pending`);
   }
-  assert.ok(phase.includes('blocked on owner approval'));
+  assert.ok(phase.includes('final delivery pending explicit `BUILD` confirmation'));
   const final = read('AURA-AI-FINAL-REPORT.md');
   assert.match(final, /[Rr]ollback/);
   assert.match(final, /[Kk]nown limitations/);
