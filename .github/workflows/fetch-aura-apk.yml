@@ -1,0 +1,60 @@
+name: Fetch AURA debug APK artifact (temporary payload)
+
+# Temporary transfer helper: downloads an already-built APK artifact inside
+# GitHub Actions (where artifact storage is reachable) and force-adds it to
+# THIS branch as a transient payload commit. It builds no APK/AAB itself.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Workflow run id that contains aura-ai-debug-apk'
+        required: true
+        default: ''
+      confirm_payload:
+        description: 'Type PAYLOAD to authorize a transient APK payload commit'
+        required: true
+        default: ''
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  payload:
+    if: ${{ github.event.inputs.confirm_payload == 'PAYLOAD' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_ID: ${{ github.event.inputs.run_id }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - name: Checkout current branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Download already-built APK artifact
+        run: |
+          set -euo pipefail
+          mkdir -p payload
+          gh run download "$RUN_ID" -n aura-ai-debug-apk -D payload
+          test -f payload/aura-ai-debug.apk
+          test -f payload/aura-ai-debug.apk.sha256
+          cp payload/aura-ai-debug.apk aura-ai-debug.apk
+          cp payload/aura-ai-debug.apk.sha256 aura-ai-debug.apk.sha256
+          sha256sum -c aura-ai-debug.apk.sha256
+          ls -lh aura-ai-debug.apk aura-ai-debug.apk.sha256
+
+      - name: Push transient payload commit to this branch only
+        run: |
+          set -euo pipefail
+          git config user.name "Arena Agent"
+          git config user.email "arena-agent@users.noreply.github.com"
+          git add -f aura-ai-debug.apk aura-ai-debug.apk.sha256
+          if git diff --cached --quiet; then
+            echo "No payload changes to commit."
+            exit 1
+          fi
+          git commit -m "payload: transient AURA debug APK from run $RUN_ID"
+          git push origin "HEAD:$BRANCH"
