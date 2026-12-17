@@ -68,7 +68,7 @@
     "ai.nayra.app applicationId and namespace",
     "com.jarvis.assistant Kotlin package names",
     "Firebase project imagined-vertex-m9brs and all Firebase IDs",
-    "Firestore database ID ai-studio-remixnayraai-64fc594d-ea30-4d3b-a960-c965eac571c5",
+    "Firestore database ID ai-studio-auraaisuperadmin-d275b47a-65f1-4866-b9a9-88b3fa7c6303",
     "Supabase table public.nayra_user_data and admin_roles",
     "data/maya-store.json filename and all existing keys",
     "API prefixes /api/maya/*, /api/assistant/*, /api/providers/*, /api/agent/*, /api/mcp, /api/admin/overview, /ws/live, /ws/bridge",

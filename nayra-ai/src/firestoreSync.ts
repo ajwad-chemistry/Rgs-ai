@@ -13,6 +13,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { buildSuperAdminUserCreatePayload } from './superAdminContract';
 
 export interface SyncMutation {
   collection:
@@ -83,37 +84,31 @@ export class FirestoreSyncManager {
     this.parentEnsured = false;
   }
 
-  async ensureParentUserDoc(uid: string, seedProfile?: Record<string, unknown>): Promise<void> {
+  async ensureParentUserDoc(uid: string, _seedProfile?: Record<string, unknown>): Promise<void> {
     if (this.parentEnsured && this.uid === uid) return;
+    const user = auth.currentUser;
+    if (!user || user.uid !== uid || !user.emailVerified || !user.email) return;
     const userRef = doc(db, 'users', uid);
     try {
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
-        await setDoc(userRef, {
-          ownerId: uid,
-          assistantName: String(seedProfile?.assistantName || 'NAYRA').slice(0, 24),
-          bossName: String(seedProfile?.bossName || 'Boss').slice(0, 24),
-          character: seedProfile?.character || 'nayra',
-          personality: seedProfile?.personality || 'girlfriend',
-          personalityNames: seedProfile?.personalityNames || { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
-          persona: seedProfile?.persona || 'calm',
-          mood: seedProfile?.mood || 'happy',
-          language: String(seedProfile?.language || 'auto').slice(0, 16),
-          voiceName: String(seedProfile?.voiceName || 'Kore').slice(0, 32),
-          autoMemory: typeof seedProfile?.autoMemory === 'boolean' ? seedProfile.autoMemory : true,
-          drivingMode: typeof seedProfile?.drivingMode === 'boolean' ? seedProfile.drivingMode : false,
-          drivingAutoReply: String(seedProfile?.drivingAutoReply || '').slice(0, 200),
-          proactiveMode: typeof seedProfile?.proactiveMode === 'boolean' ? seedProfile.proactiveMode : true,
-          wakeWordEnabled: typeof seedProfile?.wakeWordEnabled === 'boolean' ? seedProfile.wakeWordEnabled : false,
-          customInstructions: String(seedProfile?.customInstructions || '').slice(0, 400),
-          primaryProviderId: String(seedProfile?.primaryProviderId || 'gemini').slice(0, 32),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        await setDoc(
+          userRef,
+          buildSuperAdminUserCreatePayload(
+            {
+              uid: user.uid,
+              email: user.email,
+              displayName: user.displayName,
+              photoURL: user.photoURL,
+              emailVerified: user.emailVerified,
+            },
+            serverTimestamp(),
+          ),
+        );
       }
       this.parentEnsured = true;
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      console.warn(`ensureParentUserDoc(${uid}) skipped:`, err instanceof Error ? err.message : err);
     }
   }
 
@@ -124,7 +119,7 @@ export class FirestoreSyncManager {
     await this.ensureParentUserDoc(uid, seedProfile);
     if (this.uid !== uid) return;
 
-    // 1. User Profile document
+    // 1. User Profile document (Super Admin schema; do not overwrite local Zoya prefs with undefined fields)
     this.unsubscribers.push(
       onSnapshot(
         doc(db, 'users', uid),
@@ -132,28 +127,16 @@ export class FirestoreSyncManager {
           if (snap.exists()) {
             const d = snap.data();
             this.emit({
-              profile: {
-                assistantName: d.assistantName,
-                bossName: d.bossName,
-                character: d.character,
-                personality: d.personality,
-                personalityNames: d.personalityNames,
-                persona: d.persona,
-                mood: d.mood,
-                language: d.language,
-                voiceName: d.voiceName,
-                autoMemory: d.autoMemory,
-                drivingMode: d.drivingMode,
-                drivingAutoReply: d.drivingAutoReply,
-                proactiveMode: d.proactiveMode,
-                wakeWordEnabled: d.wakeWordEnabled,
-                customInstructions: d.customInstructions,
-                primaryProviderId: d.primaryProviderId,
+              superAdminUser: {
+                uid: d.uid,
+                email: d.email,
+                displayName: d.displayName,
+                status: d.status,
               },
             });
           }
         },
-        (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}`),
+        (err) => console.warn(`users/${uid} read skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -179,7 +162,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.updatedAt - a.updatedAt);
           if (memories.length > 0) this.emit({ memories });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/memories`),
+        (err) => console.warn(`users/${uid}/memories listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -204,7 +187,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.updatedAt - a.updatedAt);
           if (tasks.length > 0) this.emit({ tasks });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/tasks`),
+        (err) => console.warn(`users/${uid}/tasks listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -230,7 +213,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.updatedAt - a.updatedAt);
           if (missions.length > 0) this.emit({ missions });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/missions`),
+        (err) => console.warn(`users/${uid}/missions listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -252,7 +235,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.createdAt - a.createdAt);
           if (journal.length > 0) this.emit({ journal });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/journal`),
+        (err) => console.warn(`users/${uid}/journal listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -276,7 +259,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.updatedAt - a.updatedAt);
           if (leads.length > 0) this.emit({ leads });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/leads`),
+        (err) => console.warn(`users/${uid}/leads listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -299,7 +282,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.createdAt - a.createdAt);
           if (relay.length > 0) this.emit({ relay });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/relay`),
+        (err) => console.warn(`users/${uid}/relay listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
 
@@ -325,7 +308,7 @@ export class FirestoreSyncManager {
             .sort((a, b) => b.updatedAt - a.updatedAt);
           if (devices.length > 0) this.emit({ devices });
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/devices`),
+        (err) => console.warn(`users/${uid}/devices listener skipped:`, err instanceof Error ? err.message : err),
       ),
     );
   }
@@ -339,31 +322,8 @@ export class FirestoreSyncManager {
     for (const mut of mutations) {
       const docId = sanitizeDocId(mut.id);
       if (mut.collection === 'profile') {
-        const ref = doc(db, 'users', uid);
-        const d = mut.data || {};
-        try {
-          await updateDoc(ref, {
-            ...(d.assistantName !== undefined ? { assistantName: String(d.assistantName).slice(0, 24) } : {}),
-            ...(d.bossName !== undefined ? { bossName: String(d.bossName).slice(0, 24) } : {}),
-            ...(d.character !== undefined ? { character: d.character } : {}),
-            ...(d.personality !== undefined ? { personality: d.personality } : {}),
-            ...(d.personalityNames !== undefined ? { personalityNames: d.personalityNames } : {}),
-            ...(d.persona !== undefined ? { persona: d.persona } : {}),
-            ...(d.mood !== undefined ? { mood: d.mood } : {}),
-            ...(d.language !== undefined ? { language: String(d.language).slice(0, 16) } : {}),
-            ...(d.voiceName !== undefined ? { voiceName: String(d.voiceName).slice(0, 32) } : {}),
-            ...(d.autoMemory !== undefined ? { autoMemory: Boolean(d.autoMemory) } : {}),
-            ...(d.drivingMode !== undefined ? { drivingMode: Boolean(d.drivingMode) } : {}),
-            ...(d.drivingAutoReply !== undefined ? { drivingAutoReply: String(d.drivingAutoReply).slice(0, 200) } : {}),
-            ...(d.proactiveMode !== undefined ? { proactiveMode: Boolean(d.proactiveMode) } : {}),
-            ...(d.wakeWordEnabled !== undefined ? { wakeWordEnabled: Boolean(d.wakeWordEnabled) } : {}),
-            ...(d.customInstructions !== undefined ? { customInstructions: String(d.customInstructions).slice(0, 400) } : {}),
-            ...(d.primaryProviderId !== undefined ? { primaryProviderId: String(d.primaryProviderId).slice(0, 32) } : {}),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
-        }
+        // Zoya UI preferences stay in local in-app storage; /users/{uid} is reserved
+        // for the strict Super Admin schema (never write shadow fields there).
         continue;
       }
 

@@ -7,6 +7,7 @@
  */
 import type { Express, Request, Response } from 'express';
 import { AURA_CONFIG, AURA_LIMITS } from './config';
+import { registerSuperAdminRoutes } from './superAdminRoutes';
 import { ZOYA_PERSONA_META } from './persona';
 import { auraAudit } from './audit';
 import { auraToolRegistry, type ToolDefinition } from './tools';
@@ -190,6 +191,7 @@ async function verifiedActor(ctx: AuraHttpContext, actor: { uid: string; email?:
 }
 
 export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
+  registerSuperAdminRoutes(app, ctx);
   // Phase 12: reliability + security middleware for AURA routes only.
   // Existing /api/* endpoints keep their original behaviour (no regression).
   app.use('/api/aura', (req: Request, res: Response, next: () => void) => {

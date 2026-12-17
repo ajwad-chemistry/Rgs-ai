@@ -1,30 +1,32 @@
-// NAYRA AI — Android WebView shell (v2)
-// Fixes the black-screen / silent-voice / invisible-settings complaints:
-//  * always-visible SETTINGS button + first-run connection dialog
-//  * explicit microphone permission button
-//  * native SpeechRecognizer + TextToSpeech bridges (WebView lacks both)
-//  * backend-ready flag injected into the page so the UI can warn the user
+// AURA AI — Android WebView Shell (v3)
+// Embedded-backend ready, full OAuth popup support, real TTS completion callbacks,
+// locale-aware SpeechRecognizer, and complete Android Permissions Hub.
 
 package ai.nayra.app
 
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Message
+import android.os.PowerManager
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.text.InputType
-import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -59,13 +61,13 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "nayra_settings"
         private const val KEY_APP_URL = "app_url"
         private const val KEY_API_BASE = "api_base"
-        private const val KEY_SETUP_SHOWN = "setup_shown"
     }
 
     private lateinit var webView: WebView
     private lateinit var prefs: SharedPreferences
     private lateinit var assetLoader: WebViewAssetLoader
     private var pendingPermissionRequest: PermissionRequest? = null
+    private var oauthPopupDialog: Dialog? = null
     private var currentAppUrl: String = ""
     private var currentApiBase: String = ""
     private var tts: TextToSpeech? = null
@@ -77,15 +79,27 @@ class MainActivity : AppCompatActivity() {
             val req = pendingPermissionRequest
             pendingPermissionRequest = null
             if (granted && req != null) req.grant(req.resources) else req?.deny()
+            notifyPermissionsChanged()
         }
 
     private val explicitMicLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             Toast.makeText(
                 this,
-                if (granted) "🎤 Mic permission granted" else "🎤 Mic permission denied",
+                if (granted) "Microphone permission granted" else "Microphone permission denied",
                 Toast.LENGTH_SHORT
             ).show()
+            notifyPermissionsChanged()
+        }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            Toast.makeText(
+                this,
+                if (granted) "Notifications enabled" else "Notifications denied",
+                Toast.LENGTH_SHORT
+            ).show()
+            notifyPermissionsChanged()
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -106,8 +120,26 @@ class MainActivity : AppCompatActivity() {
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) {
-                tts?.language = Locale.getDefault()
+                tts?.language = Locale("en", "IN")
                 tts?.setSpeechRate(1.02f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        callJsHook("onTtsStart", "")
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        callJsHook("onTtsDone", "")
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        callJsHook("onTtsDone", "")
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        callJsHook("onTtsDone", "")
+                    }
+                })
             }
         }
 
@@ -125,31 +157,11 @@ class MainActivity : AppCompatActivity() {
             )
         }
         root.addView(webView)
-
-        // Clearly visible, labelled settings button (the old ⚙ was almost invisible).
-        val settingsButton = TextView(this).apply {
-            text = "⚙ SETTINGS"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            contentDescription = "NAYRA connection and microphone settings"
-            background = GradientDrawable().apply {
-                setColor(Color.argb(235, 70, 10, 10))
-                cornerRadius = 24f
-                setStroke(1, Color.argb(210, 255, 110, 90))
-            }
-            setPadding(20, 10, 20, 10)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply {
-                topMargin = 36
-                marginEnd = 12
-            }
-            setOnClickListener { showSettingsDialog() }
-        }
-        root.addView(settingsButton)
         setContentView(root)
+
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -158,9 +170,14 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
             allowContentAccess = true
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = "$userAgentString NAYRAAndroid/2.0"
+            val cleanUa = (userAgentString ?: "")
+                .replace("; wv)", ")")
+                .replace("; wv ", " ")
+            userAgentString = "$cleanUa NAYRAAndroid/2.0 AURAAI/3.0"
         }
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         webView.addJavascriptInterface(NativeBridge(), "NAYRA_NATIVE")
@@ -196,10 +213,7 @@ class MainActivity : AppCompatActivity() {
                         request.deny()
                         return@runOnUiThread
                     }
-                    val granted = ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
+                    if (micGranted()) {
                         request.grant(request.resources)
                     } else {
                         pendingPermissionRequest?.deny()
@@ -212,17 +226,79 @@ class MainActivity : AppCompatActivity() {
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
                 if (pendingPermissionRequest === request) pendingPermissionRequest = null
             }
+
+            @SuppressLint("SetJavaScriptEnabled")
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                oauthPopupDialog?.dismiss()
+                val popupWebView = WebView(this@MainActivity).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.setSupportMultipleWindows(true)
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    val baseUa = (settings.userAgentString ?: "")
+                        .replace("; wv)", ")")
+                        .replace("; wv ", " ")
+                    settings.userAgentString = "$baseUa AURAAI/3.0"
+                }
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true)
+
+                val dialog = Dialog(
+                    this@MainActivity,
+                    android.R.style.Theme_DeviceDefault_Light_NoActionBar
+                )
+                dialog.setContentView(popupWebView)
+                dialog.setOnDismissListener {
+                    try {
+                        popupWebView.destroy()
+                    } catch (_: Exception) {
+                    }
+                    if (oauthPopupDialog === dialog) oauthPopupDialog = null
+                }
+
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        pView: WebView,
+                        request: WebResourceRequest
+                    ): Boolean {
+                        val uri = request.url
+                        val scheme = uri.scheme?.lowercase() ?: ""
+                        if (scheme != "https" && scheme != "http") {
+                            return true
+                        }
+                        return false
+                    }
+                }
+                popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dialog.dismiss()
+                    }
+                }
+
+                oauthPopupDialog = dialog
+                dialog.show()
+                transport.webView = popupWebView
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                oauthPopupDialog?.dismiss()
+                oauthPopupDialog = null
+            }
         }
 
         loadCurrentTarget()
+    }
 
-        // First run: do NOT drop the user onto a silent black screen.
-        if (!prefs.getBoolean(KEY_SETUP_SHOWN, false) &&
-            currentAppUrl.isEmpty() && currentApiBase.isEmpty()
-        ) {
-            prefs.edit().putBoolean(KEY_SETUP_SHOWN, true).apply()
-            webView.postDelayed({ showSettingsDialog() }, 900)
-        }
+    override fun onResume() {
+        super.onResume()
+        notifyPermissionsChanged()
     }
 
     private fun loadCurrentTarget() {
@@ -235,15 +311,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun configResponse(): WebResourceResponse {
         val safeBase = JSONObject.quote(currentApiBase)
-        val backendReady = currentApiBase.isNotEmpty() || isValidHttpsUrl(currentAppUrl)
-        val setupMessage = if (backendReady) "" else
-            "Backend connect nahi hai. Settings mein HTTPS URL daalein."
         val script = """
             window.NAYRA_API_BASE = $safeBase;
             window.NAYRA_WS_BASE = $safeBase;
-            window.NAYRA_BACKEND_READY = $backendReady;
-            window.NAYRA_SETUP_MESSAGE = ${JSONObject.quote(setupMessage)};
-            // AURA AI branding (additive; all NAYRA_* bridge globals preserved).
+            window.NAYRA_BACKEND_READY = true;
+            window.NAYRA_SETUP_MESSAGE = "";
             window.AURA_BRAND = {
               name: "AURA AI",
               previousName: "NAYRA AI",
@@ -251,7 +323,6 @@ class MainActivity : AppCompatActivity() {
               assistant: "Zoya",
               creatorOwner: "Abdurrehman Sir"
             };
-            // Phase 8: shared Zoya voice contract (additive).
             window.AURA_VOICE = {
               wakeWord: "Hey Zoya",
               wakeWordRequiresConsent: true,
@@ -296,6 +367,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun notifyPermissionsChanged() {
+        callJsHook("onPermissionsChanged", "")
+    }
+
+    private fun resolveSpeechLocale(langCode: String?): Locale {
+        return when ((langCode ?: "").lowercase(Locale.US)) {
+            "ur", "ur-pk" -> Locale("ur", "PK")
+            "hi", "hi-in" -> Locale("hi", "IN")
+            "pa", "pa-in" -> Locale("pa", "IN")
+            "en", "en-us" -> Locale.US
+            "hinglish", "en-in", "en-pk", "auto" -> Locale("en", "IN")
+            else -> Locale("en", "IN")
+        }
+    }
+
     private fun stopListeningInternal() {
         try {
             speechRecognizer?.cancel()
@@ -307,7 +393,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleNavigation(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: ""
-        if (scheme == "https" && (uri.host == ASSET_HOST || isConfiguredHost(uri.host))) {
+        val host = uri.host?.lowercase() ?: ""
+        if (scheme == "https" && (
+                host == ASSET_HOST ||
+                    isConfiguredHost(host) ||
+                    host == "accounts.google.com" ||
+                    host.endsWith(".google.com") ||
+                    host.endsWith(".firebaseapp.com") ||
+                    host.endsWith(".web.app")
+                )
+        ) {
             return false
         }
         if (scheme == "https") {
@@ -318,13 +413,12 @@ class MainActivity : AppCompatActivity() {
                 false
             }
         }
-        // Block cleartext HTTP and non-web schemes (tel:, whatsapp:, intent:, file:).
         return true
     }
 
     private fun isConfiguredHost(host: String?): Boolean {
         if (host.isNullOrEmpty() || currentAppUrl.isEmpty()) return false
-        return runCatching { Uri.parse(currentAppUrl).host }.getOrNull() == host
+        return runCatching { Uri.parse(currentAppUrl).host?.lowercase() }.getOrNull() == host
     }
 
     private fun isValidHttpsUrl(value: String): Boolean {
@@ -346,99 +440,123 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
 
-    private fun showSettingsDialog() {
-        val appInput = EditText(this).apply {
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
-            setText(currentAppUrl)
-            hint = "https://your-nayra-host.example"
+    private fun overlayGranted(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(this)
+        } else {
+            true
         }
+
+    private fun notificationsGranted(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+    private fun accessibilityGranted(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.contains(packageName, ignoreCase = true)
+    }
+
+    private fun notificationListenerGranted(): Boolean {
+        val listeners = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        return listeners.contains(packageName, ignoreCase = true)
+    }
+
+    private fun batteryUnrestricted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun permissionStatusJson(): String {
+        return JSONObject().apply {
+            put("isAndroidApp", true)
+            put("mic", micGranted())
+            put("overlay", overlayGranted())
+            put("accessibility", accessibilityGranted())
+            put("notifications", notificationsGranted())
+            put("notificationListener", notificationListenerGranted())
+            put("battery", batteryUnrestricted())
+        }.toString()
+    }
+
+    private fun launchSettingsIntent(intent: Intent, fallbackAction: String? = null) {
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            if (fallbackAction != null) {
+                runCatching { startActivity(Intent(fallbackAction)) }
+            }
+        }
+    }
+
+    private fun showSettingsDialog() {
         val apiInput = EditText(this).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             setText(currentApiBase)
-            hint = "https://your-api-host.example (optional)"
-        }
-
-        val permissionText = TextView(this).apply {
-            text = if (micGranted()) "🎤 Mic: granted" else "🎤 Mic: NOT granted — tap below"
-            setTextColor(
-                if (micGranted()) Color.argb(220, 130, 255, 170)
-                else Color.argb(240, 255, 150, 130)
-            )
-            setPadding(0, 8, 0, 8)
-        }
-        val grantButton = Button(this).apply {
-            text = "Grant microphone permission"
-            setOnClickListener { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            hint = "Leave empty for built-in in-app backend"
         }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 20, 48, 8)
+            setPadding(48, 24, 48, 12)
             addView(TextView(this@MainActivity).apply {
-                text = "AI ka jawab tabhi aayega jab HTTPS backend URL set hoga. " +
-                    "Bundled app mic + awaaz test offline bhi karta hai."
+                text = "AURA AI SETTINGS — Built-in backend is active. Manage Android permissions below."
+                setTextColor(Color.parseColor("#1E293B"))
                 setPadding(0, 0, 0, 14)
             })
-            addView(TextView(this@MainActivity).apply {
-                text = "Page URL (empty = bundled offline app)"
+            addView(Button(this@MainActivity).apply {
+                text = if (micGranted()) "Microphone: Granted" else "Grant Microphone Permission"
+                setOnClickListener { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
             })
-            addView(
-                appInput,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-            addView(TextView(this@MainActivity).apply {
-                text = "API base URL (for the bundled app)"
-                setPadding(0, 18, 0, 0)
+            addView(Button(this@MainActivity).apply {
+                text = if (overlayGranted()) "Floating Overlay: Enabled" else "Open Overlay Permission"
+                setOnClickListener {
+                    launchSettingsIntent(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        ),
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    )
+                }
             })
-            addView(
-                apiInput,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-            addView(permissionText)
-            addView(grantButton)
+            addView(Button(this@MainActivity).apply {
+                text = if (accessibilityGranted()) "Accessibility: Enabled" else "Open Accessibility Settings"
+                setOnClickListener {
+                    launchSettingsIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "Optional Remote Server URL"
+                setOnClickListener {
+                    val rawApi = apiInput.text.toString().trim()
+                    val api = normalizeBase(rawApi)
+                    if (rawApi.isNotEmpty() && api.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "API base must be HTTPS", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    currentApiBase = api
+                    prefs.edit().putString(KEY_API_BASE, api).apply()
+                    loadCurrentTarget()
+                }
+            })
+            addView(apiInput)
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("NAYRA connection / mic")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("AURA AI · SETTINGS")
             .setView(container)
-            .setPositiveButton("Save") { _, _ ->
-                val app = appInput.text.toString().trim()
-                if (app.isNotEmpty() && !isValidHttpsUrl(app)) {
-                    Toast.makeText(this, "Page URL must be HTTPS", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val rawApi = apiInput.text.toString().trim()
-                val api = normalizeBase(rawApi)
-                if (rawApi.isNotEmpty() && api.isEmpty()) {
-                    Toast.makeText(this, "API base must be HTTPS", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                currentAppUrl = app
-                currentApiBase = api
-                prefs.edit()
-                    .putString(KEY_APP_URL, app)
-                    .putString(KEY_API_BASE, api)
-                    .putBoolean(KEY_SETUP_SHOWN, true)
-                    .apply()
-                loadCurrentTarget()
-            }
-            .setNeutralButton("Offline bundle") { _, _ ->
-                currentAppUrl = ""
-                currentApiBase = ""
-                prefs.edit()
-                    .putString(KEY_APP_URL, "")
-                    .putString(KEY_API_BASE, "")
-                    .putBoolean(KEY_SETUP_SHOWN, true)
-                    .apply()
-                loadCurrentTarget()
-            }
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Done", null)
             .show()
     }
 
@@ -451,6 +569,8 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         pendingPermissionRequest?.deny()
         pendingPermissionRequest = null
+        oauthPopupDialog?.dismiss()
+        oauthPopupDialog = null
         stopListeningInternal()
         try {
             tts?.stop()
@@ -463,7 +583,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Exposed only to the bundled app origin; gives WebView a real mic + voice. */
+    /** Exposed to the bundled app origin for voice, TTS, and Android permissions. */
     inner class NativeBridge {
         @JavascriptInterface
         fun openSettings() {
@@ -471,36 +591,145 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun speak(text: String) {
-            if (!isAssetOrigin() || text.isBlank() || !ttsReady) return
+        fun getPermissionStatus(): String = permissionStatusJson()
+
+        @JavascriptInterface
+        fun requestMicPermission() {
+            runOnUiThread { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
             runOnUiThread {
-                tts?.speak(text.take(750), TextToSpeech.QUEUE_FLUSH, null, "nayra")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    openAppSettings()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openOverlaySettings() {
+            runOnUiThread {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                launchSettingsIntent(intent, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            }
+        }
+
+        @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread {
+                launchSettingsIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+
+        @JavascriptInterface
+        fun openNotificationListenerSettings() {
+            runOnUiThread {
+                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                } else {
+                    "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+                }
+                launchSettingsIntent(Intent(action), Settings.ACTION_SETTINGS)
+            }
+        }
+
+        @JavascriptInterface
+        fun requestBatteryOptimization() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    launchSettingsIntent(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        ),
+                        Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                    )
+                } else {
+                    openAppSettings()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppSettings() {
+            runOnUiThread {
+                launchSettingsIntent(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun speak(text: String) {
+            speakWithLang(text, "hinglish")
+        }
+
+        @JavascriptInterface
+        fun speakWithLang(text: String, langCode: String) {
+            if (!isAssetOrigin() || text.isBlank()) return
+            if (!ttsReady) {
+                callJsHook("onTtsDone", "")
+                return
+            }
+            runOnUiThread {
+                try {
+                    tts?.language = resolveSpeechLocale(langCode)
+                } catch (_: Exception) {
+                }
+                val id = "aura_${System.currentTimeMillis()}"
+                tts?.speak(text.take(1200), TextToSpeech.QUEUE_FLUSH, null, id)
             }
         }
 
         @JavascriptInterface
         fun stopSpeaking() {
             if (!isAssetOrigin()) return
-            runOnUiThread { tts?.stop() }
+            runOnUiThread {
+                tts?.stop()
+                callJsHook("onTtsDone", "")
+            }
         }
 
         @JavascriptInterface
         fun startListening() {
+            startListeningWithLang("hinglish")
+        }
+
+        @JavascriptInterface
+        fun startListeningWithLang(langCode: String) {
             if (!isAssetOrigin()) return
             runOnUiThread {
                 if (!micGranted()) {
-                    callJsHook("onVoiceError", "Mic permission needed")
+                    callJsHook("onVoiceError", "Microphone permission needed")
                     explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    return@runOnUiThread
+                }
+                if (!SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
+                    callJsHook("onVoiceError", "SpeechRecognizer unavailable on device")
                     return@runOnUiThread
                 }
                 stopListeningInternal()
                 try {
+                    val locale = resolveSpeechLocale(langCode)
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(
                             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                         )
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
                         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                     }
@@ -510,13 +739,25 @@ class MainActivity : AppCompatActivity() {
                                 override fun onReadyForSpeech(params: Bundle?) {
                                     callJsHook("onVoiceStatus", "LISTENING · SPEAK NOW")
                                 }
+
                                 override fun onBeginningOfSpeech() {}
                                 override fun onRmsChanged(rmsdB: Float) {}
                                 override fun onBufferReceived(buffer: ByteArray?) {}
                                 override fun onEndOfSpeech() {}
+
                                 override fun onError(error: Int) {
-                                    callJsHook("onVoiceError", "Voice error $error")
+                                    val reason = when (error) {
+                                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
+                                        SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap orb or type"
+                                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard"
+                                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mic busy — tap again"
+                                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                                            "Speech network error — type or retry"
+                                        else -> "Voice error $error"
+                                    }
+                                    callJsHook("onVoiceError", reason)
                                 }
+
                                 override fun onResults(results: Bundle?) {
                                     val matches = results?.getStringArrayList(
                                         SpeechRecognizer.RESULTS_RECOGNITION
@@ -525,6 +766,7 @@ class MainActivity : AppCompatActivity() {
                                     if (text.isNotBlank()) callJsHook("onVoiceResult", text)
                                     else callJsHook("onVoiceError", "No speech heard")
                                 }
+
                                 override fun onPartialResults(partialResults: Bundle?) {
                                     val matches = partialResults?.getStringArrayList(
                                         SpeechRecognizer.RESULTS_RECOGNITION
@@ -532,11 +774,12 @@ class MainActivity : AppCompatActivity() {
                                     val text = matches?.firstOrNull().orEmpty()
                                     if (text.isNotBlank()) callJsHook("onVoiceStatus", "YOU: $text")
                                 }
+
                                 override fun onEvent(eventType: Int, params: Bundle?) {}
                             })
                             startListening(intent)
                         }
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     callJsHook("onVoiceError", "SpeechRecognizer unavailable")
                 }
             }

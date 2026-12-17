@@ -1510,37 +1510,88 @@
       transform: scaleY(.7);
     }
 
-    /* Maya Hub Drawer (strictly Crimson-Obsidian glass) */
+    /* Light, Clean, High-Contrast Settings Drawer + Auth / Moderation / Announcements UI */
+    #maya-drawer {
+      background: #f3f6fb;
+      border: 1px solid #d7e0ee;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, .45);
+      color: #0f172a;
+    }
+
+    #maya-drawer .chat-head {
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 12px 14px;
+    }
+
+    #maya-drawer .chat-title {
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+
+    #maya-drawer .chat-live-dot {
+      background: #16a34a;
+      box-shadow: 0 0 0 4px rgba(22, 163, 74, .16);
+    }
+
+    #maya-drawer .chat-mini-btn {
+      background: #eef2f7;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
     .maya-tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
       padding: 8px 10px;
-      border-bottom: 1px solid rgba(255, 45, 26, .18);
-      background: rgba(4, 1, 1, .76);
+      border-bottom: 1px solid #e2e8f0;
+      background: #ffffff;
       flex-shrink: 0;
     }
 
     .maya-tab {
-      height: 30px;
-      padding: 0 2px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 45, 26, .18);
-      background: rgba(255, 45, 26, .04);
-      color: var(--dim);
+      min-height: 36px;
+      padding: 0 4px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #475569;
       font-family: var(--font-mono);
-      font-size: 7.8px;
+      font-size: 9px;
       font-weight: 700;
-      letter-spacing: .06em;
+      letter-spacing: .04em;
       text-transform: uppercase;
       cursor: pointer;
-      transition: background-color 160ms var(--ease-std), border-color 160ms var(--ease-std), color 160ms var(--ease-std);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background-color 150ms var(--ease-std), border-color 150ms var(--ease-std), color 150ms var(--ease-std);
     }
 
     .maya-tab.active {
-      background: rgba(255, 45, 26, .2);
-      border-color: var(--red);
-      color: var(--text);
+      background: #fff1f2;
+      border-color: #fb7185;
+      color: #be123c;
+    }
+
+    .maya-tab-badge {
+      display: none;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: #e11d48;
+      color: #ffffff;
+      font-size: 8px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+
+    .maya-tab-badge.show {
+      display: inline-block;
     }
 
     .chat-sources {
@@ -1567,11 +1618,6 @@
       white-space: nowrap;
     }
 
-    .chat-source-chip:hover {
-      border-color: var(--red);
-      color: var(--text);
-    }
-
     .maya-body {
       flex: 1;
       min-height: 0;
@@ -1580,8 +1626,9 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      background: #f3f6fb;
       scrollbar-width: thin;
-      scrollbar-color: rgba(255, 45, 26, .38) transparent;
+      scrollbar-color: #cbd5e1 transparent;
       user-select: text;
       -webkit-user-select: text;
     }
@@ -1597,22 +1644,24 @@
     }
 
     .maya-card {
-      padding: 10px 11px;
+      padding: 13px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 45, 26, .24);
-      background: rgba(14, 3, 3, .82);
+      border: 1px solid #dbe3ef;
+      background: #ffffff;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
+      color: #0f172a;
     }
 
     .maya-card-title {
       font-family: var(--font-mono);
-      font-size: 8.5px;
+      font-size: 10px;
       font-weight: 800;
-      letter-spacing: .16em;
+      letter-spacing: .1em;
       text-transform: uppercase;
-      color: #ff7e6d;
+      color: #be123c;
     }
 
     .maya-row-2 {
@@ -1629,250 +1678,104 @@
 
     .maya-label {
       font-family: var(--font-mono);
-      font-size: 8px;
-      letter-spacing: .12em;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .06em;
       text-transform: uppercase;
-      color: var(--dim);
+      color: #334155;
     }
 
     .maya-input,
     .maya-select {
       width: 100%;
-      height: 34px;
-      padding: 0 10px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(5, 1, 1, .94);
-      color: var(--text);
+      min-height: 40px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
       font-family: var(--font-ui);
-      font-size: 12px;
+      font-size: 13px;
       outline: none;
     }
 
     .maya-input:focus,
     .maya-select:focus {
-      border-color: var(--red);
+      border-color: #e11d48;
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(225, 29, 72, .12);
     }
 
     .maya-btn {
-      height: 34px;
-      padding: 0 12px;
+      min-height: 40px;
+      padding: 0 13px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 45, 26, .48);
-      background: linear-gradient(145deg, rgba(255, 45, 26, .24), rgba(110, 8, 4, .28));
-      color: var(--text);
+      border: 1px solid #e11d48;
+      background: #e11d48;
+      color: #ffffff;
       font-family: var(--font-mono);
-      font-size: 9px;
+      font-size: 10px;
       font-weight: 700;
-      letter-spacing: .12em;
+      letter-spacing: .07em;
       text-transform: uppercase;
       cursor: pointer;
-      transition: transform 120ms var(--ease-std), border-color 160ms var(--ease-std), background-color 160ms var(--ease-std);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 120ms var(--ease-std), background-color 150ms var(--ease-std);
     }
 
     .maya-btn:hover {
-      border-color: var(--hot-orange);
-      background: rgba(255, 45, 26, .3);
+      background: #be123c;
     }
 
     .maya-btn:active {
-      transform: scale(.96);
+      transform: scale(.97);
     }
 
     .maya-btn.ghost {
-      border-color: rgba(255, 255, 255, .14);
-      background: rgba(255, 255, 255, .04);
-      color: var(--muted);
+      border-color: #cbd5e1;
+      background: #f1f5f9;
+      color: #0f172a;
     }
 
-    .maya-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+    .maya-btn.ghost:hover {
+      background: #e2e8f0;
     }
 
-    .maya-list-item {
-      padding: 8px 10px;
-      border-radius: 11px;
-      border: 1px solid rgba(255, 45, 26, .22);
-      background: rgba(8, 2, 2, .9);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .maya-item-main {
-      min-width: 0;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .maya-item-title {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-      word-break: break-word;
-    }
-
-    .maya-item-sub {
-      font-family: var(--font-mono);
-      font-size: 9px;
-      color: var(--muted);
-      word-break: break-word;
-    }
-
-    .maya-item-actions {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
-    }
-
-    .maya-pill-tag {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 5px;
-      background: rgba(255, 45, 26, .16);
-      color: #ff8e7a;
-      font-family: var(--font-mono);
-      font-size: 7.5px;
-      font-weight: 700;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      margin-right: 5px;
-    }
-
-    .macro-grid,
-    .device-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-
-    .macro-btn {
-      padding: 9px 10px;
-      border-radius: 11px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(18, 4, 4, .88);
-      color: var(--text);
-      text-align: left;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      transition: border-color 150ms var(--ease-std), transform 120ms var(--ease-std);
-    }
-
-    .macro-btn:hover {
-      border-color: var(--red);
-    }
-
-    .macro-btn:active {
-      transform: scale(.96);
-    }
-
-    .macro-btn strong {
-      font-family: var(--font-mono);
-      font-size: 9px;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: #ff8874;
-    }
-
-    .macro-btn span {
-      font-size: 10.5px;
-      color: var(--muted);
-      line-height: 1.3;
-    }
-
-    .watchman-video-box {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 45, 26, .3);
-      background: #040101;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .watchman-video-box video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: none;
-    }
-
-    .watchman-video-box video.active {
-      display: block;
-    }
-
-    .watchman-placeholder {
-      font-family: var(--font-mono);
-      font-size: 9px;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      color: var(--dim);
-      text-align: center;
-      padding: 16px;
-    }
-
-    .watchman-output {
-      font-size: 12px;
-      line-height: 1.48;
-      color: var(--muted);
-      padding: 8px 10px;
+    #maya-drawer .sheet-row {
+      border-color: #e2e8f0;
+      background: #f8fafc;
+      padding: 9px 11px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 45, 26, .18);
-      background: rgba(5, 1, 1, .84);
-      min-height: 44px;
+    }
+
+    #maya-drawer .sheet-label {
+      color: #0f172a;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    #maya-drawer .toggle-btn {
+      border: 1px solid #cbd5e1;
+      background: #e2e8f0;
+      color: #334155;
+      font-weight: 700;
+      min-width: 56px;
+    }
+
+    #maya-drawer .toggle-btn[aria-pressed="true"] {
+      background: #16a34a;
+      border-color: #15803d;
+      color: #ffffff;
     }
 
     .privacy-note {
-      font-family: var(--font-mono);
-      font-size: 8.5px;
-      letter-spacing: .08em;
-      color: var(--dim);
-    }
-
-    .chat-device-card {
-      align-self: stretch;
-      padding: 9px 11px;
-      border-radius: 12px;
-      border: 1px solid rgba(61, 220, 132, .38);
-      background: rgba(8, 22, 14, .82);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      animation: msgSlideIn 240ms var(--ease-expo) both;
-    }
-
-    .chat-device-text {
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      color: #c8f7dc;
-      letter-spacing: .06em;
-    }
-
-    .chat-device-link {
-      padding: 5px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(61, 220, 132, .56);
-      background: rgba(61, 220, 132, .16);
-      color: #e6fff1;
-      text-decoration: none;
-      font-family: var(--font-mono);
-      font-size: 8.5px;
-      font-weight: 700;
-      letter-spacing: .12em;
-      text-transform: uppercase;
-      flex-shrink: 0;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #475569;
     }
 
     .sync-row {
@@ -1886,15 +1789,15 @@
     .sync-meta {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
       min-width: 0;
       flex: 1;
     }
 
     .sync-title {
-      font-size: 12px;
+      font-size: 14px;
       font-weight: 700;
-      color: var(--text);
+      color: #0f172a;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1902,25 +1805,88 @@
 
     .sync-sub {
       font-family: var(--font-mono);
+      font-size: 10px;
+      color: #475569;
+      word-break: break-word;
+    }
+
+    .account-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      border: 2px solid #e2e8f0;
+      object-fit: cover;
+      background: #ffe4e6;
+      color: #be123c;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .account-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .gemini-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+
+    .gemini-slot-chip {
+      padding: 7px 4px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-family: var(--font-mono);
       font-size: 9px;
-      letter-spacing: .08em;
-      color: var(--muted);
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      align-items: center;
+    }
+
+    .gemini-slot-chip.active {
+      border-color: #e11d48;
+      background: #fff1f2;
+      color: #be123c;
+    }
+
+    .gemini-slot-chip.filled::after {
+      content: 'READY';
+      font-size: 7.5px;
+      color: #15803d;
+    }
+
+    .gemini-slot-chip:not(.filled)::after {
+      content: 'EMPTY';
+      font-size: 7.5px;
+      color: #94a3b8;
     }
 
     .provider-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .provider-row {
-      padding: 9px 10px;
+      padding: 10px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 45, 26, .22);
-      background: rgba(6, 1, 1, .9);
+      border: 1px solid #dbe3ef;
+      background: #f8fafc;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
     }
 
     .provider-head {
@@ -1939,43 +1905,52 @@
     }
 
     .provider-name {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      color: var(--text);
+      color: #0f172a;
     }
 
     .status-badge {
       display: inline-block;
-      padding: 2px 6px;
-      border-radius: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
       font-family: var(--font-mono);
-      font-size: 8px;
+      font-size: 8.5px;
       font-weight: 700;
-      letter-spacing: .08em;
+      letter-spacing: .05em;
       text-transform: uppercase;
-      font-variant-numeric: tabular-nums;
-      border: 1px solid rgba(255, 255, 255, .16);
-      color: var(--muted);
-      background: rgba(255, 255, 255, .05);
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      background: #e2e8f0;
     }
 
     .status-badge.ok {
-      border-color: rgba(61, 220, 132, .42);
-      color: #a4f5c6;
-      background: rgba(61, 220, 132, .12);
+      border-color: #86efac;
+      color: #166534;
+      background: #dcfce7;
     }
 
     .status-badge.warn {
-      border-color: rgba(255, 176, 64, .42);
-      color: #ffd596;
-      background: rgba(255, 176, 64, .12);
+      border-color: #fcd34d;
+      color: #92400e;
+      background: #fef3c7;
+    }
+
+    .status-badge.danger {
+      border-color: #fca5a5;
+      color: #991b1b;
+      background: #fee2e2;
     }
 
     .provider-controls {
       display: grid;
-      grid-template-columns: 1fr auto auto;
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
       align-items: center;
+    }
+
+    .provider-controls .maya-input {
+      grid-column: 1 / -1;
     }
 
     .provider-key-row {
@@ -1985,43 +1960,8 @@
       align-items: center;
     }
 
-    .pair-code-box {
-      padding: 10px 12px;
-      border-radius: 11px;
-      border: 1px dashed rgba(255, 122, 104, .45);
-      background: rgba(255, 45, 26, .08);
-      font-family: var(--font-mono);
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: .26em;
-      text-align: center;
-      color: #ffe3dc;
-      font-variant-numeric: tabular-nums;
-      display: none;
-    }
-
-    .pair-code-box.visible {
-      display: block;
-    }
-
-    .maya-btn,
-    .maya-input,
-    .maya-select {
-      min-height: 40px;
-    }
-
-    .maya-tab {
-      min-height: 36px;
-    }
-
-    .chat-mini-btn {
-      min-height: 36px;
-      padding: 0 10px;
-    }
-
-    /* Collapsible AI Provider & Encrypted Key Accordion */
     .provider-accordion {
-      border-top: 1px solid rgba(255, 255, 255, .08);
+      border-top: 1px solid #e2e8f0;
       padding-top: 8px;
     }
 
@@ -2033,9 +1973,10 @@
       justify-content: space-between;
       font-family: var(--font-mono);
       font-size: 10px;
-      letter-spacing: .1em;
+      font-weight: 700;
+      letter-spacing: .06em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: #334155;
       padding: 6px 2px;
       user-select: none;
     }
@@ -2046,12 +1987,299 @@
 
     .provider-accordion summary::after {
       content: '+';
-      font-size: 13px;
-      color: var(--hot-orange);
+      font-size: 14px;
+      color: #e11d48;
     }
 
     .provider-accordion[open] summary::after {
       content: '−';
+    }
+
+    .perm-row {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid #dbe3ef;
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .perm-meta {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .perm-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .perm-desc {
+      font-size: 11px;
+      color: #475569;
+      line-height: 1.35;
+    }
+
+    .inbox-item {
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1px solid #dbe3ef;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+
+    .inbox-item.unread {
+      border-color: #fda4af;
+      background: #fff1f2;
+    }
+
+    .inbox-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .inbox-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .inbox-body {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #334155;
+      white-space: pre-wrap;
+    }
+
+    .inbox-meta {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: #64748b;
+    }
+
+    .announce-card {
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1e3a8a;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .announce-card.warning {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #92400e;
+    }
+
+    .announce-card.critical {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .top-pill-btn {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 45, 26, .34);
+      background: rgba(14, 4, 4, .86);
+      color: #fff8f5;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .top-pill-dot {
+      display: none;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #ff2d1a;
+      color: #ffffff;
+      font-size: 8px;
+      font-weight: 800;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .top-pill-dot.show {
+      display: inline-flex;
+    }
+
+    .announcement-strip {
+      display: none;
+      margin: 4px 14px 0;
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(96, 165, 250, .45);
+      background: rgba(15, 23, 42, .88);
+      color: #e2e8f0;
+      font-size: 11px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .announcement-strip.show {
+      display: flex;
+    }
+
+    .announcement-strip.warning {
+      border-color: rgba(251, 191, 36, .55);
+      color: #fef3c7;
+    }
+
+    .announcement-strip.critical {
+      border-color: rgba(248, 113, 113, .7);
+      background: rgba(69, 10, 10, .92);
+      color: #fee2e2;
+    }
+
+    /* Fullscreen Light Gate Overlays (Mandatory Google Auth + Ban/Suspend Lock) */
+    .aura-gate-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 82;
+      background: rgba(15, 23, 42, .78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .aura-gate-overlay.open {
+      display: flex;
+    }
+
+    .aura-gate-card {
+      width: 100%;
+      max-width: 390px;
+      padding: 22px 20px;
+      border-radius: 20px;
+      border: 1px solid #dbe3ef;
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 24px 54px rgba(15, 23, 42, .35);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: left;
+    }
+
+    .aura-gate-badge {
+      align-self: flex-start;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .aura-gate-badge.banned {
+      background: #fee2e2;
+      color: #991b1b;
+      border-color: #fca5a5;
+    }
+
+    .aura-gate-badge.suspended {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #fcd34d;
+    }
+
+    .aura-gate-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+
+    .aura-gate-sub {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #475569;
+    }
+
+    .aura-gate-reason {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #0f172a;
+    }
+
+    .bottom-actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .chat-device-card {
+      align-self: stretch;
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(61, 220, 132, .38);
+      background: rgba(8, 22, 14, .82);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chat-device-text {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: #c8f7dc;
+    }
+
+    .chat-device-link {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(61, 220, 132, .56);
+      background: rgba(61, 220, 132, .16);
+      color: #e6fff1;
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 700;
     }
 
     /* iOS Safari Add-to-Home-Screen Guide */
@@ -2059,13 +2287,13 @@
       position: fixed;
       inset: 0;
       z-index: 85;
-      background: rgba(0, 0, 0, .82);
+      background: rgba(15, 23, 42, .72);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 18px;
     }
 
     .ios-backdrop.open {
@@ -2106,26 +2334,40 @@
 
   <main class="app-frame" id="app" data-state="idle" data-live="false">
     <header class="topbar">
-      <div class="top-left" aria-hidden="true"></div>
+      <div class="top-left">
+        <button type="button" class="top-pill-btn" id="top-inbox-btn" aria-label="Open Inbox and Announcements">
+          <span>Inbox</span>
+          <span class="top-pill-dot" id="top-inbox-dot">0</span>
+        </button>
+      </div>
 
       <h1 class="brand-title">
         <span class="brand-nayra" id="brand-nayra">AURA</span><span class="brand-ai">AI</span>
         <small class="brand-tagline" style="display:block;font-size:8px;font-weight:500;letter-spacing:.14em;color:var(--muted);margin-top:5px;text-transform:uppercase">Now Aura in Your Pocket.</small>
       </h1>
 
-      <div class="top-right" aria-hidden="true"></div>
+      <div class="top-right">
+        <button type="button" class="top-pill-btn" id="top-account-btn" aria-label="Open Account and Settings">
+          <span id="top-account-label">Account</span>
+        </button>
+      </div>
     </header>
+
+    <div class="announcement-strip" id="aura-announcement-banner" role="status">
+      <span id="aura-announcement-text"></span>
+      <button type="button" class="top-pill-btn" id="aura-announcement-open">View</button>
+    </div>
 
     <div class="hairline" aria-hidden="true"></div>
 
     <section class="hero-stage" aria-label="AURA IRIS reactor core">
-      <div class="hero-wrap" id="hero-wrap" role="img" aria-label="Interactive crimson obsidian reactor core. Tap for shockwave, drag to rotate, or double-click to complete task.">
+      <div class="hero-wrap" id="hero-wrap" role="button" tabindex="0" aria-label="Tap orb to talk to Zoya, swipe to rotate.">
         <span class="hud-bracket hud-tl" aria-hidden="true"></span>
         <span class="hud-bracket hud-tr" aria-hidden="true"></span>
         <span class="hud-bracket hud-bl" aria-hidden="true"></span>
         <span class="hud-bracket hud-br" aria-hidden="true"></span>
         <canvas id="iris-canvas"></canvas>
-        <span class="swipe-hint" id="swipe-hint" aria-hidden="true">SWIPE TO ROTATE</span>
+        <span class="swipe-hint" id="swipe-hint" aria-hidden="true">TAP ORB TO TALK · SWIPE TO ROTATE</span>
       </div>
     </section>
 
@@ -2208,19 +2450,33 @@
 
       <div class="waveform" id="waveform" aria-hidden="true"></div>
 
-      <button
-        type="button"
-        class="icon-btn bottom-settings-btn"
-        id="hub-btn"
-        aria-label="Open API and voice settings"
-        aria-expanded="false"
-        aria-controls="maya-drawer"
-      >
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3.2"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-      </button>
+      <div class="bottom-actions-row">
+        <button
+          type="button"
+          class="icon-btn bottom-settings-btn"
+          id="open-chat-btn"
+          aria-label="Type message to Zoya"
+          title="Type message"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn bottom-settings-btn"
+          id="hub-btn"
+          aria-label="Open API and voice settings"
+          aria-expanded="false"
+          aria-controls="maya-drawer"
+          title="Settings"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
     </section>
 
     <section class="chat-drawer" id="chat-drawer" aria-label="Neural conversation log" aria-hidden="true">
@@ -2247,157 +2503,255 @@
       </form>
     </section>
 
-    <section class="chat-drawer" id="maya-drawer" aria-label="API and voice settings" aria-hidden="true">
+    <section class="chat-drawer" id="maya-drawer" aria-label="API, account, permissions and voice settings" aria-hidden="true">
       <div class="chat-head">
         <div class="chat-head-left">
           <span class="chat-live-dot" aria-hidden="true"></span>
-          <span class="chat-title">Settings</span>
+          <span class="chat-title">AURA Settings</span>
         </div>
         <div class="chat-head-actions">
-          <button type="button" class="chat-mini-btn" id="maya-install-top" style="display:none">Install App</button>
+          <button type="button" class="chat-mini-btn" id="maya-install-top" style="display:none">Install</button>
           <button type="button" class="chat-mini-btn" id="maya-close-btn" aria-label="Close settings">Close</button>
         </div>
+      </div>
+
+      <div class="maya-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" class="maya-tab active" data-maya-tab="config" role="tab" aria-selected="true">API &amp; AI</button>
+        <button type="button" class="maya-tab" data-maya-tab="permissions" role="tab" aria-selected="false">Permissions</button>
+        <button type="button" class="maya-tab" data-maya-tab="account" role="tab" aria-selected="false">
+          <span>Account</span>
+          <span class="maya-tab-badge" id="settings-inbox-badge">0</span>
+        </button>
+        <button type="button" class="maya-tab" data-maya-tab="zoya" role="tab" aria-selected="false">Zoya</button>
       </div>
 
       <div class="maya-body">
         <div class="maya-pane active" data-maya-pane="config">
           <div class="maya-card" id="provider-matrix-card">
-            <div class="maya-card-title">AI Provider &amp; API Keys</div>
+            <div class="maya-card-title">Primary AI Engine</div>
+            <div class="privacy-note">Runs directly inside the app — zero external server deploy needed.</div>
             <div class="maya-field">
-              <label class="maya-label" for="primary-provider-select">Primary AI Provider</label>
+              <label class="maya-label" for="primary-provider-select">Active AI Provider</label>
               <select class="maya-select" id="primary-provider-select">
-                <option value="gemini">Google Gemini (Server Managed)</option>
+                <option value="gemini">Google Gemini</option>
               </select>
             </div>
-            <span class="privacy-note">Gemini runs on the managed server secret or one of five encrypted personal slots. Key slots do not bypass Google quotas or rate limits.</span>
-            <div class="provider-controls" style="margin-top:10px">
-              <select class="maya-select" id="gemini-slot-select" aria-label="Gemini API key slot"><option value="1">Gemini key slot 1</option><option value="2">Gemini key slot 2</option><option value="3">Gemini key slot 3</option><option value="4">Gemini key slot 4</option><option value="5">Gemini key slot 5</option></select>
-              <input class="maya-input" id="gemini-slot-key" type="password" autocomplete="new-password" placeholder="Paste Gemini API key" aria-label="Gemini API key" />
-              <button type="button" class="maya-btn" id="gemini-slot-save">Save key</button>
-              <button type="button" class="maya-btn ghost" id="gemini-slot-remove">Remove slot</button>
+          </div>
+
+          <div class="maya-card">
+            <div class="maya-card-title">Gemini API Key Slots (1–5)</div>
+            <div class="privacy-note">Tap a slot (1–5), paste your Gemini API key, and save. Keys stay private on this device.</div>
+            <div class="gemini-slot-grid" id="gemini-slot-grid">
+              <button type="button" class="gemini-slot-chip active" data-slot="1">Slot 1</button>
+              <button type="button" class="gemini-slot-chip" data-slot="2">Slot 2</button>
+              <button type="button" class="gemini-slot-chip" data-slot="3">Slot 3</button>
+              <button type="button" class="gemini-slot-chip" data-slot="4">Slot 4</button>
+              <button type="button" class="gemini-slot-chip" data-slot="5">Slot 5</button>
             </div>
-            <div class="privacy-note" id="gemini-slot-status">Loading encrypted key slot status…</div>
+            <div class="maya-field">
+              <label class="maya-label" for="gemini-slot-select">Selected Slot</label>
+              <select class="maya-select" id="gemini-slot-select" aria-label="Gemini API key slot">
+                <option value="1">Gemini Slot 1</option>
+                <option value="2">Gemini Slot 2</option>
+                <option value="3">Gemini Slot 3</option>
+                <option value="4">Gemini Slot 4</option>
+                <option value="5">Gemini Slot 5</option>
+              </select>
+            </div>
+            <div class="provider-key-row">
+              <input class="maya-input" id="gemini-slot-key" type="password" autocomplete="new-password" placeholder="Paste Gemini key (AIza...)" aria-label="Gemini API key" />
+              <button type="button" class="maya-btn" id="gemini-slot-save">Save</button>
+            </div>
+            <div class="maya-row-2">
+              <button type="button" class="maya-btn ghost" id="gemini-slot-test">Test Gemini</button>
+              <button type="button" class="maya-btn ghost" id="gemini-slot-remove">Clear Slot</button>
+            </div>
+            <div class="privacy-note" id="gemini-slot-status">Checking Gemini slots…</div>
+          </div>
+
+          <div class="maya-card">
             <details class="provider-accordion" id="provider-accordion" open>
-              <summary>Manage All 12 Providers &amp; API Keys</summary>
+              <summary>All 12 AI Providers &amp; Failover Keys</summary>
               <div class="provider-list" id="provider-list" style="margin-top:8px"></div>
             </details>
           </div>
+        </div>
 
+        <div class="maya-pane" data-maya-pane="permissions">
+          <div class="maya-card">
+            <div class="sync-row">
+              <div>
+                <div class="maya-card-title">Device Permissions</div>
+                <div class="privacy-note">Grant permissions for voice, floating overlay, accessibility &amp; notifications.</div>
+              </div>
+              <button type="button" class="maya-btn ghost" id="perm-refresh-btn">Refresh</button>
+            </div>
+            <div id="permissions-list" class="provider-list"></div>
+          </div>
+        </div>
+
+        <div class="maya-pane" data-maya-pane="account">
+          <div class="maya-card" id="cloud-sync-card">
+            <div class="maya-card-title">Google Account &amp; AURA Status</div>
+            <div class="sync-row">
+              <div class="account-avatar" id="account-avatar">A</div>
+              <div class="sync-meta">
+                <div class="sync-title" id="cloud-user-label">Sign in required</div>
+                <div class="sync-sub" id="cloud-sync-status">Connect verified Google Account</div>
+              </div>
+              <span class="status-badge ok" id="account-status-pill">FREE</span>
+            </div>
+            <div class="privacy-note" id="account-uid-note">Firebase Project: imagined-vertex-m9brs</div>
+            <div class="maya-row-2">
+              <button type="button" class="maya-btn" id="cloud-auth-btn">Google Sign In</button>
+              <button type="button" class="maya-btn ghost" id="account-refresh-btn">Sync Now</button>
+            </div>
+          </div>
+
+          <div class="maya-card">
+            <div class="maya-card-title">Announcements</div>
+            <div id="announcements-list" class="provider-list">
+              <div class="privacy-note">No active announcements.</div>
+            </div>
+          </div>
+
+          <div class="maya-card">
+            <div class="maya-card-title">Admin Inbox</div>
+            <div id="inbox-messages-list" class="provider-list">
+              <div class="privacy-note">No messages from Super Admin yet.</div>
+            </div>
+          </div>
+
+          <div class="maya-card" id="admin-shortcut-card" style="display:none">
+            <div class="maya-card-title">Admin Diagnostics</div>
+            <button type="button" class="maya-btn" id="admin-shortcut-open">Open Diagnostics</button>
+            <pre class="privacy-note" id="admin-shortcut-output" style="white-space:pre-wrap;max-height:160px;overflow:auto"></pre>
+          </div>
+        </div>
+
+        <div class="maya-pane" data-maya-pane="zoya">
           <form class="maya-card" id="maya-profile-form">
-            <div class="maya-card-title">Voice, Audio &amp; Personalities</div>
+            <div class="maya-card-title">Zoya Mode &amp; Voice</div>
             <div class="maya-field">
-              <label class="maya-label" for="maya-voice-select">Voice Selection</label>
-              <select class="maya-select" id="maya-voice-select">
-                <option value="Kore">Kore (Warm)</option>
-                <option value="Aoede">Aoede (Bright)</option>
-                <option value="Zephyr">Zephyr (Crisp)</option>
-                <option value="Leda">Leda (Soft)</option>
-                <option value="Callirrhoe">Callirrhoe (Clear)</option>
-                <option value="Gacrux">Gacrux (Calm)</option>
-                <option value="Puck">Puck (Energetic)</option>
-                <option value="Charon">Charon (Deep)</option>
-                <option value="Fenrir">Fenrir (Bold)</option>
-                <option value="Orus">Orus (Steady)</option>
+              <label class="maya-label" for="zoya-mode-select">Zoya Mode (7)</label>
+              <select class="maya-select" id="zoya-mode-select">
+                <option value="normal">Normal (Warm &amp; Balanced)</option>
+                <option value="dost">Dost (Friendly &amp; Casual)</option>
+                <option value="professional">Professional (Crisp &amp; Structured)</option>
+                <option value="study">Study (Patient Tutor)</option>
+                <option value="technical">Technical (Engineering First)</option>
+                <option value="serious">Serious (Brief &amp; Direct)</option>
+                <option value="funny">Funny (Light Humor)</option>
               </select>
             </div>
             <div class="maya-row-2">
               <div class="maya-field">
-                <label class="maya-label" for="maya-personality-select">Personality (3)</label>
-                <select class="maya-select" id="maya-personality-select">
-                  <option value="girlfriend">AYESHA AI V6</option>
-                  <option value="jarvis_pro">RASHEED AI</option>
-                  <option value="boyfriend">ABUBEKER AI</option>
+                <label class="maya-label" for="maya-lang-select">Language</label>
+                <select class="maya-select" id="maya-lang-select">
+                  <option value="hinglish">Hinglish</option>
+                  <option value="ur">Urdu</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                  <option value="pa">Punjabi</option>
+                  <option value="auto">Auto Match</option>
                 </select>
               </div>
               <div class="maya-field">
-                <label class="maya-label" for="maya-lang-select">Language (15)</label>
-                <select class="maya-select" id="maya-lang-select">
-                  <option value="auto">Auto Match</option>
-                  <option value="en">English</option>
-                  <option value="hinglish">Hinglish</option>
-                  <option value="hi">Hindi</option>
-                  <option value="ur">Urdu</option>
-                  <option value="te">Telugu</option>
-                  <option value="ta">Tamil</option>
-                  <option value="kn">Kannada</option>
-                  <option value="ml">Malayalam</option>
-                  <option value="bn">Bengali</option>
-                  <option value="mr">Marathi</option>
-                  <option value="gu">Gujarati</option>
-                  <option value="bho">Bhojpuri</option>
-                  <option value="pa">Punjabi</option>
-                  <option value="or">Odia</option>
+                <label class="maya-label" for="maya-voice-select">Voice</label>
+                <select class="maya-select" id="maya-voice-select">
+                  <option value="Kore">Kore (Warm)</option>
+                  <option value="Aoede">Aoede (Bright)</option>
+                  <option value="Zephyr">Zephyr (Crisp)</option>
+                  <option value="Leda">Leda (Soft)</option>
+                  <option value="Puck">Puck (Energetic)</option>
+                  <option value="Charon">Charon (Deep)</option>
                 </select>
               </div>
             </div>
-            <div class="maya-card" style="margin-top:10px">
-              <div class="maya-card-title">Rename Personalities</div>
-              <span class="privacy-note">Change display names only. Personality instructions and behavior stay fixed.</span>
-              <div class="maya-field"><label class="maya-label" for="personality-name-girlfriend">Ayesha personality name</label><input class="maya-input" id="personality-name-girlfriend" maxlength="24" value="AYESHA AI V6"></div>
-              <div class="maya-field"><label class="maya-label" for="personality-name-jarvis">Rasheed assistant name</label><input class="maya-input" id="personality-name-jarvis" maxlength="24" value="RASHEED AI"></div>
-              <div class="maya-field"><label class="maya-label" for="personality-name-boyfriend">Abubeker personality name</label><input class="maya-input" id="personality-name-boyfriend" maxlength="24" value="ABUBEKER AI"></div>
+            <div class="maya-field">
+              <label class="maya-label" for="maya-personality-select">Preset Style</label>
+              <select class="maya-select" id="maya-personality-select">
+                <option value="girlfriend">ZOYA · WARM</option>
+                <option value="jarvis_pro">ZOYA · PRO</option>
+                <option value="boyfriend">ZOYA · DOST</option>
+              </select>
             </div>
             <div class="sheet-row">
-              <span class="sheet-label">Hands-Free Wake Listening</span>
+              <span class="sheet-label">Hands-Free Wake ("Hey Zoya")</span>
               <button type="button" class="toggle-btn" id="maya-wake-toggle" aria-pressed="false">Off</button>
             </div>
             <div class="sheet-row">
-              <span class="sheet-label">Gemini Live Voice WS (16kHz PCM)</span>
-              <button type="button" class="toggle-btn" id="maya-livews-toggle" aria-pressed="false">Off</button>
-            </div>
-            <div class="sheet-row">
-              <span class="sheet-label">Voice AI Mode</span>
+              <span class="sheet-label">Voice AI Replies</span>
               <button type="button" class="toggle-btn" id="voice-toggle" aria-pressed="true">On</button>
             </div>
             <div class="sheet-row">
-              <span class="sheet-label">Sound FX</span>
+              <span class="sheet-label">Sound FX &amp; Speech</span>
               <button type="button" class="toggle-btn" id="sound-toggle" aria-pressed="true">On</button>
             </div>
-            <button type="submit" class="maya-btn">Save Settings</button>
+            <div class="sheet-row">
+              <span class="sheet-label">Gemini Live WS (Optional)</span>
+              <button type="button" class="toggle-btn" id="maya-livews-toggle" aria-pressed="false">Off</button>
+            </div>
+            <div class="maya-row-2">
+              <button type="submit" class="maya-btn">Save Zoya</button>
+              <button type="button" class="maya-btn ghost" id="zoya-test-voice-btn">Test Voice</button>
+            </div>
           </form>
 
-          <div class="maya-card" id="agent-task-card">
-            <div class="maya-card-title">One-command Agent Queue</div>
-            <span class="privacy-note">Queue a large research, writing, or planning job. Progress is checkpointed; messaging, purchases, deletion, publishing, and other side effects require confirmation and are not silently executed.</span>
-            <div class="maya-field"><label class="maya-label" for="agent-task-goal">Task goal</label><textarea class="maya-input" id="agent-task-goal" rows="3" maxlength="4000" placeholder="Research the options, compare trade-offs, and draft a step-by-step rollout plan…"></textarea></div>
-            <div class="maya-field"><label class="maya-label" for="agent-task-schedule">Schedule (optional)</label><input class="maya-input" id="agent-task-schedule" type="datetime-local"></div>
-            <div class="provider-controls"><button type="button" class="maya-btn" id="agent-task-submit">Queue task</button><button type="button" class="maya-btn ghost" id="agent-task-refresh">Refresh status</button></div>
-            <div class="privacy-note" id="agent-usage-status">Usage counters are approximate.</div>
-            <div class="provider-controls"><input class="maya-input" id="agent-request-cap" type="number" min="1" max="5000" placeholder="Requests/day"><input class="maya-input" id="agent-token-cap" type="number" min="1000" max="5000000" placeholder="Tokens/day"><input class="maya-input" id="agent-cost-cap" type="number" min="0" max="500" step="0.25" placeholder="Cost cap USD"><button type="button" class="maya-btn ghost" id="agent-save-limits">Save limits</button></div>
-            <div class="privacy-note" id="agent-task-list" aria-live="polite">No queued tasks.</div>
-          </div>
-
-          <div class="maya-card" id="admin-shortcut-card" style="display:none">
-            <div class="maya-card-title">Admin Shortcut</div>
-            <span class="privacy-note">Role-gated backend health, queue, and provider status. Only configured administrators can open it.</span>
-            <button type="button" class="maya-btn" id="admin-shortcut-open">Open admin diagnostics</button>
-            <pre class="privacy-note" id="admin-shortcut-output" style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre>
-          </div>
-
-          <div class="maya-card" id="cloud-sync-card">
-            <div class="maya-card-title">Cloud Sync &amp; Account</div>
-            <div class="sync-row">
-              <div class="sync-meta">
-                <div class="sync-title" id="cloud-user-label">Local Preview Mode</div>
-                <div class="sync-sub" id="cloud-sync-status">Use Supabase email/password or existing Google sign-in</div>
-              </div>
-              <button type="button" class="maya-btn" id="cloud-auth-btn">Google Sign In</button>
+          <div class="maya-card">
+            <div class="maya-card-title">Chat &amp; Local Storage</div>
+            <div class="maya-row-2">
+              <button type="button" class="maya-btn ghost" id="zoya-clear-chat-btn">Clear Chat</button>
+              <button type="button" class="maya-btn ghost" id="maya-install-cta">Install App</button>
             </div>
-            <div class="maya-field"><label class="maya-label" for="cloud-email">Email</label><input class="maya-input" id="cloud-email" type="email" autocomplete="email" placeholder="you@example.com"></div>
-            <div class="maya-field"><label class="maya-label" for="cloud-password">Password</label><input class="maya-input" id="cloud-password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters"></div>
-            <div class="provider-controls"><button type="button" class="maya-btn" id="supabase-signin">Email sign in</button><button type="button" class="maya-btn ghost" id="supabase-signup">Create account</button></div>
-            <div class="privacy-note" id="supabase-auth-status">Supabase email/password authentication</div>
           </div>
 
           <div class="maya-card" id="maya-install-card" style="display:none">
             <div class="maya-card-title">Android Standalone App</div>
             <span class="privacy-note">Install AURA AI to your home screen for full-screen standalone mode.</span>
-            <button type="button" class="maya-btn" id="maya-install-cta">Install App</button>
+          </div>
+
+          <div class="maya-card">
+            <details class="provider-accordion">
+              <summary>Advanced: Optional Remote Server</summary>
+              <div class="privacy-note" style="margin-top:6px">Built-in backend is already running inside the app. Only set a custom HTTPS URL if you host a private desktop bridge.</div>
+              <div class="maya-field" style="margin-top:6px">
+                <label class="maya-label" for="custom-server-url">Custom HTTPS URL (optional)</label>
+                <input class="maya-input" id="custom-server-url" type="url" placeholder="Leave blank for built-in in-app backend">
+              </div>
+              <div class="maya-row-2" style="margin-top:6px">
+                <button type="button" class="maya-btn ghost" id="custom-server-save">Apply URL</button>
+                <button type="button" class="maya-btn ghost" id="custom-server-clear">Use Built-In</button>
+              </div>
+            </details>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <div class="aura-gate-overlay" id="aura-auth-gate" role="dialog" aria-modal="true" aria-label="Sign in to AURA AI">
+    <div class="aura-gate-card">
+      <span class="aura-gate-badge">100% Free · AURA AI</span>
+      <div class="aura-gate-title">Welcome to AURA AI</div>
+      <div class="aura-gate-sub">Sign in with your verified Google Account to sync your AURA identity, inbox, announcements, and Zoya assistant.</div>
+      <div class="aura-gate-reason" id="aura-auth-gate-msg" style="display:none"></div>
+      <button type="button" class="maya-btn" id="aura-gate-signin-btn">Continue with Google</button>
+      <button type="button" class="maya-btn ghost" id="aura-gate-setup-btn">Open Settings / Permissions First</button>
+      <div class="privacy-note">No subscription, no paywall — completely free for all users.</div>
+    </div>
+  </div>
+
+  <div class="aura-gate-overlay" id="aura-moderation-gate" role="alertdialog" aria-modal="true" aria-label="Account Status Restriction">
+    <div class="aura-gate-card">
+      <span class="aura-gate-badge banned" id="aura-mod-badge">RESTRICTED</span>
+      <div class="aura-gate-title" id="aura-mod-title">Account Restricted</div>
+      <div class="aura-gate-sub" id="aura-mod-sub">Access to AURA AI has been restricted by Super Admin.</div>
+      <div class="aura-gate-reason" id="aura-mod-reason"></div>
+      <div class="privacy-note" id="aura-mod-expiry" style="display:none"></div>
+      <button type="button" class="maya-btn" id="aura-mod-signout-btn">Sign Out</button>
+    </div>
+  </div>
 
   <div class="ios-backdrop" id="ios-backdrop" aria-hidden="true">
     <div class="ios-card" role="dialog" aria-label="Install AURA AI on iOS">
@@ -2457,13 +2811,32 @@
     (function () {
       'use strict';
 
+      function waitForNayraCloud(maxMs) {
+        if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.apiFetch) return Promise.resolve(window.NAYRA_CLOUD);
+        return new Promise((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            window.removeEventListener('nayra:cloud-ready', onReady);
+            resolve(window.NAYRA_CLOUD || null);
+          };
+          const onReady = () => finish();
+          window.addEventListener('nayra:cloud-ready', onReady, { once: true });
+          window.setTimeout(finish, maxMs || 3500);
+        });
+      }
+
       async function cloudFetch(url, init) {
         const opts = Object.assign({}, init || {});
         const target = typeof window.NAYRA_RESOLVE_URL === 'function'
           ? window.NAYRA_RESOLVE_URL(url)
           : url;
-        if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.apiFetch) {
-          return window.NAYRA_CLOUD.apiFetch(target, opts);
+        const cloud = (window.NAYRA_CLOUD && window.NAYRA_CLOUD.apiFetch)
+          ? window.NAYRA_CLOUD
+          : await waitForNayraCloud(3500);
+        if (cloud && cloud.apiFetch) {
+          return cloud.apiFetch(target, opts);
         }
         return fetch(target, opts);
       }
@@ -5816,11 +6189,13 @@
           this.lastTranscript = '';
           setState('listening');
 
-          // Android WebView has no SpeechRecognition API: use the native bridge.
-          if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.startListening) {
+          // Android WebView has no Web SpeechRecognition API: use the native Android SpeechRecognizer bridge.
+          if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.startListeningWithLang || window.NAYRA_NATIVE.startListening)) {
             try {
-              setTicker('NATIVE MIC · SPEAK NOW');
-              window.NAYRA_NATIVE.startListening();
+              setTicker('ZOYA LISTENING · SPEAK NOW');
+              const lang = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.language) || 'hinglish';
+              if (window.NAYRA_NATIVE.startListeningWithLang) window.NAYRA_NATIVE.startListeningWithLang(lang);
+              else window.NAYRA_NATIVE.startListening();
               return;
             } catch (_) {}
           }
@@ -5980,6 +6355,12 @@
           }
         },
         finishListeningEarly() {
+          if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.stopListening && !this.recognition && !this.mediaRecorder) {
+            try { window.NAYRA_NATIVE.stopListening(); } catch (_) {}
+            this.active = false;
+            setState('idle');
+            return;
+          }
           if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
             clearTimeout(this.recordTimer);
             this.mediaRecorder.stop();
@@ -6143,19 +6524,38 @@
             }
           }
         },
+        pendingTtsResolve: null,
+        resolvePendingTts() {
+          if (this.pendingTtsResolve) {
+            const fn = this.pendingTtsResolve;
+            this.pendingTtsResolve = null;
+            fn();
+          }
+        },
         speakFallback(text) {
           return new Promise((resolve) => {
             if (!soundEnabled) {
-              const hold = Math.min(4500, Math.max(1600, text.length * 48));
+              const hold = Math.min(3500, Math.max(1200, text.length * 40));
               window.setTimeout(resolve, hold);
               return;
             }
-            // WebView speechSynthesis is unreliable/offline: prefer native TTS.
-            if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
+            // WebView speechSynthesis is unreliable/offline: prefer native Android TTS + UtteranceProgressListener.
+            if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.speakWithLang || window.NAYRA_NATIVE.speak)) {
               try {
-                window.NAYRA_NATIVE.speak(String(text).slice(0, 750));
-                const hold = Math.min(6500, Math.max(1800, text.length * 55));
-                window.setTimeout(resolve, hold);
+                this.resolvePendingTts();
+                let settled = false;
+                const done = () => {
+                  if (settled) return;
+                  settled = true;
+                  this.pendingTtsResolve = null;
+                  resolve();
+                };
+                this.pendingTtsResolve = done;
+                const safetyMs = Math.min(18000, Math.max(3000, text.length * 85));
+                window.setTimeout(done, safetyMs);
+                const lang = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.language) || 'hinglish';
+                if (window.NAYRA_NATIVE.speakWithLang) window.NAYRA_NATIVE.speakWithLang(String(text).slice(0, 1200), lang);
+                else window.NAYRA_NATIVE.speak(String(text).slice(0, 1200));
                 return;
               } catch (_) {}
             }
@@ -6216,8 +6616,27 @@
         onVoiceResult: function (text) { voiceCtrl.onNativeVoiceResult(text); },
         onVoiceStatus: function (msg) { setTicker(String(msg || '').toUpperCase().slice(0, 64)); },
         onVoiceError: function (msg) {
-          setTicker('MIC ERROR · ' + String(msg || '').toUpperCase().slice(0, 40));
+          const clean = String(msg || 'Voice unavailable');
+          setTicker('VOICE · ' + clean.toUpperCase().slice(0, 48));
           voiceCtrl.cancelAll();
+          if (/permission|denied/i.test(clean)) {
+            openMayaDrawer('permissions');
+          } else if (/unavailable|recognizer|no match|busy/i.test(clean)) {
+            openChatDrawer();
+          }
+        },
+        onTtsStart: function () {
+          engine.speakPulse = 1.0;
+          if (currentState !== 'speaking') setState('speaking');
+        },
+        onTtsDone: function () {
+          voiceCtrl.resolvePendingTts();
+        },
+        onPermissionsChanged: function () {
+          if (typeof renderPermissionsHub === 'function') renderPermissionsHub();
+        },
+        openInAppSettings: function (tabId) {
+          openMayaDrawer(tabId || 'config');
         }
       };
 
@@ -6461,7 +6880,24 @@
         chatDrawer.setAttribute('aria-hidden', 'true');
       }
 
-      function switchMayaTab() {}
+      function switchMayaTab(tabId) {
+        const target = tabId || 'config';
+        document.querySelectorAll('.maya-tab').forEach((btn) => {
+          const active = btn.getAttribute('data-maya-tab') === target;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('.maya-pane').forEach((pane) => {
+          pane.classList.toggle('active', pane.getAttribute('data-maya-pane') === target);
+        });
+        if (target === 'permissions' && typeof renderPermissionsHub === 'function') {
+          renderPermissionsHub();
+        }
+      }
+
+      document.querySelectorAll('.maya-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchMayaTab(btn.getAttribute('data-maya-tab')));
+      });
 
       function openMayaDrawer(tabId) {
         closeChatDrawer();
@@ -6735,20 +7171,25 @@
           this.cloudBound = true;
           const cloud = window.NAYRA_CLOUD;
           cloud.onAuthChange((info) => {
-            const lbl = document.getElementById('cloud-user-label');
-            const st = document.getElementById('cloud-sync-status');
-            const btn = document.getElementById('cloud-auth-btn');
-            if (!lbl || !st || !btn) return;
-            if (info.signedIn) {
-              lbl.textContent = info.displayName || info.email || 'Cloud Synced';
-              st.textContent = 'Authenticated · per-user server storage active';
-              btn.textContent = 'Sign Out';
-            } else {
-              lbl.textContent = 'Local Preview Mode';
-              st.textContent = 'Sign in with Supabase email/password or Google';
-              btn.textContent = 'Sign In';
+            if (typeof syncAuthGateAndAccountUI === 'function') {
+              syncAuthGateAndAccountUI(info);
             }
           });
+          if (cloud.onModerationChange) {
+            cloud.onModerationChange((mod) => {
+              if (typeof syncModerationGateUI === 'function') syncModerationGateUI(mod);
+            });
+          }
+          if (cloud.onInboxChange) {
+            cloud.onInboxChange((msgs) => {
+              if (typeof renderInboxUI === 'function') renderInboxUI(msgs);
+            });
+          }
+          if (cloud.onAnnouncementsChange) {
+            cloud.onAnnouncementsChange((items) => {
+              if (typeof renderAnnouncementsUI === 'function') renderAnnouncementsUI(items);
+            });
+          }
           cloud.onCloudStatePatch((patch) => {
             this.applyServerState(patch);
           });
@@ -6819,19 +7260,21 @@
           const displayName = (p.assistantName || 'Zoya').toUpperCase();
           brandNayraEl.textContent = displayName;
 
-          const personalityNames = { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI', ...(p.personalityNames || {}) };
+          const modeSel = document.getElementById('zoya-mode-select');
+          if (modeSel) modeSel.value = p.auraMode || 'normal';
+
           const personalitySelect = document.getElementById('maya-personality-select');
-          Array.from(personalitySelect.options).forEach((option) => { option.textContent = personalityNames[option.value] || option.textContent; });
-          personalitySelect.value = p.personality || 'girlfriend';
-          document.getElementById('personality-name-girlfriend').value = personalityNames.girlfriend;
-          document.getElementById('personality-name-jarvis').value = personalityNames.jarvis_pro;
-          document.getElementById('personality-name-boyfriend').value = personalityNames.boyfriend;
-          document.getElementById('maya-voice-select').value = p.voiceName || 'Kore';
-          document.getElementById('maya-lang-select').value = p.language || 'auto';
+          if (personalitySelect) personalitySelect.value = p.personality || 'girlfriend';
+          const voiceSel = document.getElementById('maya-voice-select');
+          if (voiceSel) voiceSel.value = p.voiceName || 'Kore';
+          const langSel = document.getElementById('maya-lang-select');
+          if (langSel) langSel.value = p.language || 'hinglish';
 
           const wBtn = document.getElementById('maya-wake-toggle');
-          wBtn.setAttribute('aria-pressed', String(Boolean(p.wakeWordEnabled)));
-          wBtn.textContent = p.wakeWordEnabled ? 'On' : 'Off';
+          if (wBtn) {
+            wBtn.setAttribute('aria-pressed', String(Boolean(p.wakeWordEnabled)));
+            wBtn.textContent = p.wakeWordEnabled ? 'On' : 'Off';
+          }
 
           const liveBtn = document.getElementById('maya-livews-toggle');
           if (liveBtn) {
@@ -6843,7 +7286,6 @@
           if (p.wakeWordEnabled && !voiceCtrl.active) wakeCtrl.start();
           else if (!p.wakeWordEnabled) wakeCtrl.stop();
 
-          // Render 12-Provider AI Failover Matrix
           const primarySel = document.getElementById('primary-provider-select');
           const provList = document.getElementById('provider-list');
           if (primarySel && provList && this.state.providers.length) {
@@ -6870,12 +7312,10 @@
               nm.textContent = pv.name;
               const tier = document.createElement('span');
               tier.className = 'status-badge ' + (pv.isFree ? 'ok' : '');
-              tier.textContent = pv.isFree ? 'Free' : 'Paid';
+              tier.textContent = pv.isFree ? 'Free Tier' : 'Paid';
               const keyBadge = document.createElement('span');
               keyBadge.className = 'status-badge ' + (pv.hasKey ? 'ok' : 'warn');
-              keyBadge.textContent = pv.serverManaged
-                ? (pv.hasKey ? 'Server Secret Ready' : 'Set GEMINI_API_KEY')
-                : (pv.hasKey ? `Key ${pv.maskedKey}` : 'No Key');
+              keyBadge.textContent = pv.hasKey ? `Ready (${pv.maskedKey})` : 'Needs Key';
               titleWrap.appendChild(nm);
               titleWrap.appendChild(tier);
               titleWrap.appendChild(keyBadge);
@@ -6884,7 +7324,7 @@
               enBtn.type = 'button';
               enBtn.className = 'toggle-btn';
               enBtn.setAttribute('aria-pressed', String(Boolean(pv.enabled)));
-              enBtn.setAttribute('aria-label', `Toggle failover for ${pv.name}`);
+              enBtn.setAttribute('aria-label', `Toggle ${pv.name}`);
               enBtn.textContent = pv.enabled ? 'On' : 'Off';
               enBtn.addEventListener('click', () => this.updateProviderPref(pv.id, { enabled: !pv.enabled }));
 
@@ -6906,13 +7346,13 @@
               const modelsBtn = document.createElement('button');
               modelsBtn.type = 'button';
               modelsBtn.className = 'maya-btn ghost';
-              modelsBtn.textContent = 'Models';
+              modelsBtn.textContent = 'Fetch Models';
               modelsBtn.addEventListener('click', () => this.fetchModelsForProvider(pv.id, modelInput, modelsBtn));
 
               const testBtn = document.createElement('button');
               testBtn.type = 'button';
               testBtn.className = 'maya-btn ghost';
-              testBtn.textContent = 'Test';
+              testBtn.textContent = 'Test Key';
               testBtn.addEventListener('click', () => this.testProviderConnection(pv.id, modelInput.value.trim(), testBtn));
 
               ctrlRow.appendChild(modelInput);
@@ -6920,20 +7360,32 @@
               ctrlRow.appendChild(testBtn);
               row.appendChild(ctrlRow);
 
-              // Never show API key input for server-managed Gemini
-              if (!pv.serverManaged) {
+              if (pv.id === 'custom') {
+                const urlInput = document.createElement('input');
+                urlInput.type = 'url';
+                urlInput.className = 'maya-input';
+                urlInput.value = pv.customBaseUrl || '';
+                urlInput.placeholder = 'Custom HTTPS Base URL (https://.../v1)';
+                urlInput.addEventListener('change', () => {
+                  this.updateProviderPref('custom', { customBaseUrl: urlInput.value.trim() });
+                });
+                row.appendChild(urlInput);
+              }
+
+              if (pv.id !== 'gemini') {
                 const keyRow = document.createElement('div');
                 keyRow.className = 'provider-key-row';
                 const keyInput = document.createElement('input');
                 keyInput.type = 'password';
                 keyInput.className = 'maya-input';
-                keyInput.placeholder = `Optional ${pv.name} API key (stored encrypted)...`;
+                keyInput.placeholder = pv.hasKey ? `Saved (${pv.maskedKey}) — paste to replace` : `Paste ${pv.name} API key`;
                 keyInput.setAttribute('aria-label', `${pv.name} API key`);
                 const saveKeyBtn = document.createElement('button');
                 saveKeyBtn.type = 'button';
                 saveKeyBtn.className = 'maya-btn';
-                saveKeyBtn.textContent = 'Save Key';
+                saveKeyBtn.textContent = 'Save';
                 saveKeyBtn.addEventListener('click', () => {
+                  if (!keyInput.value.trim()) return;
                   this.saveProviderKey(pv.id, keyInput.value, saveKeyBtn);
                   keyInput.value = '';
                 });
@@ -6944,7 +7396,6 @@
               provList.appendChild(row);
             });
           }
-
         },
         async saveProfile(partial) {
           try {
@@ -7280,101 +7731,507 @@
         mayaCtrl.renderAll();
       });
 
+      let userBypassedGateForSetup = false;
+
+      function syncAuthGateAndAccountUI(info) {
+        const lbl = document.getElementById('cloud-user-label');
+        const st = document.getElementById('cloud-sync-status');
+        const btn = document.getElementById('cloud-auth-btn');
+        const uidNote = document.getElementById('account-uid-note');
+        const avatar = document.getElementById('account-avatar');
+        const topLbl = document.getElementById('top-account-label');
+        const authGate = document.getElementById('aura-auth-gate');
+        const authMsg = document.getElementById('aura-auth-gate-msg');
+        const statusPillEl = document.getElementById('account-status-pill');
+
+        const signedIn = Boolean(info && info.signedIn && info.emailVerified);
+        if (lbl && st && btn) {
+          if (signedIn) {
+            lbl.textContent = info.displayName || 'AURA User';
+            st.textContent = `${info.email || ''} · Verified`;
+            btn.textContent = 'Sign Out';
+            if (uidNote) uidNote.textContent = `UID: ${info.uid} · DB: ai-studio-auraaisuperadmin-d275b47a-65f1-4866-b9a9-88b3fa7c6303`;
+            if (avatar) {
+              avatar.innerHTML = info.photoURL
+                ? `<img src="${escapeHtml(info.photoURL)}" alt="Avatar">`
+                : escapeHtml((info.displayName || info.email || 'A').charAt(0).toUpperCase());
+            }
+            if (topLbl) topLbl.textContent = (info.displayName || 'Account').split(' ')[0].slice(0, 12);
+            if (statusPillEl) { statusPillEl.textContent = 'ACTIVE'; statusPillEl.className = 'status-badge ok'; }
+          } else {
+            lbl.textContent = 'Google Sign-In Required';
+            st.textContent = 'Verified Google email required';
+            btn.textContent = 'Google Sign In';
+            if (uidNote) uidNote.textContent = 'Project: imagined-vertex-m9brs · Free Product Policy';
+            if (avatar) avatar.textContent = 'A';
+            if (topLbl) topLbl.textContent = 'Sign In';
+            if (statusPillEl) { statusPillEl.textContent = 'SIGNED OUT'; statusPillEl.className = 'status-badge warn'; }
+          }
+        }
+
+        if (authGate) {
+          const modBlocked = Boolean(window.NAYRA_CLOUD && window.NAYRA_CLOUD.getModerationState && window.NAYRA_CLOUD.getModerationState().blocked);
+          const shouldShow = !signedIn && !modBlocked && !userBypassedGateForSetup;
+          authGate.classList.toggle('open', shouldShow);
+          if (signedIn && authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
+        }
+      }
+
+      function syncModerationGateUI(mod) {
+        const gate = document.getElementById('aura-moderation-gate');
+        const badge = document.getElementById('aura-mod-badge');
+        const title = document.getElementById('aura-mod-title');
+        const sub = document.getElementById('aura-mod-sub');
+        const reason = document.getElementById('aura-mod-reason');
+        const expiry = document.getElementById('aura-mod-expiry');
+        const statusPillEl = document.getElementById('account-status-pill');
+        if (!gate || !mod) return;
+
+        if (!mod.blocked) {
+          gate.classList.remove('open');
+          if (statusPillEl && window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUserInfo().signedIn) {
+            statusPillEl.textContent = 'ACTIVE';
+            statusPillEl.className = 'status-badge ok';
+          }
+          return;
+        }
+
+        voiceCtrl.cancelAll();
+        closeChatDrawer();
+        closeMayaDrawer();
+        gate.classList.add('open');
+        const authGate = document.getElementById('aura-auth-gate');
+        if (authGate) authGate.classList.remove('open');
+
+        if (mod.status === 'banned') {
+          if (badge) { badge.textContent = 'BANNED'; badge.className = 'aura-gate-badge banned'; }
+          if (title) title.textContent = 'Account Permanently Banned';
+          if (sub) sub.textContent = 'Your AURA AI account has been permanently banned by Super Admin.';
+          if (reason) reason.textContent = 'Reason: ' + (mod.banReason || 'Policy violation');
+          if (expiry) expiry.style.display = 'none';
+          if (statusPillEl) { statusPillEl.textContent = 'BANNED'; statusPillEl.className = 'status-badge danger'; }
+        } else {
+          if (badge) { badge.textContent = 'SUSPENDED'; badge.className = 'aura-gate-badge suspended'; }
+          if (title) title.textContent = 'Temporary Suspension';
+          if (sub) sub.textContent = 'Your AURA AI account is temporarily suspended.';
+          if (reason) reason.textContent = 'Reason: ' + (mod.suspendReason || 'Temporarily suspended');
+          if (expiry) {
+            expiry.style.display = 'block';
+            expiry.textContent = 'Expires: ' + (mod.suspendExpiresLabel || 'Indefinite');
+          }
+          if (statusPillEl) { statusPillEl.textContent = 'SUSPENDED'; statusPillEl.className = 'status-badge warn'; }
+        }
+      }
+
+      function renderAnnouncementsUI(items) {
+        const listEl = document.getElementById('announcements-list');
+        const strip = document.getElementById('aura-announcement-banner');
+        const stripTxt = document.getElementById('aura-announcement-text');
+        const active = Array.isArray(items) ? items.filter((a) => a && a.active) : [];
+
+        if (strip && stripTxt) {
+          if (active.length > 0) {
+            const top = active[0];
+            strip.className = 'announcement-strip show ' + (top.severity || 'info');
+            stripTxt.textContent = `${top.title}: ${top.body}`.slice(0, 110);
+          } else {
+            strip.className = 'announcement-strip';
+            stripTxt.textContent = '';
+          }
+        }
+
+        if (!listEl) return;
+        listEl.replaceChildren();
+        if (!active.length) {
+          const empty = document.createElement('div');
+          empty.className = 'privacy-note';
+          empty.textContent = 'No active announcements.';
+          listEl.appendChild(empty);
+          return;
+        }
+        active.forEach((a) => {
+          const card = document.createElement('div');
+          card.className = 'announce-card ' + (a.severity || 'info');
+          const t = document.createElement('strong');
+          t.textContent = `[${String(a.severity || 'info').toUpperCase()}] ${a.title}`;
+          const b = document.createElement('div');
+          b.style.fontSize = '12px';
+          b.textContent = a.body;
+          card.appendChild(t);
+          card.appendChild(b);
+          listEl.appendChild(card);
+        });
+      }
+
+      function renderInboxUI(messages) {
+        const listEl = document.getElementById('inbox-messages-list');
+        const topDot = document.getElementById('top-inbox-dot');
+        const tabBadge = document.getElementById('settings-inbox-badge');
+        const msgs = Array.isArray(messages) ? messages : [];
+        const unreadCount = msgs.filter((m) => m.deliveryStatus === 'sent').length;
+
+        if (topDot) {
+          topDot.textContent = String(unreadCount);
+          topDot.classList.toggle('show', unreadCount > 0);
+        }
+        if (tabBadge) {
+          tabBadge.textContent = String(unreadCount);
+          tabBadge.classList.toggle('show', unreadCount > 0);
+        }
+
+        if (!listEl) return;
+        listEl.replaceChildren();
+        if (!msgs.length) {
+          const empty = document.createElement('div');
+          empty.className = 'privacy-note';
+          empty.textContent = 'No messages from Super Admin yet.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        msgs.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'inbox-item ' + (m.deliveryStatus === 'sent' ? 'unread' : '');
+          const head = document.createElement('div');
+          head.className = 'inbox-head';
+          const title = document.createElement('span');
+          title.className = 'inbox-title';
+          title.textContent = m.title || 'Admin Message';
+          const pill = document.createElement('span');
+          pill.className = 'status-badge ' + (m.deliveryStatus === 'sent' ? 'warn' : 'ok');
+          pill.textContent = m.deliveryStatus === 'sent' ? 'UNREAD' : 'READ';
+          head.appendChild(title);
+          head.appendChild(pill);
+
+          const body = document.createElement('div');
+          body.className = 'inbox-body';
+          body.textContent = m.body || '';
+
+          const meta = document.createElement('div');
+          meta.className = 'inbox-meta';
+          meta.textContent = `From: ${m.senderEmail || 'Super Admin'} · ${new Date(m.createdAtMs || Date.now()).toLocaleString()}`;
+
+          btn.appendChild(head);
+          btn.appendChild(body);
+          btn.appendChild(meta);
+          btn.addEventListener('click', async () => {
+            if (m.deliveryStatus === 'sent' && window.NAYRA_CLOUD && window.NAYRA_CLOUD.markInboxMessageRead) {
+              try {
+                await window.NAYRA_CLOUD.markInboxMessageRead(m.id);
+              } catch (_) {}
+            }
+          });
+          listEl.appendChild(btn);
+        });
+      }
+
+      async function renderPermissionsHub() {
+        const listEl = document.getElementById('permissions-list');
+        if (!listEl) return;
+        let status = {
+          isAndroidApp: false,
+          mic: false,
+          overlay: false,
+          accessibility: false,
+          notifications: false,
+          notificationListener: false,
+          battery: false
+        };
+        if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.getPermissionStatus) {
+          try {
+            status = Object.assign(status, JSON.parse(window.NAYRA_NATIVE.getPermissionStatus()));
+          } catch (_) {}
+        } else {
+          if ('Notification' in window) status.notifications = Notification.permission === 'granted';
+          if (navigator.permissions && navigator.permissions.query) {
+            try {
+              const micQ = await navigator.permissions.query({ name: 'microphone' });
+              status.mic = micQ.state === 'granted';
+            } catch (_) {}
+          }
+        }
+
+        const items = [
+          {
+            key: 'mic',
+            title: 'Microphone (Voice)',
+            desc: 'Needed to hear your voice when you tap the orb or mic.',
+            granted: status.mic,
+            actionLabel: status.mic ? 'Granted' : 'Grant Mic',
+            onAction: async () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.requestMicPermission) {
+                window.NAYRA_NATIVE.requestMicPermission();
+              } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                  const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+                  s.getTracks().forEach((t) => t.stop());
+                } catch (_) {}
+                renderPermissionsHub();
+              }
+            }
+          },
+          {
+            key: 'overlay',
+            title: 'Floating Overlay (Display Over Apps)',
+            desc: 'Allows AURA floating bubble & screen overlay above other apps.',
+            granted: status.overlay,
+            actionLabel: status.overlay ? 'Enabled' : 'Open Overlay Settings',
+            onAction: () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.openOverlaySettings) {
+                window.NAYRA_NATIVE.openOverlaySettings();
+              } else {
+                setTicker('OVERLAY SETTINGS AVAILABLE IN ANDROID APK');
+              }
+            }
+          },
+          {
+            key: 'accessibility',
+            title: 'Accessibility Service',
+            desc: 'Enables Zoya screen automation and hands-free app control.',
+            granted: status.accessibility,
+            actionLabel: status.accessibility ? 'Enabled' : 'Open Accessibility',
+            onAction: () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.openAccessibilitySettings) {
+                window.NAYRA_NATIVE.openAccessibilitySettings();
+              } else {
+                setTicker('ACCESSIBILITY AVAILABLE IN ANDROID APK');
+              }
+            }
+          },
+          {
+            key: 'notificationListener',
+            title: 'Notification Access',
+            desc: 'Lets Zoya read incoming notifications on your request.',
+            granted: status.notificationListener,
+            actionLabel: status.notificationListener ? 'Enabled' : 'Open Notification Access',
+            onAction: () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.openNotificationListenerSettings) {
+                window.NAYRA_NATIVE.openNotificationListenerSettings();
+              } else {
+                setTicker('NOTIFICATION ACCESS AVAILABLE IN ANDROID APK');
+              }
+            }
+          },
+          {
+            key: 'notifications',
+            title: 'App Notifications',
+            desc: 'Delivers reminders, alerts, and admin announcements.',
+            granted: status.notifications,
+            actionLabel: status.notifications ? 'Allowed' : 'Allow Notifications',
+            onAction: async () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.requestNotificationPermission) {
+                window.NAYRA_NATIVE.requestNotificationPermission();
+              } else if ('Notification' in window) {
+                await Notification.requestPermission().catch(() => {});
+                renderPermissionsHub();
+              }
+            }
+          },
+          {
+            key: 'battery',
+            title: 'Unrestricted Battery',
+            desc: 'Keeps background wake listening reliable on Android.',
+            granted: status.battery,
+            actionLabel: status.battery ? 'Unrestricted' : 'Allow Unrestricted',
+            onAction: () => {
+              if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.requestBatteryOptimization) {
+                window.NAYRA_NATIVE.requestBatteryOptimization();
+              } else {
+                setTicker('BATTERY SETTINGS AVAILABLE IN ANDROID APK');
+              }
+            }
+          }
+        ];
+
+        listEl.replaceChildren();
+        items.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'perm-row';
+          const meta = document.createElement('div');
+          meta.className = 'perm-meta';
+          const t = document.createElement('div');
+          t.className = 'perm-title';
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = item.title;
+          const badge = document.createElement('span');
+          badge.className = 'status-badge ' + (item.granted ? 'ok' : 'warn');
+          badge.textContent = item.granted ? 'GRANTED' : 'NEEDED';
+          t.appendChild(titleSpan);
+          t.appendChild(badge);
+          const desc = document.createElement('div');
+          desc.className = 'perm-desc';
+          desc.textContent = item.desc;
+          meta.appendChild(t);
+          meta.appendChild(desc);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'maya-btn ' + (item.granted ? 'ghost' : '');
+          btn.textContent = item.actionLabel;
+          btn.addEventListener('click', item.onAction);
+
+          row.appendChild(meta);
+          row.appendChild(btn);
+          listEl.appendChild(row);
+        });
+      }
+
+      async function triggerGoogleSignIn() {
+        const authMsg = document.getElementById('aura-auth-gate-msg');
+        if (!window.NAYRA_CLOUD) return;
+        try {
+          if (authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
+          await window.NAYRA_CLOUD.signIn();
+          userBypassedGateForSetup = false;
+          await mayaCtrl.refresh();
+        } catch (err) {
+          const msg = err && err.message ? err.message : 'Google sign-in cancelled or failed.';
+          if (authMsg) {
+            authMsg.style.display = 'block';
+            authMsg.textContent = msg.includes('unauthorized-domain')
+              ? 'Firebase domain notice: Add "appassets.androidplatform.net" under Firebase Console → Authentication → Settings → Authorized Domains.'
+              : msg;
+          }
+          setTicker(msg.toUpperCase().slice(0, 48));
+        }
+      }
+
       document.getElementById('cloud-auth-btn').addEventListener('click', async () => {
         if (!window.NAYRA_CLOUD) return;
         const info = window.NAYRA_CLOUD.getUserInfo();
-        try {
-          if (info.signedIn) await window.NAYRA_CLOUD.signOut();
-          else await window.NAYRA_CLOUD.signIn();
+        if (info.signedIn) {
+          userBypassedGateForSetup = false;
+          await window.NAYRA_CLOUD.signOut();
           await mayaCtrl.refresh();
-        } catch (err) {
-          setTicker((err && err.message ? err.message : 'Auth cancelled').toUpperCase().slice(0, 48));
+        } else {
+          await triggerGoogleSignIn();
         }
       });
 
-      async function supabaseAuthAction(action) {
-        const status = document.getElementById('supabase-auth-status');
-        const email = document.getElementById('cloud-email').value.trim();
-        const password = document.getElementById('cloud-password').value;
-        status.textContent = 'Connecting…';
-        try {
-          if (!window.NAYRA_CLOUD) throw new Error('Cloud bridge is still starting.');
-          if (action === 'signin') await window.NAYRA_CLOUD.signInEmail(email, password);
-          else await window.NAYRA_CLOUD.signUpEmail(email, password);
-          status.textContent = action === 'signin' ? 'Signed in.' : 'Account created; confirm your email if prompted.';
-          await mayaCtrl.refresh();
-        } catch (error) { status.textContent = (error && error.message) || 'Authentication failed.'; }
-      }
-      document.getElementById('supabase-signin').addEventListener('click', () => supabaseAuthAction('signin'));
-      document.getElementById('supabase-signup').addEventListener('click', () => supabaseAuthAction('signup'));
+      document.getElementById('aura-gate-signin-btn').addEventListener('click', triggerGoogleSignIn);
+      document.getElementById('aura-gate-setup-btn').addEventListener('click', () => {
+        userBypassedGateForSetup = true;
+        document.getElementById('aura-auth-gate').classList.remove('open');
+        openMayaDrawer('config');
+      });
+      document.getElementById('aura-mod-signout-btn').addEventListener('click', async () => {
+        if (window.NAYRA_CLOUD) await window.NAYRA_CLOUD.signOut();
+      });
+      document.getElementById('account-refresh-btn').addEventListener('click', () => mayaCtrl.refresh());
+      document.getElementById('perm-refresh-btn').addEventListener('click', renderPermissionsHub);
+
+      document.getElementById('top-inbox-btn').addEventListener('click', () => openMayaDrawer('account'));
+      document.getElementById('top-account-btn').addEventListener('click', () => openMayaDrawer('account'));
+      document.getElementById('aura-announcement-open').addEventListener('click', () => openMayaDrawer('account'));
+      document.getElementById('open-chat-btn').addEventListener('click', () => {
+        soundEngine.unlock();
+        openChatDrawer();
+      });
 
       async function refreshGeminiSlots() {
         const out = document.getElementById('gemini-slot-status');
         try {
           const response = await cloudFetch('/api/providers/gemini/keys');
-          const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not load key slots.');
-          document.getElementById('gemini-slot-select').value = String(data.activeSlot || 1);
-          out.textContent = data.slots.map((slot) => `Slot ${slot.slot}: ${slot.hasKey ? slot.maskedKey : 'empty'}`).join(' · ') + ' · Google quotas still apply.';
-        } catch (error) { out.textContent = (error && error.message) || 'Sign in to manage encrypted key slots.'; }
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Could not load key slots.');
+          const activeSlot = Number(data.activeSlot || 1);
+          document.getElementById('gemini-slot-select').value = String(activeSlot);
+          document.querySelectorAll('#gemini-slot-grid .gemini-slot-chip').forEach((chip) => {
+            const sNum = Number(chip.getAttribute('data-slot'));
+            const info = (data.slots || []).find((x) => x.slot === sNum);
+            chip.classList.toggle('active', sNum === activeSlot);
+            chip.classList.toggle('filled', Boolean(info && info.hasKey));
+          });
+          out.textContent = (data.slots || [])
+            .map((slot) => `Slot ${slot.slot}: ${slot.hasKey ? slot.maskedKey : 'Empty'}`)
+            .join(' · ');
+        } catch (error) {
+          out.textContent = (error && error.message) || 'Loading Gemini slots…';
+        }
       }
+
+      document.querySelectorAll('#gemini-slot-grid .gemini-slot-chip').forEach((chip) => {
+        chip.addEventListener('click', async () => {
+          const slot = Number(chip.getAttribute('data-slot'));
+          document.getElementById('gemini-slot-select').value = String(slot);
+          await cloudFetch('/api/providers/gemini/keys/active', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slot })
+          });
+          await refreshGeminiSlots();
+          await mayaCtrl.refresh();
+        });
+      });
+
+      document.getElementById('gemini-slot-select').addEventListener('change', async (event) => {
+        try {
+          await cloudFetch('/api/providers/gemini/keys/active', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slot: Number(event.target.value) })
+          });
+          await refreshGeminiSlots();
+        } catch (_) {}
+      });
+
       document.getElementById('gemini-slot-save').addEventListener('click', async () => {
         const slot = document.getElementById('gemini-slot-select').value;
         const input = document.getElementById('gemini-slot-key');
-        if (!input.value.trim()) return;
+        if (!input.value.trim()) {
+          setTicker('PASTE GEMINI API KEY FIRST');
+          return;
+        }
         try {
-          const response = await cloudFetch(`/api/providers/gemini/keys/${slot}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: input.value }) });
-          const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Save failed.');
-          input.value = ''; await refreshGeminiSlots(); setTicker('GEMINI SLOT SAVED ENCRYPTED');
-        } catch (error) { setTicker((error && error.message || 'KEY SAVE FAILED').toUpperCase().slice(0, 48)); }
-      });
-      document.getElementById('gemini-slot-remove').addEventListener('click', async () => {
-        const slot = document.getElementById('gemini-slot-select').value;
-        try { const response = await cloudFetch(`/api/providers/gemini/keys/${slot}`, { method: 'DELETE' }); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Remove failed.'); await refreshGeminiSlots(); }
-        catch (error) { setTicker((error && error.message || 'KEY REMOVE FAILED').toUpperCase().slice(0, 48)); }
+          const response = await cloudFetch(`/api/providers/gemini/keys/${slot}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: input.value.trim() })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Save failed.');
+          input.value = '';
+          await refreshGeminiSlots();
+          await mayaCtrl.refresh();
+          setTicker(`GEMINI SLOT ${slot} SAVED`);
+        } catch (error) {
+          setTicker((error && error.message ? error.message : 'KEY SAVE FAILED').toUpperCase().slice(0, 48));
+        }
       });
 
-      async function refreshAgentJobs() {
-        const list = document.getElementById('agent-task-list'); const usage = document.getElementById('agent-usage-status');
+      document.getElementById('gemini-slot-test').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const geminiModel = (mayaCtrl.state.providers.find((x) => x.id === 'gemini') || {}).model || 'gemini-2.5-flash';
+        await mayaCtrl.testProviderConnection('gemini', geminiModel, btn);
+      });
+
+      document.getElementById('gemini-slot-remove').addEventListener('click', async () => {
+        const slot = document.getElementById('gemini-slot-select').value;
         try {
-          const response = await cloudFetch('/api/agent/jobs'); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not load task queue.');
-          document.getElementById('agent-request-cap').value = data.usage.dailyRequestLimit; document.getElementById('agent-token-cap').value = data.usage.dailyTokenLimit; document.getElementById('agent-cost-cap').value = data.usage.dailyCostLimitUsd;
-          usage.textContent = `Today: ${data.usage.requests} requests · ~${data.usage.estimatedTokens} tokens · ${data.usage.dailyRequestLimit} request limit. Token/cost values are approximate.`;
-          list.replaceChildren();
-          (data.jobs || []).slice(0, 8).forEach((job) => {
-            const card = document.createElement('div'); card.className = 'provider-row';
-            const title = document.createElement('strong'); title.textContent = `${job.status.toUpperCase()} · ${job.goal.slice(0, 130)}`; card.appendChild(title);
-            const detail = document.createElement('div'); detail.className = 'privacy-note'; detail.textContent = job.error || job.result || (job.steps || []).map((step, i) => `${i + 1}. ${step.title} [${step.status}]`).join(' · ') || (job.approvalRequired ? 'Waiting for human approval' : 'Queued'); card.appendChild(detail);
-            (job.sources || []).forEach((source) => { if (!/^https?:\/\//i.test(source.uri || '')) return; const link = document.createElement('a'); link.href = source.uri; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = source.title || source.uri; link.className = 'privacy-note'; card.appendChild(link); });
-            const controls = document.createElement('div'); controls.className = 'provider-controls';
-            ['pause','resume','retry','cancel'].forEach((action) => { if ((action === 'retry' && job.status !== 'failed') || (action === 'resume' && job.status !== 'paused') || (action === 'pause' && !['queued','planning','running'].includes(job.status)) || (action === 'cancel' && ['completed','failed','cancelled'].includes(job.status))) return; const button = document.createElement('button'); button.type = 'button'; button.className = 'maya-btn ghost'; button.textContent = action; button.addEventListener('click', async () => { await cloudFetch(`/api/agent/jobs/${encodeURIComponent(job.id)}/${action}`, { method: 'POST' }); await refreshAgentJobs(); }); controls.appendChild(button); });
-            card.appendChild(controls); list.appendChild(card);
-          });
-          if (!(data.jobs || []).length) list.textContent = 'No queued tasks.';
-        } catch (error) { list.textContent = (error && error.message) || 'Sign in to load tasks.'; }
-      }
-      document.getElementById('agent-task-submit').addEventListener('click', async () => {
-        const input = document.getElementById('agent-task-goal'); const button = document.getElementById('agent-task-submit');
-        if (!input.value.trim()) return; button.disabled = true; button.textContent = 'Queueing…';
-        try { const response = await cloudFetch('/api/agent/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: input.value.trim(), scheduledAt: document.getElementById('agent-task-schedule').value ? new Date(document.getElementById('agent-task-schedule').value).toISOString() : undefined }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not queue task.'); input.value = ''; document.getElementById('agent-task-schedule').value = ''; setTicker('TASK ADDED TO CHECKPOINTED QUEUE'); await refreshAgentJobs(); }
-        catch (error) { setTicker((error && error.message || 'TASK ERROR').toUpperCase().slice(0, 48)); }
-        finally { button.disabled = false; button.textContent = 'Queue task'; }
+          const response = await cloudFetch(`/api/providers/gemini/keys/${slot}`, { method: 'DELETE' });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Remove failed.');
+          await refreshGeminiSlots();
+          await mayaCtrl.refresh();
+          setTicker(`GEMINI SLOT ${slot} CLEARED`);
+        } catch (error) {
+          setTicker((error && error.message ? error.message : 'KEY REMOVE FAILED').toUpperCase().slice(0, 48));
+        }
       });
-      document.getElementById('agent-task-refresh').addEventListener('click', refreshAgentJobs);
-      document.getElementById('agent-save-limits').addEventListener('click', async () => {
-        const response = await cloudFetch('/api/agent/limits', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dailyRequestLimit: Number(document.getElementById('agent-request-cap').value), dailyTokenLimit: Number(document.getElementById('agent-token-cap').value), dailyCostLimitUsd: Number(document.getElementById('agent-cost-cap').value) }) });
-        const data = await response.json(); if (!response.ok) { setTicker((data.error || 'LIMIT SAVE FAILED').toUpperCase().slice(0, 48)); return; } await refreshAgentJobs(); setTicker('DAILY USAGE CAPS SAVED');
-      });
-      document.getElementById('gemini-slot-select').addEventListener('change', async (event) => {
-        try { await cloudFetch('/api/providers/gemini/keys/active', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: Number(event.target.value) }) }); }
-        catch (_) {}
-      });
+
       document.getElementById('admin-shortcut-open').addEventListener('click', async () => {
-        const out = document.getElementById('admin-shortcut-output'); out.textContent = 'Loading…';
-        try { const response = await cloudFetch('/api/admin/overview'); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Admin access denied.'); out.textContent = JSON.stringify(data, null, 2); }
-        catch (error) { out.textContent = (error && error.message) || 'Admin access denied.'; }
+        const out = document.getElementById('admin-shortcut-output');
+        out.textContent = 'Loading…';
+        try {
+          const response = await cloudFetch('/api/admin/overview');
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Admin access denied.');
+          out.textContent = JSON.stringify(data, null, 2);
+        } catch (error) {
+          out.textContent = (error && error.message) || 'Admin access denied.';
+        }
       });
-      refreshGeminiSlots(); refreshAgentJobs();
-      cloudFetch('/api/admin/overview').then(async (response) => { if (response.ok) document.getElementById('admin-shortcut-card').style.display = ''; }).catch(() => {});
 
       document.getElementById('primary-provider-select').addEventListener('change', (e) => {
         mayaCtrl.setPrimaryProvider(e.target.value);
@@ -7383,11 +8240,68 @@
       document.getElementById('maya-profile-form').addEventListener('submit', (e) => {
         e.preventDefault();
         mayaCtrl.saveProfile({
+          auraMode: document.getElementById('zoya-mode-select').value,
           personality: document.getElementById('maya-personality-select').value,
-          personalityNames: { girlfriend: document.getElementById('personality-name-girlfriend').value, jarvis_pro: document.getElementById('personality-name-jarvis').value, boyfriend: document.getElementById('personality-name-boyfriend').value },
           voiceName: document.getElementById('maya-voice-select').value,
           language: document.getElementById('maya-lang-select').value
         });
+      });
+
+      document.getElementById('zoya-test-voice-btn').addEventListener('click', async () => {
+        soundEngine.unlock();
+        await voiceCtrl.speakFallback('Assalam-o-Alaikum! Main Zoya hoon, AURA AI se. Tap the orb anytime to talk.');
+      });
+
+      document.getElementById('zoya-clear-chat-btn').addEventListener('click', () => {
+        document.getElementById('chat-clear-btn').click();
+        setTicker('CHAT HISTORY CLEARED');
+      });
+
+      const customUrlInput = document.getElementById('custom-server-url');
+      if (customUrlInput) {
+        customUrlInput.value = localStorage.getItem('aura_custom_api_base') || '';
+        document.getElementById('custom-server-save').addEventListener('click', () => {
+          const val = customUrlInput.value.trim();
+          if (val && !val.startsWith('https://')) {
+            setTicker('HTTPS URL REQUIRED');
+            return;
+          }
+          if (val) {
+            localStorage.setItem('aura_custom_api_base', val);
+            window.NAYRA_API_BASE = val.endsWith('/') ? val : val + '/';
+          } else {
+            localStorage.removeItem('aura_custom_api_base');
+            window.NAYRA_API_BASE = '';
+          }
+          mayaCtrl.refresh();
+          refreshGeminiSlots();
+          setTicker(val ? 'REMOTE SERVER APPLIED' : 'BUILT-IN IN-APP BACKEND ACTIVE');
+        });
+        document.getElementById('custom-server-clear').addEventListener('click', () => {
+          customUrlInput.value = '';
+          localStorage.removeItem('aura_custom_api_base');
+          window.NAYRA_API_BASE = '';
+          mayaCtrl.refresh();
+          refreshGeminiSlots();
+          setTicker('BUILT-IN IN-APP BACKEND ACTIVE');
+        });
+      }
+
+      try {
+        const savedRemote = localStorage.getItem('aura_custom_api_base');
+        if (savedRemote && savedRemote.startsWith('https://') && !window.NAYRA_API_BASE) {
+          window.NAYRA_API_BASE = savedRemote.endsWith('/') ? savedRemote : savedRemote + '/';
+        }
+      } catch (_) {}
+
+      waitForNayraCloud(3500).then(() => {
+        refreshGeminiSlots();
+        renderPermissionsHub();
+        if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.getModerationState) {
+          syncModerationGateUI(window.NAYRA_CLOUD.getModerationState());
+          renderInboxUI(window.NAYRA_CLOUD.getInboxMessages());
+          renderAnnouncementsUI(window.NAYRA_CLOUD.getAnnouncements());
+        }
       });
 
       chatCloseBtn.addEventListener('click', closeChatDrawer);
@@ -7540,9 +8454,32 @@
         }
       });
 
+      function triggerOrbVoiceTap() {
+        soundEngine.unlock();
+        if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.getModerationState && window.NAYRA_CLOUD.getModerationState().blocked) {
+          return;
+        }
+        if (!voiceAiEnabled) {
+          nextState();
+          return;
+        }
+        if (voiceCtrl.active) {
+          if (currentState === 'listening') {
+            voiceCtrl.finishListeningEarly();
+          } else {
+            voiceCtrl.cancelAll();
+          }
+        } else if (currentState === 'listening' || currentState === 'thinking' || currentState === 'speaking') {
+          setState('idle');
+        } else {
+          voiceCtrl.startListening();
+        }
+      }
+
       function endDrag(e) {
         if (engine.isDragging && e.pointerId === activePointerId) {
-          if (dragDistance < 7 && engine.R > 0) {
+          const wasTap = dragDistance < 7;
+          if (wasTap && engine.R > 0) {
             const rect = heroWrap.getBoundingClientRect();
             const nx = (e.clientX - rect.left - engine.cx) / engine.R;
             const ny = (e.clientY - rect.top - engine.cy) / engine.R;
@@ -7551,6 +8488,9 @@
           engine.isDragging = false;
           activePointerId = null;
           heroWrap.classList.remove('dragging');
+          if (wasTap) {
+            triggerOrbVoiceTap();
+          }
         }
       }
 
@@ -7560,10 +8500,11 @@
         engine.targetParallaxX = 0;
         engine.targetParallaxY = 0;
       });
-      heroWrap.addEventListener('dblclick', () => {
-        soundEngine.unlock();
-        voiceCtrl.cancelAll(true);
-        setState('success');
+      heroWrap.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerOrbVoiceTap();
+        }
       });
 
       window.addEventListener('pointermove', (e) => {

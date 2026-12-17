@@ -1,6 +1,9 @@
 import { createClient, type SupabaseClient, type User as SupabaseUser } from '@supabase/supabase-js';
 import {
+  FIREBASE_PROJECT_ID,
+  SUPER_ADMIN_FIRESTORE_DATABASE_ID,
   auth,
+  completeGoogleRedirectSignIn,
   getFreshIdToken,
   logOut,
   onAuthStateChanged,
@@ -9,6 +12,13 @@ import {
   type User,
 } from './firebase';
 import { FirestoreSyncManager, type SyncMutation } from './firestoreSync';
+import { LocalEmbeddedBackend } from './localBackend';
+import {
+  type AnnouncementItem,
+  type InboxMessageItem,
+  type ModerationState,
+} from './superAdminContract';
+import { SuperAdminSyncManager } from './superAdminSync';
 import {
   BridgeSocketClient,
   GeminiLiveVoiceClient,
@@ -28,8 +38,11 @@ export interface NayraCloudBridge {
     uid: string | null;
     email: string | null;
     displayName: string | null;
+    photoURL: string | null;
     emailVerified: boolean;
   };
+  getFirebaseConfigInfo: () => { projectId: string; databaseId: string };
+  isEmbeddedBackend: () => boolean;
   signIn: () => Promise<void>;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (email: string, password: string) => Promise<void>;
@@ -39,6 +52,13 @@ export interface NayraCloudBridge {
   onAuthChange: (cb: (info: ReturnType<NayraCloudBridge['getUserInfo']>) => void) => () => void;
   onCloudStatePatch: (cb: (patch: Record<string, unknown>) => void) => () => void;
   onBridgeEvent: (cb: (event: Record<string, unknown>) => void) => () => void;
+  getModerationState: () => ModerationState;
+  onModerationChange: (cb: (state: ModerationState) => void) => () => void;
+  getInboxMessages: () => InboxMessageItem[];
+  onInboxChange: (cb: (messages: InboxMessageItem[]) => void) => () => void;
+  markInboxMessageRead: (messageId: string) => Promise<void>;
+  getAnnouncements: () => AnnouncementItem[];
+  onAnnouncementsChange: (cb: (items: AnnouncementItem[]) => void) => () => void;
   reconnectBridge: () => void;
   startLiveVoice: (callbacks: LiveVoiceCallbacks) => Promise<void>;
   stopLiveVoice: () => void;
@@ -48,40 +68,89 @@ export interface NayraCloudBridge {
 }
 
 const syncManager = new FirestoreSyncManager();
+const superAdminSync = new SuperAdminSyncManager();
+const localBackend = new LocalEmbeddedBackend({
+  onActivity: () => {
+    void superAdminSync.touchActivity();
+  },
+});
 const liveVoice = new GeminiLiveVoiceClient();
 const bridgeSocket = new BridgeSocketClient();
 const supabaseStateListeners = new Set<(patch: Record<string, unknown>) => void>();
-const SUPABASE_COLLECTIONS = new Set(['profile','memories','tasks','macros','missions','journal','leads','relay','chatHistory','devices','providers']);
+const SUPABASE_COLLECTIONS = new Set([
+  'profile',
+  'memories',
+  'tasks',
+  'macros',
+  'missions',
+  'journal',
+  'leads',
+  'relay',
+  'chatHistory',
+  'devices',
+  'providers',
+]);
+
 async function syncSupabaseMutations(mutations: SyncMutation[]) {
   if (!supabase || !currentSupabaseUser) return;
   for (const mutation of mutations) {
     if (!SUPABASE_COLLECTIONS.has(mutation.collection)) continue;
     const query = supabase.from('nayra_user_data');
     if (mutation.op === 'delete') {
-      const { error } = await query.delete().eq('uid', currentSupabaseUser.id).eq('collection', mutation.collection).eq('item_id', mutation.id);
+      const { error } = await query
+        .delete()
+        .eq('uid', currentSupabaseUser.id)
+        .eq('collection', mutation.collection)
+        .eq('item_id', mutation.id);
       if (error) throw error;
     } else {
-      const { error } = await query.upsert({ uid: currentSupabaseUser.id, collection: mutation.collection, item_id: mutation.id, data: mutation.data || {}, updated_at: new Date().toISOString() }, { onConflict: 'uid,collection,item_id' });
+      const { error } = await query.upsert(
+        {
+          uid: currentSupabaseUser.id,
+          collection: mutation.collection,
+          item_id: mutation.id,
+          data: mutation.data || {},
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'uid,collection,item_id' },
+      );
       if (error) throw error;
     }
   }
 }
+
 async function loadSupabaseState() {
   if (!supabase || !currentSupabaseUser) return;
-  const { data, error } = await supabase.from('nayra_user_data').select('collection,item_id,data').eq('uid', currentSupabaseUser.id).limit(500);
-  if (error) { console.warn('Supabase RLS data sync is not ready:', error.message); return; }
+  const { data, error } = await supabase
+    .from('nayra_user_data')
+    .select('collection,item_id,data')
+    .eq('uid', currentSupabaseUser.id)
+    .limit(500);
+  if (error) {
+    console.warn('Supabase RLS data sync is not ready:', error.message);
+    return;
+  }
   const patch: Record<string, unknown> = {};
   for (const row of data || []) {
     if (row.collection === 'profile') patch.profile = row.data;
     else if (row.collection === 'providers') {
-      patch.providerPrefs = { ...((patch.providerPrefs as Record<string, unknown>) || {}), [row.item_id]: row.data };
-    }
-    else if (SUPABASE_COLLECTIONS.has(row.collection) && row.collection !== 'providers') {
+      patch.providerPrefs = {
+        ...((patch.providerPrefs as Record<string, unknown>) || {}),
+        [row.item_id]: row.data,
+      };
+    } else if (SUPABASE_COLLECTIONS.has(row.collection) && row.collection !== 'providers') {
       const list = (patch[row.collection] as Array<Record<string, unknown>> | undefined) || [];
-      list.push({ ...(row.data as Record<string, unknown>), id: row.item_id }); patch[row.collection] = list;
+      list.push({ ...(row.data as Record<string, unknown>), id: row.item_id });
+      patch[row.collection] = list;
     }
   }
-  for (const cb of supabaseStateListeners) { try { cb(patch); } catch {} }
+  for (const cb of supabaseStateListeners) {
+    try {
+      cb(patch);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 const authListeners = new Set<(info: ReturnType<NayraCloudBridge['getUserInfo']>) => void>();
@@ -91,28 +160,59 @@ let currentUser: User | null = auth.currentUser;
 let currentSupabaseUser: SupabaseUser | null = null;
 const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
 const supabaseKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY as string | undefined;
-const supabase: SupabaseClient | null = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const supabase: SupabaseClient | null =
+  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
 function snapshotUser(u: User | null) {
-  if (currentSupabaseUser) return {
-    signedIn: Boolean(currentSupabaseUser.email_confirmed_at), uid: currentSupabaseUser.id,
-    email: currentSupabaseUser.email || null, displayName: currentSupabaseUser.user_metadata?.full_name || null,
-    emailVerified: Boolean(currentSupabaseUser.email_confirmed_at),
+  if (currentSupabaseUser) {
+    return {
+      signedIn: Boolean(currentSupabaseUser.email_confirmed_at),
+      uid: currentSupabaseUser.id,
+      email: currentSupabaseUser.email || null,
+      displayName: currentSupabaseUser.user_metadata?.full_name || null,
+      photoURL: null,
+      emailVerified: Boolean(currentSupabaseUser.email_confirmed_at),
+    };
+  }
+  return {
+    signedIn: Boolean(u && u.emailVerified),
+    uid: u?.uid || null,
+    email: u?.email || null,
+    displayName: u?.displayName || null,
+    photoURL: u?.photoURL || null,
+    emailVerified: Boolean(u?.emailVerified),
   };
-  return { signedIn: Boolean(u && u.emailVerified), uid: u?.uid || null, email: u?.email || null, displayName: u?.displayName || null, emailVerified: Boolean(u?.emailVerified) };
 }
 
 async function getPreferredToken(): Promise<string> {
-  const { data } = await supabase?.auth.getSession() || { data: { session: null } };
+  const { data } = (await supabase?.auth.getSession()) || { data: { session: null } };
   return data.session?.access_token || (await getFreshIdToken()) || '';
 }
+
+function hasRemoteApiBase(): boolean {
+  return Boolean(typeof window !== 'undefined' && window.NAYRA_API_BASE && String(window.NAYRA_API_BASE).trim());
+}
+
 function resolveApiUrl(url: string): string {
-  return typeof window.NAYRA_RESOLVE_URL === 'function'
-    ? window.NAYRA_RESOLVE_URL(url)
-    : url;
+  return typeof window.NAYRA_RESOLVE_URL === 'function' ? window.NAYRA_RESOLVE_URL(url) : url;
 }
 
 async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  if (superAdminSync.getModerationState().blocked && url.includes('/api/assistant/')) {
+    return new Response(
+      JSON.stringify({ error: 'Account access restricted by Super Admin.' }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  // Embedded in-app backend: works standalone inside APK/browser with zero external deploy.
+  const isLocalApiPath =
+    typeof url === 'string' &&
+    (url.startsWith('/api/') || url.startsWith('/admin/'));
+  if (!hasRemoteApiBase() && isLocalApiPath) {
+    return localBackend.handleRequest(url, init);
+  }
+
   const token = await getPreferredToken();
   const headers = new Headers(init.headers || {});
   if (token) {
@@ -133,23 +233,41 @@ const cloudBridge: NayraCloudBridge = {
   getUserInfo() {
     return snapshotUser(currentUser);
   },
-  async signIn() { await signInWithGoogle(); },
+  getFirebaseConfigInfo() {
+    return {
+      projectId: FIREBASE_PROJECT_ID,
+      databaseId: SUPER_ADMIN_FIRESTORE_DATABASE_ID,
+    };
+  },
+  isEmbeddedBackend() {
+    return !hasRemoteApiBase();
+  },
+  async signIn() {
+    await signInWithGoogle();
+  },
   async signInEmail(email, password) {
-    if (!supabase) throw new Error('Supabase Auth is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    if (!supabase) {
+      throw new Error('Supabase Auth is not configured. Use Google Sign-In.');
+    }
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw error;
   },
   async signUpEmail(email, password) {
-    if (!supabase) throw new Error('Supabase Auth is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    if (!supabase) {
+      throw new Error('Supabase Auth is not configured. Use Google Sign-In.');
+    }
     const { error } = await supabase.auth.signUp({ email: email.trim(), password });
     if (error) throw error;
   },
   async signOut() {
+    superAdminSync.stopUserSession();
     syncManager.stop();
     await Promise.all([logOut().catch(() => {}), supabase?.auth.signOut().catch(() => {})]);
     currentSupabaseUser = null;
   },
-  async refreshCloudState() { if (currentSupabaseUser) await loadSupabaseState(); },
+  async refreshCloudState() {
+    if (currentSupabaseUser) await loadSupabaseState();
+  },
   async applyMutations(mutations) {
     if (!Array.isArray(mutations) || !mutations.length) return;
     if (currentSupabaseUser && supabase) await syncSupabaseMutations(mutations);
@@ -161,15 +279,40 @@ const cloudBridge: NayraCloudBridge = {
     return () => authListeners.delete(cb);
   },
   onCloudStatePatch(cb) {
-    const unsub = syncManager.onStatePatch(cb); supabaseStateListeners.add(cb);
-    return () => { unsub(); supabaseStateListeners.delete(cb); };
+    const unsub = syncManager.onStatePatch(cb);
+    supabaseStateListeners.add(cb);
+    return () => {
+      unsub();
+      supabaseStateListeners.delete(cb);
+    };
   },
   onBridgeEvent(cb) {
     bridgeListeners.add(cb);
     return () => bridgeListeners.delete(cb);
   },
+  getModerationState() {
+    return superAdminSync.getModerationState();
+  },
+  onModerationChange(cb) {
+    return superAdminSync.onModerationChange(cb);
+  },
+  getInboxMessages() {
+    return superAdminSync.getInboxMessages();
+  },
+  onInboxChange(cb) {
+    return superAdminSync.onInboxChange(cb);
+  },
+  async markInboxMessageRead(messageId) {
+    await superAdminSync.markInboxMessageRead(messageId);
+  },
+  getAnnouncements() {
+    return superAdminSync.getAnnouncements();
+  },
+  onAnnouncementsChange(cb) {
+    return superAdminSync.onAnnouncementsChange(cb);
+  },
   reconnectBridge() {
-    bridgeSocket.reconnect();
+    if (hasRemoteApiBase()) bridgeSocket.reconnect();
   },
   async startLiveVoice(callbacks) {
     const token = await getPreferredToken();
@@ -192,6 +335,7 @@ declare global {
     NAYRA_CLOUD?: NayraCloudBridge;
     NAYRA_API_BASE?: string;
     NAYRA_WS_BASE?: string;
+    NAYRA_BACKEND_READY?: boolean;
     NAYRA_RESOLVE_URL?: (url: string) => string;
     NAYRA_HYPNOSIS?: {
       IDLE_MOODS: typeof IDLE_MOODS;
@@ -203,6 +347,7 @@ declare global {
 }
 
 window.NAYRA_CLOUD = cloudBridge;
+window.NAYRA_BACKEND_READY = true;
 window.NAYRA_HYPNOSIS = {
   IDLE_MOODS,
   computeGoldenBreath,
@@ -211,6 +356,8 @@ window.NAYRA_HYPNOSIS = {
 };
 
 testFirestoreConnection().catch(() => {});
+completeGoogleRedirectSignIn().catch(() => {});
+superAdminSync.startAnnouncementsListener();
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
@@ -225,37 +372,64 @@ onAuthStateChanged(auth, async (user) => {
 
   if (user && user.emailVerified) {
     try {
+      await superAdminSync.startForUser(user);
+    } catch {
+      // ignore if offline
+    }
+    try {
       await syncManager.start(user.uid);
     } catch {
       // ignore if offline
     }
-    bridgeSocket.reconnect();
+    if (hasRemoteApiBase()) bridgeSocket.reconnect();
   } else {
+    superAdminSync.stopUserSession();
     syncManager.stop();
   }
 });
 
-bridgeSocket.connect(getPreferredToken, (ev) => {
-  for (const cb of bridgeListeners) {
-    try {
-      cb(ev);
-    } catch {
-      // ignore
+if (hasRemoteApiBase()) {
+  bridgeSocket.connect(getPreferredToken, (ev) => {
+    for (const cb of bridgeListeners) {
+      try {
+        cb(ev);
+      } catch {
+        // ignore
+      }
     }
-  }
-});
+  });
+}
 
 window.dispatchEvent(new CustomEvent('nayra:cloud-ready', { detail: cloudBridge }));
 
 if (supabase) {
-  supabase.auth.getSession().then(({ data }) => {
-    currentSupabaseUser = data.session?.user || null;
-    if (currentSupabaseUser) void loadSupabaseState();
-    for (const cb of authListeners) { try { cb(snapshotUser(currentUser)); } catch {} }
-  }).catch(() => {});
+  supabase.auth
+    .getSession()
+    .then(({ data }) => {
+      currentSupabaseUser = data.session?.user || null;
+      if (currentSupabaseUser) void loadSupabaseState();
+      for (const cb of authListeners) {
+        try {
+          cb(snapshotUser(currentUser));
+        } catch {
+          // ignore
+        }
+      }
+    })
+    .catch(() => {});
   supabase.auth.onAuthStateChange((_event, session) => {
     currentSupabaseUser = session?.user || null;
-    if (currentSupabaseUser) { syncManager.stop(); bridgeSocket.reconnect(); void loadSupabaseState(); }
-    for (const cb of authListeners) { try { cb(snapshotUser(currentUser)); } catch {} }
+    if (currentSupabaseUser) {
+      syncManager.stop();
+      if (hasRemoteApiBase()) bridgeSocket.reconnect();
+      void loadSupabaseState();
+    }
+    for (const cb of authListeners) {
+      try {
+        cb(snapshotUser(currentUser));
+      } catch {
+        // ignore
+      }
+    }
   });
 }

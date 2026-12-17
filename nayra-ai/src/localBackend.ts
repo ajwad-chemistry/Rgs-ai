@@ -1,0 +1,1092 @@
+/**
+ * In-App Embedded AURA AI Backend Engine.
+ *
+ * Runs directly inside the Android WebView / browser with zero external server
+ * deployment required: persists Zoya profile, 7 modes, Yaaddasht memories,
+ * tasks, chat history, 5 Gemini key slots, and 12 AI provider keys locally,
+ * and calls configured AI providers directly over HTTPS with failover.
+ */
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface LocalProviderDef {
+  id: string;
+  name: string;
+  baseUrl: string;
+  style: 'gemini' | 'openai' | 'anthropic';
+  defaultModel: string;
+  keyUrl: string;
+  isFree: boolean;
+  note: string;
+}
+
+export const LOCAL_PROVIDERS: LocalProviderDef[] = [
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    style: 'gemini',
+    defaultModel: 'gemini-2.5-flash',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    isFree: true,
+    note: '5 personal key slots supported directly in-app',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    style: 'openai',
+    defaultModel: 'llama-3.3-70b-versatile',
+    keyUrl: 'https://console.groq.com/keys',
+    isFree: true,
+    note: 'Ultra-fast free tier Llama inference',
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    style: 'openai',
+    defaultModel: 'llama-3.3-70b',
+    keyUrl: 'https://cloud.cerebras.ai',
+    isFree: true,
+    note: 'High daily free cap, ultra-low latency',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    style: 'openai',
+    defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
+    keyUrl: 'https://openrouter.ai/keys',
+    isFree: true,
+    note: 'Multi-model router with free models',
+  },
+  {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    style: 'openai',
+    defaultModel: 'meta/llama-3.3-70b-instruct',
+    keyUrl: 'https://build.nvidia.com',
+    isFree: true,
+    note: 'Free developer credits on NIM',
+  },
+  {
+    id: 'github',
+    name: 'GitHub Models',
+    baseUrl: 'https://models.inference.ai.azure.com',
+    style: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    keyUrl: 'https://github.com/marketplace/models',
+    isFree: true,
+    note: 'Use a GitHub PAT with models scope',
+  },
+  {
+    id: 'sambanova',
+    name: 'SambaNova',
+    baseUrl: 'https://api.sambanova.ai/v1',
+    style: 'openai',
+    defaultModel: 'Meta-Llama-3.3-70B-Instruct',
+    keyUrl: 'https://cloud.sambanova.ai',
+    isFree: true,
+    note: 'Fast free Llama inference',
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI',
+    baseUrl: 'https://api.mistral.ai/v1',
+    style: 'openai',
+    defaultModel: 'mistral-small-latest',
+    keyUrl: 'https://console.mistral.ai/api-keys',
+    isFree: true,
+    note: 'Free experiment tier available',
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    style: 'openai',
+    defaultModel: 'deepseek-chat',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+    isFree: false,
+    note: 'DeepSeek V3 / R1 API',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    style: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    isFree: false,
+    note: 'GPT-4o / GPT-4.1 models',
+  },
+  {
+    id: 'claude',
+    name: 'Anthropic Claude',
+    baseUrl: 'https://api.anthropic.com/v1',
+    style: 'anthropic',
+    defaultModel: 'claude-3-5-sonnet-latest',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    isFree: false,
+    note: 'Claude Sonnet / Haiku',
+  },
+  {
+    id: 'custom',
+    name: 'Custom OpenAI API',
+    baseUrl: '',
+    style: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    keyUrl: '',
+    isFree: true,
+    note: 'Any HTTPS OpenAI-compatible endpoint',
+  },
+];
+
+const ZOYA_MODE_STYLES: Record<string, string> = {
+  normal: 'Warm, friendly, concise Hinglish by default; adapts naturally to Urdu or English.',
+  dost: 'Close-friend dost tone with warm playful teasing in Hinglish/Roman Urdu; respectful.',
+  professional: 'Composed, precise, structured, crisp; minimal slang.',
+  study: 'Patient tutor; explains step-by-step and checks understanding.',
+  technical: 'Exact, engineering-first, includes concrete steps and trade-offs.',
+  serious: 'Brief, direct, calm, no jokes; safety and accuracy first.',
+  funny: 'Light clever humor and warmth without losing clarity or respect.',
+};
+
+const STORE_KEY = 'aura_embedded_store_v1';
+const SECRET_PATTERN =
+  /\b(password|passcode|otp|pin|cvv|secret\s*key|api\s*key|bearer|sk-[a-z0-9]{12,}|aiza[0-9a-z_-]{16,})\b/i;
+
+export interface LocalStoreState {
+  profile: {
+    assistantName: string;
+    bossName: string;
+    character: string;
+    personality: 'girlfriend' | 'jarvis_pro' | 'boyfriend';
+    personalityNames: { girlfriend: string; jarvis_pro: string; boyfriend: string };
+    auraMode: string;
+    persona: string;
+    mood: string;
+    language: string;
+    voiceName: string;
+    autoMemory: boolean;
+    drivingMode: boolean;
+    drivingAutoReply: string;
+    proactiveMode: boolean;
+    wakeWordEnabled: boolean;
+    customInstructions: string;
+    primaryProviderId: string;
+  };
+  geminiActiveSlot: number;
+  geminiSlots: Record<string, string>;
+  providerKeys: Record<string, string>;
+  providerPrefs: Record<string, { enabled: boolean; model: string; customBaseUrl?: string }>;
+  memories: Array<{
+    id: string;
+    title: string;
+    detail: string;
+    category: string;
+    source: string;
+    key: string;
+    createdAt: number;
+    updatedAt: number;
+  }>;
+  tasks: Array<{
+    id: string;
+    title: string;
+    dueAt: number;
+    kind: string;
+    status: 'pending' | 'done';
+    createdAt: number;
+    updatedAt: number;
+  }>;
+  chatHistory: Array<{
+    id: string;
+    role: 'user' | 'model';
+    text: string;
+    provider?: string;
+    createdAt: number;
+  }>;
+  agentJobs: Array<{
+    id: string;
+    goal: string;
+    status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+    steps: Array<{ title: string; status: string }>;
+    result: string;
+    error?: string;
+    createdAt: number;
+    updatedAt: number;
+  }>;
+  usage: {
+    date: string;
+    requests: number;
+    estimatedTokens: number;
+    dailyRequestLimit: number;
+    dailyTokenLimit: number;
+    dailyCostLimitUsd: number;
+  };
+}
+
+function defaultStore(): LocalStoreState {
+  const providerPrefs: LocalStoreState['providerPrefs'] = {};
+  for (const p of LOCAL_PROVIDERS) {
+    providerPrefs[p.id] = { enabled: p.id === 'gemini' || p.id === 'groq', model: p.defaultModel };
+  }
+  return {
+    profile: {
+      assistantName: 'Zoya',
+      bossName: 'Boss',
+      character: 'nayra',
+      personality: 'girlfriend',
+      personalityNames: {
+        girlfriend: 'ZOYA · WARM',
+        jarvis_pro: 'ZOYA · PRO',
+        boyfriend: 'ZOYA · DOST',
+      },
+      auraMode: 'normal',
+      persona: 'calm',
+      mood: 'happy',
+      language: 'hinglish',
+      voiceName: 'Kore',
+      autoMemory: true,
+      drivingMode: false,
+      drivingAutoReply: '',
+      proactiveMode: true,
+      wakeWordEnabled: false,
+      customInstructions: '',
+      primaryProviderId: 'gemini',
+    },
+    geminiActiveSlot: 1,
+    geminiSlots: { '1': '', '2': '', '3': '', '4': '', '5': '' },
+    providerKeys: {},
+    providerPrefs,
+    memories: [],
+    tasks: [],
+    chatHistory: [],
+    agentJobs: [],
+    usage: {
+      date: new Date().toISOString().slice(0, 10),
+      requests: 0,
+      estimatedTokens: 0,
+      dailyRequestLimit: 500,
+      dailyTokenLimit: 500000,
+      dailyCostLimitUsd: 10,
+    },
+  };
+}
+
+export function maskSecretKey(raw: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 8) return `${clean.slice(0, 2)}••••`;
+  return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+}
+
+function cleanApiKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^Bearer\s+/i, '')
+    .trim();
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function getBrowserStorage(): StorageLike {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+}
+
+export class LocalEmbeddedBackend {
+  private storage: StorageLike;
+  private fetchImpl: typeof fetch;
+  private onActivity?: () => void;
+
+  constructor(options?: {
+    storage?: StorageLike;
+    fetchImpl?: typeof fetch;
+    onActivity?: () => void;
+  }) {
+    this.storage = options?.storage || getBrowserStorage();
+    this.fetchImpl = options?.fetchImpl || ((...args) => fetch(...args));
+    this.onActivity = options?.onActivity;
+  }
+
+  loadStore(): LocalStoreState {
+    const base = defaultStore();
+    try {
+      const raw = this.storage.getItem(STORE_KEY);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw) as Partial<LocalStoreState>;
+      return {
+        ...base,
+        ...parsed,
+        profile: { ...base.profile, ...(parsed.profile || {}) },
+        geminiSlots: { ...base.geminiSlots, ...(parsed.geminiSlots || {}) },
+        providerKeys: { ...(parsed.providerKeys || {}) },
+        providerPrefs: { ...base.providerPrefs, ...(parsed.providerPrefs || {}) },
+        memories: Array.isArray(parsed.memories) ? parsed.memories : [],
+        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+        chatHistory: Array.isArray(parsed.chatHistory) ? parsed.chatHistory : [],
+        agentJobs: Array.isArray(parsed.agentJobs) ? parsed.agentJobs : [],
+        usage: { ...base.usage, ...(parsed.usage || {}) },
+      };
+    } catch {
+      return base;
+    }
+  }
+
+  saveStore(store: LocalStoreState) {
+    try {
+      this.storage.setItem(STORE_KEY, JSON.stringify(store));
+    } catch {
+      // ignore storage quota errors cleanly
+    }
+  }
+
+  private getEffectiveGeminiKey(store: LocalStoreState): string {
+    const active = String(store.geminiActiveSlot || 1);
+    const activeKey = cleanApiKey(store.geminiSlots[active] || '');
+    if (activeKey) return activeKey;
+    for (const slot of ['1', '2', '3', '4', '5']) {
+      const k = cleanApiKey(store.geminiSlots[slot] || '');
+      if (k) return k;
+    }
+    return cleanApiKey(store.providerKeys.gemini || '');
+  }
+
+  private getKeyForProvider(store: LocalStoreState, providerId: string): string {
+    if (providerId === 'gemini') return this.getEffectiveGeminiKey(store);
+    return cleanApiKey(store.providerKeys[providerId] || '');
+  }
+
+  getGeminiSlotPublicList(store: LocalStoreState) {
+    const slots = [1, 2, 3, 4, 5].map((slot) => {
+      const key = cleanApiKey(store.geminiSlots[String(slot)] || '');
+      return {
+        slot,
+        hasKey: Boolean(key),
+        maskedKey: key ? maskSecretKey(key) : '',
+      };
+    });
+    return { activeSlot: store.geminiActiveSlot || 1, slots };
+  }
+
+  getProviderPublicList(store: LocalStoreState) {
+    return LOCAL_PROVIDERS.map((p) => {
+      const pref = store.providerPrefs[p.id] || { enabled: false, model: p.defaultModel };
+      const key = this.getKeyForProvider(store, p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        baseUrl: pref.customBaseUrl || p.baseUrl,
+        defaultModel: p.defaultModel,
+        model: pref.model || p.defaultModel,
+        enabled: Boolean(pref.enabled),
+        hasKey: Boolean(key),
+        maskedKey: key ? maskSecretKey(key) : '',
+        isFree: p.isFree,
+        serverManaged: false,
+        note: p.note,
+        keyUrl: p.keyUrl,
+        customBaseUrl: pref.customBaseUrl || '',
+      };
+    });
+  }
+
+  private buildSystemInstruction(store: LocalStoreState): string {
+    const mode = store.profile.auraMode || 'normal';
+    const modeStyle = ZOYA_MODE_STYLES[mode] || ZOYA_MODE_STYLES.normal;
+    const lang = store.profile.language || 'hinglish';
+    const memoryText = store.memories.length
+      ? store.memories
+          .slice(0, 12)
+          .map((m) => `- ${m.title}: ${m.detail}`)
+          .join('\n')
+      : 'No saved memories yet.';
+    const taskText = store.tasks.filter((t) => t.status === 'pending').length
+      ? store.tasks
+          .filter((t) => t.status === 'pending')
+          .slice(0, 8)
+          .map((t) => `- ${t.title}`)
+          .join('\n')
+      : 'No pending tasks.';
+
+    return [
+      'You are Zoya, the AI assistant of AURA AI ("Now Aura in Your Pocket."), created by Abdurrehman Sir.',
+      `Current mode: ${mode} (${modeStyle})`,
+      `Preferred language: ${lang}. Default to natural warm Hinglish when language is hinglish/auto, and match Urdu/English if the user uses it.`,
+      'Never invent or claim actions you did not execute. Be concise, practical, and helpful for voice and mobile chat.',
+      store.profile.customInstructions ? `User instructions: ${store.profile.customInstructions}` : '',
+      `Yaaddasht memories:\n${memoryText}`,
+      `Pending tasks:\n${taskText}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
+  private async callProvider(
+    store: LocalStoreState,
+    providerId: string,
+    messages: Array<{ role: 'user' | 'model'; text: string }>,
+    systemInstruction: string,
+    overrideModel?: string,
+  ): Promise<{ reply: string; model: string }> {
+    const meta = LOCAL_PROVIDERS.find((p) => p.id === providerId);
+    if (!meta) throw new Error(`Unknown provider: ${providerId}`);
+    const apiKey = this.getKeyForProvider(store, providerId);
+    if (!apiKey) throw new Error(`No API key set for ${meta.name}`);
+
+    const pref = store.providerPrefs[providerId] || { enabled: true, model: meta.defaultModel };
+    const model = (overrideModel || pref.model || meta.defaultModel).trim();
+    const baseUrl = (pref.customBaseUrl || meta.baseUrl).trim().replace(/\/+$/, '');
+    if (!baseUrl || !baseUrl.startsWith('https://')) {
+      throw new Error(`${meta.name} requires a valid HTTPS base URL.`);
+    }
+
+    if (meta.style === 'gemini') {
+      const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const contents = messages.map((m) => ({
+        role: m.role === 'model' ? 'model' : 'user',
+        parts: [{ text: m.text }],
+      }));
+      const resp = await this.fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        error?: { message?: string };
+      };
+      if (!resp.ok) {
+        throw new Error(data.error?.message || `Gemini HTTP ${resp.status}`);
+      }
+      const reply = (data.candidates?.[0]?.content?.parts || [])
+        .map((part) => part.text || '')
+        .join('')
+        .trim();
+      if (!reply) throw new Error('Gemini returned an empty response.');
+      return { reply, model };
+    }
+
+    if (meta.style === 'anthropic') {
+      const resp = await this.fetchImpl(`${baseUrl}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1024,
+          system: systemInstruction,
+          messages: messages.map((m) => ({
+            role: m.role === 'model' ? 'assistant' : 'user',
+            content: m.text,
+          })),
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        content?: Array<{ text?: string }>;
+        error?: { message?: string };
+      };
+      if (!resp.ok) {
+        throw new Error(data.error?.message || `Claude HTTP ${resp.status}`);
+      }
+      const reply = (data.content || [])
+        .map((c) => c.text || '')
+        .join('')
+        .trim();
+      if (!reply) throw new Error('Claude returned an empty response.');
+      return { reply, model };
+    }
+
+    // OpenAI-compatible chat/completions
+    const resp = await this.fetchImpl(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.7,
+        max_tokens: 1024,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          ...messages.map((m) => ({
+            role: m.role === 'model' ? 'assistant' : 'user',
+            content: m.text,
+          })),
+        ],
+      }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      error?: { message?: string };
+    };
+    if (!resp.ok) {
+      throw new Error(data.error?.message || `${meta.name} HTTP ${resp.status}`);
+    }
+    const reply = String(data.choices?.[0]?.message?.content || '').trim();
+    if (!reply) throw new Error(`${meta.name} returned an empty response.`);
+    return { reply, model };
+  }
+
+  private handleOfflineLocalSkill(
+    store: LocalStoreState,
+    message: string,
+  ): {
+    handled: boolean;
+    reply: string;
+    actions: Array<{ action: string; target?: string }>;
+    autoLearned: Array<{ title: string }>;
+  } | null {
+    const clean = message.trim();
+    const lower = clean.toLowerCase();
+
+    if (/^(turn\s+on\s+|on\s+)?(flashlight|torch)\s*(on|chalu|jalao)?$/i.test(clean) || /torch\s+on|flashlight\s+on/i.test(lower)) {
+      return { handled: true, reply: 'Flashlight on kar rahi hoon.', actions: [{ action: 'flashlight_on' }], autoLearned: [] };
+    }
+    if (/^(turn\s+off\s+|off\s+)?(flashlight|torch)\s*(off|band)?$/i.test(clean) || /torch\s+off|flashlight\s+off/i.test(lower)) {
+      return { handled: true, reply: 'Flashlight off kar di.', actions: [{ action: 'flashlight_off' }], autoLearned: [] };
+    }
+    if (/\bbattery\b/.test(lower)) {
+      return { handled: true, reply: 'Battery status check kar rahi hoon.', actions: [{ action: 'check_battery' }], autoLearned: [] };
+    }
+    if (/\b(open|kholo)\s+(settings|permissions|api)\b/i.test(lower)) {
+      return { handled: true, reply: 'Settings khol rahi hoon.', actions: [{ action: 'open_hub', target: 'config' }], autoLearned: [] };
+    }
+
+    const rememberMatch = /^(?:remember(?:\s+that)?|yaad\s+rakho(?:\s+ki)?)\s+(.+)$/i.exec(clean);
+    if (rememberMatch) {
+      const detail = rememberMatch[1].trim();
+      if (SECRET_PATTERN.test(detail)) {
+        return {
+          handled: true,
+          reply: 'Security ke liye main passwords, OTP, PIN ya API keys Yaaddasht memory mein save nahi karti.',
+          actions: [],
+          autoLearned: [],
+        };
+      }
+      const item = {
+        id: makeId('mem'),
+        title: detail.slice(0, 48),
+        detail: detail.slice(0, 380),
+        category: 'note',
+        source: 'manual',
+        key: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      store.memories.unshift(item);
+      store.memories = store.memories.slice(0, 500);
+      return {
+        handled: true,
+        reply: `Theek hai, maine Yaaddasht mein save kar liya: "${item.detail}".`,
+        actions: [],
+        autoLearned: [{ title: item.title }],
+      };
+    }
+
+    const remindMatch = /^(?:remind\s+me(?:\s+to)?|task(?:\s+add)?|yaad\s+dilana)\s+(.+)$/i.exec(clean);
+    if (remindMatch) {
+      const title = remindMatch[1].trim().slice(0, 140);
+      store.tasks.unshift({
+        id: makeId('task'),
+        title,
+        dueAt: Date.now() + 30 * 60 * 1000,
+        kind: 'reminder',
+        status: 'pending',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      store.tasks = store.tasks.slice(0, 200);
+      return {
+        handled: true,
+        reply: `Task add kar diya: "${title}" (30 minutes baad reminder).`,
+        actions: [],
+        autoLearned: [],
+      };
+    }
+
+    if (/\b(what time|time kya|kitne baje|aaj ki date|today'?s date)\b/i.test(lower)) {
+      const now = new Date();
+      return {
+        handled: true,
+        reply: `Abhi ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ho rahe hain (${now.toLocaleDateString()}).`,
+        actions: [],
+        autoLearned: [],
+      };
+    }
+
+    return null;
+  }
+
+  async handleRequest(rawUrl: string, init: RequestInit = {}): Promise<Response> {
+    const urlPath = rawUrl.split('?')[0].replace(/^https?:\/\/[^/]+/, '');
+    const method = (init.method || 'GET').toUpperCase();
+    let body: Record<string, any> = {};
+    if (typeof init.body === 'string' && init.body.trim()) {
+      try {
+        body = JSON.parse(init.body) as Record<string, any>;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
+      }
+    }
+
+    const store = this.loadStore();
+
+    // Health
+    if (urlPath === '/admin/health' || urlPath === '/api/aura/health') {
+      return jsonResponse({ status: 'ok', embedded: true, app: 'AURA AI' });
+    }
+
+    // State & Profile
+    if (urlPath === '/api/maya/state' && method === 'GET') {
+      return jsonResponse({
+        profile: store.profile,
+        providers: this.getProviderPublicList(store),
+        memories: store.memories,
+        tasks: store.tasks,
+        chatHistory: store.chatHistory,
+        devices: [],
+        macros: [],
+        missions: [],
+        journal: [],
+        leads: [],
+        relay: [],
+      });
+    }
+
+    if (urlPath === '/api/maya/profile' && method === 'PATCH') {
+      const allowedKeys = [
+        'assistantName',
+        'bossName',
+        'personality',
+        'personalityNames',
+        'auraMode',
+        'voiceName',
+        'language',
+        'wakeWordEnabled',
+        'customInstructions',
+        'primaryProviderId',
+        'autoMemory',
+        'proactiveMode',
+      ] as const;
+      for (const k of allowedKeys) {
+        if (body[k] !== undefined) {
+          (store.profile as Record<string, unknown>)[k] = body[k];
+        }
+      }
+      this.saveStore(store);
+      return jsonResponse({ profile: store.profile });
+    }
+
+    if (urlPath === '/api/maya/history' && method === 'DELETE') {
+      store.chatHistory = [];
+      this.saveStore(store);
+      return jsonResponse({ ok: true });
+    }
+
+    // Memories
+    if (urlPath === '/api/maya/memories' && method === 'POST') {
+      const detail = String(body.detail || body.title || '').trim();
+      if (!detail) return jsonResponse({ error: 'Memory text required.' }, 400);
+      if (SECRET_PATTERN.test(detail)) {
+        return jsonResponse({ error: 'Secrets cannot be stored in memory.' }, 400);
+      }
+      store.memories.unshift({
+        id: makeId('mem'),
+        title: String(body.title || detail.slice(0, 48)).trim(),
+        detail: detail.slice(0, 400),
+        category: String(body.category || 'note'),
+        source: 'manual',
+        key: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      this.saveStore(store);
+      return jsonResponse({ memories: store.memories });
+    }
+
+    const memDelMatch = /^\/api\/maya\/memories\/([^/]+)$/.exec(urlPath);
+    if (memDelMatch && method === 'DELETE') {
+      store.memories = store.memories.filter((m) => m.id !== decodeURIComponent(memDelMatch[1]));
+      this.saveStore(store);
+      return jsonResponse({ memories: store.memories });
+    }
+
+    // Tasks
+    if (urlPath === '/api/maya/tasks' && method === 'POST') {
+      const title = String(body.title || '').trim().slice(0, 140);
+      if (!title) return jsonResponse({ error: 'Task title required.' }, 400);
+      store.tasks.unshift({
+        id: makeId('task'),
+        title,
+        dueAt: Number(body.dueAt) || Date.now() + 1800_000,
+        kind: String(body.kind || 'reminder'),
+        status: 'pending',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      this.saveStore(store);
+      return jsonResponse({ tasks: store.tasks });
+    }
+
+    const taskMatch = /^\/api\/maya\/tasks\/([^/]+)$/.exec(urlPath);
+    if (taskMatch) {
+      const id = decodeURIComponent(taskMatch[1]);
+      if (method === 'PATCH') {
+        store.tasks = store.tasks.map((t) =>
+          t.id === id
+            ? { ...t, ...(body.status ? { status: body.status } : {}), updatedAt: Date.now() }
+            : t,
+        );
+        this.saveStore(store);
+        return jsonResponse({ tasks: store.tasks });
+      }
+      if (method === 'DELETE') {
+        store.tasks = store.tasks.filter((t) => t.id !== id);
+        this.saveStore(store);
+        return jsonResponse({ tasks: store.tasks });
+      }
+    }
+
+    // Gemini 5 key slots
+    if (urlPath === '/api/providers/gemini/keys' && method === 'GET') {
+      return jsonResponse(this.getGeminiSlotPublicList(store));
+    }
+
+    if (urlPath === '/api/providers/gemini/keys/active' && method === 'PATCH') {
+      const slot = Number(body.slot);
+      if (!Number.isInteger(slot) || slot < 1 || slot > 5) {
+        return jsonResponse({ error: 'Slot must be between 1 and 5.' }, 400);
+      }
+      store.geminiActiveSlot = slot;
+      this.saveStore(store);
+      return jsonResponse({
+        ...this.getGeminiSlotPublicList(store),
+        providers: this.getProviderPublicList(store),
+      });
+    }
+
+    const geminiSlotMatch = /^\/api\/providers\/gemini\/keys\/([1-5])$/.exec(urlPath);
+    if (geminiSlotMatch) {
+      const slot = geminiSlotMatch[1];
+      if (method === 'PUT') {
+        const key = cleanApiKey(String(body.key || ''));
+        if (key.length < 10) {
+          return jsonResponse({ error: 'Valid Gemini API key required (min 10 chars).' }, 400);
+        }
+        store.geminiSlots[slot] = key;
+        store.geminiActiveSlot = Number(slot);
+        store.providerPrefs.gemini = {
+          ...(store.providerPrefs.gemini || { model: 'gemini-2.5-flash' }),
+          enabled: true,
+        };
+        this.saveStore(store);
+        return jsonResponse({
+          ...this.getGeminiSlotPublicList(store),
+          providers: this.getProviderPublicList(store),
+        });
+      }
+      if (method === 'DELETE') {
+        store.geminiSlots[slot] = '';
+        this.saveStore(store);
+        return jsonResponse({
+          ...this.getGeminiSlotPublicList(store),
+          providers: this.getProviderPublicList(store),
+        });
+      }
+    }
+
+    // Providers list & prefs
+    if (urlPath === '/api/providers' && method === 'GET') {
+      return jsonResponse({ providers: this.getProviderPublicList(store) });
+    }
+
+    if (urlPath === '/api/providers/prefs' && method === 'PATCH') {
+      if (typeof body.primaryProviderId === 'string' && LOCAL_PROVIDERS.some((p) => p.id === body.primaryProviderId)) {
+        store.profile.primaryProviderId = body.primaryProviderId;
+      }
+      if (body.prefs && typeof body.prefs === 'object') {
+        for (const [pid, patch] of Object.entries(body.prefs as Record<string, any>)) {
+          if (!LOCAL_PROVIDERS.some((p) => p.id === pid)) continue;
+          const prev = store.providerPrefs[pid] || { enabled: false, model: '' };
+          store.providerPrefs[pid] = {
+            enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : prev.enabled,
+            model: typeof patch.model === 'string' && patch.model.trim() ? patch.model.trim() : prev.model,
+            ...(typeof patch.customBaseUrl === 'string'
+              ? { customBaseUrl: patch.customBaseUrl.trim() }
+              : prev.customBaseUrl
+                ? { customBaseUrl: prev.customBaseUrl }
+                : {}),
+          };
+        }
+      }
+      this.saveStore(store);
+      return jsonResponse({
+        primaryProviderId: store.profile.primaryProviderId,
+        providers: this.getProviderPublicList(store),
+      });
+    }
+
+    const provKeyMatch = /^\/api\/providers\/([^/]+)\/key$/.exec(urlPath);
+    if (provKeyMatch) {
+      const pid = decodeURIComponent(provKeyMatch[1]);
+      if (!LOCAL_PROVIDERS.some((p) => p.id === pid)) {
+        return jsonResponse({ error: 'Unknown provider.' }, 404);
+      }
+      if (method === 'POST') {
+        const key = cleanApiKey(String(body.apiKey || body.key || ''));
+        if (key.length < 8) {
+          return jsonResponse({ error: 'Valid API key required.' }, 400);
+        }
+        if (pid === 'gemini') {
+          store.geminiSlots[String(store.geminiActiveSlot || 1)] = key;
+        } else {
+          store.providerKeys[pid] = key;
+        }
+        store.providerPrefs[pid] = {
+          ...(store.providerPrefs[pid] || { model: LOCAL_PROVIDERS.find((p) => p.id === pid)!.defaultModel }),
+          enabled: true,
+        };
+        if (typeof body.customBaseUrl === 'string' && body.customBaseUrl.trim()) {
+          store.providerPrefs[pid].customBaseUrl = body.customBaseUrl.trim();
+        }
+        this.saveStore(store);
+        return jsonResponse({ providers: this.getProviderPublicList(store) });
+      }
+      if (method === 'DELETE') {
+        if (pid === 'gemini') {
+          store.geminiSlots[String(store.geminiActiveSlot || 1)] = '';
+        } else {
+          delete store.providerKeys[pid];
+        }
+        this.saveStore(store);
+        return jsonResponse({ providers: this.getProviderPublicList(store) });
+      }
+    }
+
+    const provModelsMatch = /^\/api\/providers\/([^/]+)\/models$/.exec(urlPath);
+    if (provModelsMatch && method === 'GET') {
+      const pid = decodeURIComponent(provModelsMatch[1]);
+      const meta = LOCAL_PROVIDERS.find((p) => p.id === pid);
+      if (!meta) return jsonResponse({ error: 'Unknown provider.' }, 404);
+      const apiKey = this.getKeyForProvider(store, pid);
+      if (!apiKey) {
+        return jsonResponse({ error: `Save ${meta.name} API key first.` }, 400);
+      }
+      const pref = store.providerPrefs[pid];
+      const baseUrl = (pref?.customBaseUrl || meta.baseUrl).trim().replace(/\/+$/, '');
+      if (!baseUrl.startsWith('https://')) {
+        return jsonResponse({ error: 'Valid HTTPS base URL required.' }, 400);
+      }
+      try {
+        if (meta.style === 'gemini') {
+          const r = await this.fetchImpl(`${baseUrl}/models?key=${encodeURIComponent(apiKey)}`);
+          const d = (await r.json().catch(() => ({}))) as {
+            models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+            error?: { message?: string };
+          };
+          if (!r.ok) return jsonResponse({ error: d.error?.message || `HTTP ${r.status}` }, r.status);
+          const models = (d.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+            .map((m) => String(m.name || '').replace(/^models\//, ''))
+            .filter(Boolean);
+          return jsonResponse({ models: models.length ? models : [meta.defaultModel] });
+        }
+        if (meta.style === 'anthropic') {
+          return jsonResponse({
+            models: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest'],
+          });
+        }
+        const r = await this.fetchImpl(`${baseUrl}/models`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+        const d = (await r.json().catch(() => ({}))) as {
+          data?: Array<{ id?: string }>;
+          error?: { message?: string };
+        };
+        if (!r.ok) return jsonResponse({ error: d.error?.message || `HTTP ${r.status}` }, r.status);
+        const models = (d.data || []).map((m) => String(m.id || '')).filter(Boolean).slice(0, 40);
+        return jsonResponse({ models: models.length ? models : [meta.defaultModel] });
+      } catch (err) {
+        return jsonResponse({ error: err instanceof Error ? err.message : 'Network error' }, 502);
+      }
+    }
+
+    const provTestMatch = /^\/api\/providers\/([^/]+)\/test$/.exec(urlPath);
+    if (provTestMatch && method === 'POST') {
+      const pid = decodeURIComponent(provTestMatch[1]);
+      const started = Date.now();
+      try {
+        const res = await this.callProvider(
+          store,
+          pid,
+          [{ role: 'user', text: 'Reply with OK only.' }],
+          'Reply with OK only.',
+          typeof body.model === 'string' ? body.model : undefined,
+        );
+        return jsonResponse({ ok: true, provider: pid, model: res.model, latencyMs: Date.now() - started });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err instanceof Error ? err.message : 'Test failed' }, 400);
+      }
+    }
+
+    // Chat endpoint (in-app AI + local fallback)
+    if (urlPath === '/api/assistant/chat' && method === 'POST') {
+      const message = String(body.message || '').trim();
+      if (!message) return jsonResponse({ error: 'Message is empty.' }, 400);
+
+      const history = Array.isArray(body.history)
+        ? (body.history as Array<{ role: 'user' | 'model'; text: string }>).slice(-8)
+        : [];
+      const conversation = [...history, { role: 'user' as const, text: message }];
+
+      const localSkill = this.handleOfflineLocalSkill(store, message);
+      let reply = '';
+      let providerName = 'Zoya Offline';
+      let actions: Array<{ action: string; target?: string }> = [];
+      let autoLearned: Array<{ title: string }> = [];
+
+      if (localSkill) {
+        reply = localSkill.reply;
+        actions = localSkill.actions;
+        autoLearned = localSkill.autoLearned;
+      } else {
+        const orderedIds = [
+          store.profile.primaryProviderId,
+          ...LOCAL_PROVIDERS.filter((p) => store.providerPrefs[p.id]?.enabled).map((p) => p.id),
+          ...LOCAL_PROVIDERS.map((p) => p.id),
+        ].filter((id, idx, arr) => id && arr.indexOf(id) === idx);
+
+        const keyedOrder = orderedIds.filter((id) => Boolean(this.getKeyForProvider(store, id)));
+        const sysPrompt = this.buildSystemInstruction(store);
+
+        if (keyedOrder.length === 0) {
+          if (/^(hi|hello|hey|salam|assalam|kaise ho|kaisi ho|who are you|tum kaun ho)/i.test(message)) {
+            reply =
+              'Assalam-o-Alaikum! Main Zoya hoon, AURA AI se. Abhi mera offline mode chal raha hai — full smart AI chat ke liye Settings → API & AI mein apni free Gemini ya Groq API key save karein!';
+          } else {
+            reply =
+              'Main sun rahi hoon, lekin abhi koi AI API key saved nahi hai. Settings → API & AI tab mein apni free Gemini ya Groq key save karein — uske bina bhi main reminders ("remind me ..."), memory ("remember ...") aur flashlight/battery commands chala sakti hoon.';
+          }
+        } else {
+          let lastErr = '';
+          for (const pid of keyedOrder) {
+            try {
+              const out = await this.callProvider(store, pid, conversation, sysPrompt);
+              reply = out.reply;
+              providerName = `${LOCAL_PROVIDERS.find((p) => p.id === pid)?.name || pid} (${out.model})`;
+              break;
+            } catch (err) {
+              lastErr = err instanceof Error ? err.message : String(err);
+            }
+          }
+          if (!reply) {
+            return jsonResponse(
+              { error: `AI provider error: ${lastErr || 'Check your API key in Settings → API & AI.'}` },
+              502,
+            );
+          }
+        }
+      }
+
+      store.chatHistory.push({ id: makeId('msg'), role: 'user', text: message, createdAt: Date.now() });
+      store.chatHistory.push({
+        id: makeId('msg'),
+        role: 'model',
+        text: reply,
+        provider: providerName,
+        createdAt: Date.now(),
+      });
+      store.chatHistory = store.chatHistory.slice(-60);
+      store.usage.requests += 1;
+      store.usage.estimatedTokens += Math.ceil((message.length + reply.length) / 3);
+      this.saveStore(store);
+      this.onActivity?.();
+
+      return jsonResponse({
+        reply,
+        providerName,
+        actions,
+        autoLearned,
+        state: {
+          profile: store.profile,
+          memories: store.memories,
+          tasks: store.tasks,
+        },
+      });
+    }
+
+    // Agent queue lightweight local handlers (no 404 clutter)
+    if (urlPath === '/api/agent/jobs' && method === 'GET') {
+      return jsonResponse({ jobs: store.agentJobs, usage: store.usage });
+    }
+    if (urlPath === '/api/agent/jobs' && method === 'POST') {
+      const goal = String(body.goal || '').trim();
+      if (goal.length < 3) return jsonResponse({ error: 'Goal too short.' }, 400);
+      const job = {
+        id: makeId('job'),
+        goal,
+        status: 'queued' as const,
+        steps: [{ title: 'Stored locally in AURA app', status: 'done' }],
+        result: 'Saved locally inside AURA AI.',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      store.agentJobs.unshift(job);
+      this.saveStore(store);
+      return jsonResponse({ job, jobs: store.agentJobs });
+    }
+    if (urlPath === '/api/agent/limits' && method === 'PATCH') {
+      if (body.dailyRequestLimit) store.usage.dailyRequestLimit = Number(body.dailyRequestLimit);
+      if (body.dailyTokenLimit) store.usage.dailyTokenLimit = Number(body.dailyTokenLimit);
+      if (body.dailyCostLimitUsd !== undefined) store.usage.dailyCostLimitUsd = Number(body.dailyCostLimitUsd);
+      this.saveStore(store);
+      return jsonResponse({ usage: store.usage });
+    }
+
+    if (urlPath === '/api/admin/overview' && method === 'GET') {
+      return jsonResponse({ error: 'Super Admin diagnostics run in the AURA Super Admin Panel.' }, 403);
+    }
+
+    if (urlPath === '/api/assistant/speak' && method === 'POST') {
+      // Let WebView use native Android TextToSpeech cleanly with zero network error
+      return jsonResponse({ useNativeTts: true }, 200);
+    }
+
+    return jsonResponse({ error: `Local route not handled: ${urlPath}` }, 404);
+  }
+}
