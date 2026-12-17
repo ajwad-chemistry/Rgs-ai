@@ -40,6 +40,7 @@ export class SuperAdminSyncManager {
   private suspendRecheckTimer: number | null = null;
   private lastDocData: Record<string, unknown> | null = null;
   private lastActivityTouchMs = 0;
+  private userProfileSynced = false;
 
   private moderation: ModerationState = { ...DEFAULT_MODERATION };
   private messages: InboxMessageItem[] = [];
@@ -148,6 +149,7 @@ export class SuperAdminSyncManager {
     this.unsubscribers = [];
     this.uid = null;
     this.lastDocData = null;
+    this.userProfileSynced = false;
     this.emitModeration({ ...DEFAULT_MODERATION });
     this.emitInbox([]);
   }
@@ -229,6 +231,7 @@ export class SuperAdminSyncManager {
     } else {
       await updateDoc(userRef, buildSuperAdminUserUpdatePayload(identity, serverTimestamp()));
     }
+    this.userProfileSynced = true;
     this.lastActivityTouchMs = Date.now();
   }
 
@@ -324,6 +327,14 @@ export class SuperAdminSyncManager {
   async touchActivity(): Promise<void> {
     const user = auth.currentUser;
     if (!user || !user.emailVerified) return;
+    if (!this.userProfileSynced) {
+      try {
+        await this.syncUserOnSignIn(user);
+      } catch {
+        // retry on next activity if still offline
+      }
+      return;
+    }
     const now = Date.now();
     if (now - this.lastActivityTouchMs < 30_000) return;
     this.lastActivityTouchMs = now;

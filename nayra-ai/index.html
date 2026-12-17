@@ -6908,10 +6908,19 @@
         mayaCtrl.refresh();
       }
 
+      let userBypassedGateForSetup = false;
+
       function closeMayaDrawer() {
         mayaDrawer.classList.remove('open');
         mayaDrawer.setAttribute('aria-hidden', 'true');
         hubBtn.setAttribute('aria-expanded', 'false');
+        if (userBypassedGateForSetup && window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUserInfo) {
+          const info = window.NAYRA_CLOUD.getUserInfo();
+          if (!info.signedIn || !info.emailVerified) {
+            userBypassedGateForSetup = false;
+            if (typeof syncAuthGateAndAccountUI === 'function') syncAuthGateAndAccountUI(info);
+          }
+        }
       }
 
       // Android / Web Hardware Device Action Dispatcher
@@ -7730,8 +7739,6 @@
         localStorage.setItem('nayra_live_ws', String(next));
         mayaCtrl.renderAll();
       });
-
-      let userBypassedGateForSetup = false;
 
       function syncAuthGateAndAccountUI(info) {
         const lbl = document.getElementById('cloud-user-label');

@@ -60,6 +60,7 @@ import {
   ZOYA_PERSONA_META,
   buildZoyaInstruction,
   detectLanguage,
+  incrementUserUsageCounter,
   isAuraMode,
   normalizeAuraMode,
   type AuraTask,
@@ -2414,6 +2415,11 @@ async function startServer() {
       autoLearned,
     });
 
+    void incrementUserUsageCounter(actor.uid, 'aiUsageCount', 1);
+    if (toolEvents.length > 0) {
+      void incrementUserUsageCounter(actor.uid, 'toolExecutionCount', toolEvents.length);
+    }
+
     res.json({
       reply,
       providerId: usedProviderId,
@@ -2601,6 +2607,9 @@ async function startServer() {
       const queuedActions: DeviceAction[] = [];
       const syncMutations: SyncMutation[] = [];
       const outcome = await requestUid.run(uid, () => executeUnifiedTool(toolId, args, uid, queuedActions, syncMutations));
+      if ((outcome as { ok?: boolean })?.ok) {
+        void incrementUserUsageCounter(uid, 'toolExecutionCount', 1);
+      }
       return outcome as { ok: boolean; [k: string]: unknown };
     },
   });
