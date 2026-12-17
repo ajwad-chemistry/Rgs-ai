@@ -175,3 +175,18 @@ implemented **D0 + D1–D3 as a contract-only extraction**: 22 disabled tool
 schemas, outcome/scope guards and the Sensitive App Guard list are preserved
 in `AURA-AI-DROIDPOD-IMPLANT-REPORT.md`. No DroidPod runtime, native Java/Go
 port, MCP connection, device pairing or DroidPod APK/AAB build was performed.
+
+## 12. Post-Phase 16 research: IRIS-X assessment
+
+`AURA-AI-IRISX-IMPLANT-PLAN.md` records a cloned R0 inspection of
+`FlowShift-in/IRIS-X` (`459ff7b`, ignored in `sources/irisx/`). License is dual
+(MIT for the public Expo/React Native UI shell, commercial Mobile PRO license
+for the proprietary engine; also note `LICENSE` names `IRISX-AI/IRIS-X` while
+this repo is `FlowShift-in/IRIS-X`). Many engine/backend files in the public
+clone are simulated stubs (synthetic sine-wave DSP, hard-coded `"HELL","O"," IRIS..."`
+ASR tokens, hard-coded `IRIS_MASTER_SECRET_KEY_2026`, `IsAuthVerified: true`),
+and the private native automation modules listed in README are absent. Safe
+candidate for AURA: only a visual rewrite of the MIT UI-shell theme/orb/HUD
+widget inside the existing web UI (no React Native/Expo rebuild, no proprietary
+engine copy, no `SYSTEM_ALERT_WINDOW`/notification/call auto-reply). Awaiting
+owner direction before any R2 implementation.

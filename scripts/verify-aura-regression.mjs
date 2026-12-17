@@ -126,7 +126,7 @@ check('phase reports 0–16 delivered; final report, inventory and rollback docs
     'AURA-AI-PERFORMANCE-REPORT.md', 'AURA-AI-PHASE-REPORT.md',
     'AURA-AI-MODIFIED-FILE-INVENTORY.md', 'AURA-AI-FINAL-REPORT.md',
     'AURA-AI-DROIDPOD-IMPLANT-PLAN.md', 'AURA-AI-DROIDPOD-IMPLANT-REPORT.md',
-    'AURA-AI-PHASE16-REPORT.md',
+    'AURA-AI-PHASE16-REPORT.md', 'AURA-AI-IRISX-IMPLANT-PLAN.md',
   ];
   for (const report of reports) assert.ok(exists(report) && fs.statSync(path.join(ROOT, report)).size > 200, report);
   const phase = read('AURA-AI-PHASE-REPORT.md');
