@@ -15,9 +15,10 @@ and upgraded with Zoya contracts; the NAYRA UI attaches to it. No tree was
 replaced, no source/feature/DB/user/API/model/orchestration/admin/auth/subscription
 record was removed, and no APK was produced.
 
-AURA added **410 AURA-specific paths since the Phase 0 checkpoint** (399 additions,
-11 modifications, **0 deletions**) and 58 additive `/api/aura/*` routes. The
-inventory is in `AURA-AI-MODIFIED-FILE-INVENTORY.md`.
+At the Phase 15 checkpoint AURA had added **410 AURA-specific paths since the Phase 0 checkpoint**
+(399 additions, 11 modifications, **0 deletions**) and 58 additive `/api/aura/*`
+routes. A post-Phase-15 DroidPod implant plan and an ignore entry were added
+afterwards; `AURA-AI-MODIFIED-FILE-INVENTORY.md` is regenerated with the current list.
 
 ## 2. Delivered reports and docs
 
@@ -132,3 +133,12 @@ destructive migration, work must stop and the owner must authorize it first.
 Per the owner's instruction **"Is bar mere se phoce bagar apk na bna na ok"** and
 the `ask_phase16` decision, no APK/AAB will be built until explicit permission
 is asked and granted at Phase 16. The CI validation workflow produces no APK.
+
+
+## 11. Post-Phase 15 research: DroidPod implant plan
+
+`AURA-AI-DROIDPOD-IMPLANT-PLAN.md` records a cloned inspection of
+`HyunSeob/droidpod` v0.8.1 and a staged, consent-gated plan to attach its
+22 MCP phone tools to AURA without replacing any existing tree. It is a
+**plan only**: no DroidPod runtime, native port, MCP connection, device pairing
+or APK/AAB build was performed. Phase 16 APK permission remains outstanding.
