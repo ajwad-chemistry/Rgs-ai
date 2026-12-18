@@ -29,6 +29,7 @@ import {
   updateTask,
 } from '../server/lib/aura/tasks';
 import { registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
+import { resolveAccountAccessState } from '../server/lib/aura/security';
 import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
@@ -632,6 +633,161 @@ test('Phase 6: Brain scoring, partial completion, missing params, 12-state tasks
   assert.equal(toolsJson.stats.byStatus['disabled-by-policy'], 5);
   const skillsResp = await backend.handleRequest('/api/aura/skills', { method: 'GET' });
   assert.equal(skillsResp.status, 200);
+});
+
+test('Phase 7: Per-UID AURA UID isolation, concurrent sync dedupe, access states, and full Admin API', async () => {
+  // 1. Subscription-free AccountAccessState matrix
+  assert.equal(resolveAccountAccessState({ authenticated: false }), 'UNAUTHENTICATED');
+  assert.equal(resolveAccountAccessState({ authenticated: true, moderationStatus: 'active' }), 'AUTHENTICATED');
+  assert.equal(resolveAccountAccessState({ authenticated: true, moderationStatus: 'suspended' }), 'SUSPENDED');
+  assert.equal(resolveAccountAccessState({ authenticated: true, moderationStatus: 'banned' }), 'BANNED');
+  assert.equal(resolveAccountAccessState({ authenticated: true, securityRestricted: true }), 'SECURITY_RESTRICTED');
+
+  // 2. Concurrent first-login sync deduplication in supabaseBridge
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+  let authCreateCalls = 0;
+  let storedRow: Record<string, any> | null = null;
+  const raceFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method || 'GET').toUpperCase();
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    if (url.includes('/rest/v1/profiles?firebase_uid=eq.fb_race') && method === 'GET') {
+      return new Response(JSON.stringify(storedRow ? [storedRow] : []), { status: 200 });
+    }
+    if (url.includes('/rest/v1/profiles?email=eq.race%40gmail.com') && method === 'GET') {
+      return new Response(JSON.stringify(storedRow ? [storedRow] : []), { status: 200 });
+    }
+    if (url.includes('/auth/v1/admin/users') && method === 'POST') {
+      authCreateCalls++;
+      await new Promise((r) => setTimeout(r, 15));
+      return new Response(JSON.stringify({ id: '33333333-3333-3333-3333-333333333333' }), { status: 200 });
+    }
+    if (url.endsWith('/rest/v1/profiles') && method === 'POST') {
+      storedRow = {
+        id: body.id,
+        firebase_uid: body.firebase_uid,
+        aura_uid: body.aura_uid,
+        email: body.email,
+        display_name: body.display_name,
+        status: 'active',
+        ai_usage_count: 0,
+        tool_execution_count: 0,
+      };
+      return new Response(JSON.stringify([storedRow]), { status: 201 });
+    }
+    if (url.includes('/rest/v1/profiles?id=eq.') && method === 'PATCH') {
+      storedRow = { ...(storedRow || {}), ...body };
+      return new Response(JSON.stringify([storedRow]), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+
+  try {
+    const [syncA, syncB] = await Promise.all([
+      syncFirebaseActorToSupabase({ uid: 'fb_race', email: 'race@gmail.com', authMode: 'firebase' }, { displayName: 'Race User' }, raceFetch),
+      syncFirebaseActorToSupabase({ uid: 'fb_race', email: 'race@gmail.com', authMode: 'firebase' }, { displayName: 'Race User' }, raceFetch),
+    ]);
+    assert.equal(authCreateCalls, 1);
+    assert.match(syncA.auraUid || '', /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.equal(syncA.auraUid, syncB.auraUid);
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+
+  // 3. Per-UID /api/account/sync isolation + full /admin/* API surface
+  const prevToken = process.env.AURA_BACKEND_ADMIN_TOKEN;
+  process.env.AURA_BACKEND_ADMIN_TOKEN = 'test-p7-admin-secret';
+  const app = express();
+  app.use(express.json());
+  app.use('/api', (req, res, next) => {
+    const hdr = req.header('x-test-actor');
+    if (hdr) {
+      res.locals.actor = { uid: hdr, email: `${hdr}@gmail.com`, authMode: 'firebase' };
+    }
+    next();
+  });
+  registerSuperAdminRoutes(app, { store: { profile: {}, usage: { requests: 5, estimatedTokens: 100 } } });
+
+  const server = app.listen(0);
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  try {
+    const syncAlpha1 = await fetch(`http://127.0.0.1:${port}/api/account/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-actor': 'fb_alpha' },
+      body: JSON.stringify({ displayName: 'Alpha' }),
+    }).then((r) => r.json());
+    const syncBeta = await fetch(`http://127.0.0.1:${port}/api/account/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-actor': 'fb_beta' },
+      body: JSON.stringify({ displayName: 'Beta' }),
+    }).then((r) => r.json());
+    const syncAlpha2 = await fetch(`http://127.0.0.1:${port}/api/account/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-actor': 'fb_alpha' },
+      body: JSON.stringify({ displayName: 'Alpha' }),
+    }).then((r) => r.json());
+
+    assert.equal(syncAlpha1.accessState, 'AUTHENTICATED');
+    assert.match(syncAlpha1.auraUid, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.match(syncBeta.auraUid, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.notEqual(syncAlpha1.auraUid, syncBeta.auraUid);
+    assert.equal(syncAlpha1.auraUid, syncAlpha2.auraUid);
+
+    // Unauthenticated /api/account/sync returns UNAUTHENTICATED + null auraUid
+    const syncAnon = await fetch(`http://127.0.0.1:${port}/api/account/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }).then((r) => r.json());
+    assert.equal(syncAnon.accessState, 'UNAUTHENTICATED');
+    assert.equal(syncAnon.auraUid, null);
+
+    // Admin endpoints enforce auth + reason validation
+    const unauthUsers = await fetch(`http://127.0.0.1:${port}/admin/users`);
+    assert.equal(unauthUsers.status, 401);
+
+    const authHdr = { Authorization: 'Bearer test-p7-admin-secret', 'Content-Type': 'application/json' };
+    const missingReason = await fetch(`http://127.0.0.1:${port}/admin/users/fb_alpha/moderate`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ action: 'BAN', reason: '' }),
+    });
+    assert.equal(missingReason.status, 400);
+
+    const validBan = await fetch(`http://127.0.0.1:${port}/admin/users/fb_alpha/moderate`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ action: 'BAN', reason: 'Verified spam automation' }),
+    });
+    assert.equal(validBan.status, 200);
+    const banJson = await validBan.json();
+    assert.equal(banJson.accessState, 'BANNED');
+
+    const [usersRes, msgsRes, annsRes, auditRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/admin/users`, { headers: authHdr }),
+      fetch(`http://127.0.0.1:${port}/admin/messages`, { headers: authHdr }),
+      fetch(`http://127.0.0.1:${port}/admin/announcements`, { headers: authHdr }),
+      fetch(`http://127.0.0.1:${port}/admin/audit`, { headers: authHdr }),
+    ]);
+    assert.equal(usersRes.status, 200);
+    assert.equal(msgsRes.status, 200);
+    assert.equal(annsRes.status, 200);
+    assert.equal(auditRes.status, 200);
+    const auditJson = await auditRes.json();
+    assert.ok(Array.isArray(auditJson.runtimeAuditLogs));
+    assert.ok(auditJson.runtimeAuditLogs.some((e: any) => e.action === 'admin.moderate.ban'));
+  } finally {
+    server.close();
+    if (prevToken === undefined) delete process.env.AURA_BACKEND_ADMIN_TOKEN;
+    else process.env.AURA_BACKEND_ADMIN_TOKEN = prevToken;
+  }
 });
 
 

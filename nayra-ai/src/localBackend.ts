@@ -861,6 +861,7 @@ export class LocalEmbeddedBackend {
       return jsonResponse({
         synced: false,
         uidProvisioningStatus: store.profile.auraUid ? 'verified' : 'unavailable',
+        accessState: store.profile.auraUid ? 'AUTHENTICATED' : 'UNAUTHENTICATED',
         auraUid: store.profile.auraUid || null,
         freeProductPolicy: true,
         profile: {
@@ -890,6 +891,7 @@ export class LocalEmbeddedBackend {
         policyVersion,
         consentedAt: new Date(consentedAtMs).toISOString(),
         auraUid: store.profile.auraUid || null,
+        accessState: store.profile.auraUid ? 'AUTHENTICATED' : 'UNAUTHENTICATED',
       });
     }
 

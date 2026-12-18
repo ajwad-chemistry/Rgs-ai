@@ -4,11 +4,21 @@ import { AURA_CONFIG } from './config';
 import { AURA_TOOL_CATALOG } from './tools';
 import { DROIDPOD_TOOL_COUNT } from './droidpod';
 import { auraAudit } from './audit';
-import type { VerifiedActor } from '../authAndBridge';
+import {
+  redactSecrets,
+  resolveAccountAccessState,
+  resolveAuraRole,
+} from './security';
+import { resolveActorFromRequest, type VerifiedActor } from '../authAndBridge';
 import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
   generateTrustedAuraUid,
+  getSupabaseUserDetail,
+  listSupabaseAdminAuditLogs,
+  listSupabaseAnnouncements,
+  listSupabaseMessages,
+  listSupabaseProfiles,
   persistSupabaseAnnouncement,
   persistSupabaseMessage,
   persistSupabaseModeration,
@@ -51,6 +61,66 @@ export function requireBackendAdminBearer(req: Request, res: Response): boolean 
     return false;
   }
   return true;
+}
+
+export async function requireBackendAdminAuth(
+  req: Request,
+  res: Response,
+): Promise<{ actor: string; role: 'owner' } | null> {
+  const configuredToken = getAdminToken();
+  const hasOwnerAllowlist = Boolean((process.env.AURA_OWNER_UIDS || '').trim());
+  const authHeader = String(req.headers.authorization || '');
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  const presented = match ? match[1].trim() : '';
+
+  if (configuredToken && presented && timingSafeEquals(presented, configuredToken)) {
+    return { actor: 'super-admin-token', role: 'owner' };
+  }
+
+  if (presented) {
+    try {
+      const verified = await resolveActorFromRequest(
+        { headers: { authorization: `Bearer ${presented}` } },
+        SUPER_ADMIN_FIREBASE_PROJECT_ID,
+      );
+      if (verified && verified.authMode !== 'local_preview') {
+        const decision = resolveAuraRole({
+          uid: verified.uid,
+          email: verified.email,
+          authMode: verified.authMode,
+        });
+        if (decision.role === 'owner') {
+          return { actor: verified.uid, role: 'owner' };
+        }
+        auraAudit.record({
+          actor: verified.uid,
+          action: 'admin.auth',
+          source: 'admin',
+          outcome: 'denied',
+          detail: 'Authenticated user is not an authorized Super Admin owner.',
+        });
+        res.status(403).json({ error: 'Super Admin owner authorization required.' });
+        return null;
+      }
+    } catch {
+      // Fall through to 401/503 below
+    }
+  }
+
+  if (!configuredToken && !hasOwnerAllowlist) {
+    res.status(503).json({ error: 'AURA_BACKEND_ADMIN_TOKEN is not configured on this server.' });
+    return null;
+  }
+
+  auraAudit.record({
+    actor: 'anonymous',
+    action: 'admin.auth',
+    source: 'admin',
+    outcome: 'denied',
+    detail: 'Missing or invalid Super Admin Bearer token.',
+  });
+  res.status(401).json({ error: 'Invalid or missing Super Admin Bearer token.' });
+  return null;
 }
 
 function loadServiceAccount(): ServiceAccountCreds | null {
@@ -230,20 +300,105 @@ export function registerSuperAdminRoutes(
       firebaseProjectId: SUPER_ADMIN_FIREBASE_PROJECT_ID,
       firestoreDatabaseId: SUPER_ADMIN_FIRESTORE_DATABASE_ID,
       freeProductPolicy: AURA_CONFIG.subscription.policy === 'free',
+      enforcePayment: AURA_CONFIG.subscription.enforcePayment,
+      accountAccessStates: [
+        'AUTHENTICATED',
+        'UNAUTHENTICATED',
+        'SUSPENDED',
+        'BANNED',
+        'SECURITY_RESTRICTED',
+      ],
+    });
+  });
+
+  app.get('/admin/users', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const limit = Number(req.query.limit || 50);
+    const offset = Number(req.query.offset || 0);
+    const result = await listSupabaseProfiles({ query: q, status, limit, offset });
+    auraAudit.record({
+      actor: admin.actor,
+      action: 'admin.users.list',
+      source: 'admin',
+      outcome: 'ok',
+      detail: `q=${q || '*'} status=${status || 'all'} count=${result.users.length}`,
+    });
+    res.json({
+      ok: true,
+      configured: result.configured,
+      total: result.users.length,
+      users: result.users,
+      freeProductPolicy: true,
+    });
+  });
+
+  app.get('/admin/users/:uid', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const uid = String(req.params.uid || '').trim();
+    if (!uid) {
+      res.status(400).json({ error: 'Valid user UID or AURA UID is required.' });
+      return;
+    }
+    const detail = await getSupabaseUserDetail(uid);
+    if (detail.configured && !detail.user) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    auraAudit.record({
+      actor: admin.actor,
+      action: 'admin.users.view',
+      source: 'admin',
+      outcome: 'ok',
+      detail: uid,
+    });
+    res.json({
+      ok: true,
+      configured: detail.configured,
+      user: detail.user,
+      messages: detail.messages,
+      auditLogs: detail.auditLogs,
+      freeProductPolicy: true,
     });
   });
 
   app.post('/admin/users/:uid/moderate', async (req: Request, res: Response) => {
-    if (!requireBackendAdminBearer(req, res)) return;
-    const uid = String(req.params.uid || '').trim();
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const rawUid = String(req.params.uid || '').trim();
     const body = (req.body || {}) as Record<string, unknown>;
     const action = String(body.action || '').trim().toUpperCase();
     const reason = String(body.reason || '').trim().slice(0, 400);
-    const expiresAt = body.expiresAt ? String(body.expiresAt).trim() : null;
+    const expiresAtRaw = body.expiresAt ? String(body.expiresAt).trim() : null;
 
-    if (!uid || !['BAN', 'UNBAN', 'SUSPEND', 'UNSUSPEND'].includes(action)) {
+    if (!rawUid || !['BAN', 'UNBAN', 'SUSPEND', 'UNSUSPEND'].includes(action)) {
       res.status(400).json({ error: 'Valid uid and action (BAN|UNBAN|SUSPEND|UNSUSPEND) required.' });
       return;
+    }
+    if ((action === 'BAN' || action === 'SUSPEND') && reason.length < 3) {
+      res.status(400).json({ error: `A clear reason (at least 3 characters) is required for ${action}.` });
+      return;
+    }
+    let expiresAt: string | null = null;
+    if (expiresAtRaw) {
+      const parsedMs = Date.parse(expiresAtRaw);
+      if (!Number.isFinite(parsedMs)) {
+        res.status(400).json({ error: 'expiresAt must be a valid ISO-8601 date/time.' });
+        return;
+      }
+      expiresAt = new Date(parsedMs).toISOString();
+    }
+
+    // Resolve AURA-XXXX-XXXX or Supabase UUID -> Firebase UID when available
+    let firebaseUid = rawUid;
+    if (/^AURA-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(rawUid) || /^[0-9a-f-]{36}$/i.test(rawUid)) {
+      const resolved = await getSupabaseUserDetail(rawUid);
+      if (resolved.user?.firebaseUid) {
+        firebaseUid = resolved.user.firebaseUid;
+      }
     }
 
     const nextStatus =
@@ -258,13 +413,13 @@ export function registerSuperAdminRoutes(
           status: { stringValue: nextStatus },
         };
         if (action === 'BAN') {
-          fields.banReason = { stringValue: reason || 'Banned by Super Admin' };
+          fields.banReason = { stringValue: reason };
           fields.suspendReason = { nullValue: null };
           fields.suspendExpiresAt = { nullValue: null };
         } else if (action === 'SUSPEND') {
-          fields.suspendReason = { stringValue: reason || 'Temporarily suspended' };
+          fields.suspendReason = { stringValue: reason };
           fields.suspendExpiresAt = expiresAt
-            ? { timestampValue: new Date(expiresAt).toISOString() }
+            ? { timestampValue: expiresAt }
             : { nullValue: null };
         } else {
           fields.banReason = { nullValue: null };
@@ -275,7 +430,7 @@ export function registerSuperAdminRoutes(
           .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
           .concat('updateMask.fieldPaths=updatedAt')
           .join('&');
-        const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}?${maskParams}`;
+        const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${firebaseUid}`)}?${maskParams}`;
         const r = await fetch(url, {
           method: 'PATCH',
           headers: {
@@ -290,25 +445,28 @@ export function registerSuperAdminRoutes(
       }
     }
 
-    const supabasePersisted = await persistSupabaseModeration(uid, {
+    const supabasePersisted = await persistSupabaseModeration(rawUid, {
       status: nextStatus,
       reason: reason || null,
       expiresAt,
+      actorUid: admin.actor,
+      actorRole: admin.role,
     });
 
     auraAudit.record({
-      actor: 'super-admin',
+      actor: admin.actor,
       action: `admin.moderate.${action.toLowerCase()}`,
       source: 'admin',
       outcome: 'ok',
-      detail: `${uid} -> ${nextStatus}`,
+      detail: redactSecrets(`${firebaseUid} -> ${nextStatus} (${reason || 'restored'})`),
     });
 
     res.json({
       ok: true,
-      uid,
+      uid: firebaseUid,
       action,
       status: nextStatus,
+      accessState: resolveAccountAccessState({ authenticated: true, moderationStatus: nextStatus }),
       reason: reason || null,
       expiresAt,
       mode,
@@ -316,8 +474,22 @@ export function registerSuperAdminRoutes(
     });
   });
 
+  app.get('/admin/messages', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const uid = typeof req.query.uid === 'string' ? req.query.uid.trim() : undefined;
+    const limit = Number(req.query.limit || 50);
+    const result = await listSupabaseMessages({ firebaseUid: uid, limit });
+    res.json({
+      ok: true,
+      configured: result.configured,
+      messages: result.messages,
+    });
+  });
+
   app.post('/admin/messages', async (req: Request, res: Response) => {
-    if (!requireBackendAdminBearer(req, res)) return;
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
     const body = (req.body || {}) as Record<string, unknown>;
     const targetUid = String(body.targetUid || '').trim();
     const title = String(body.title || '').trim().slice(0, 120);
@@ -336,10 +508,11 @@ export function registerSuperAdminRoutes(
       title,
       body: msgBody,
       severity,
+      actorRole: admin.role,
     });
     const id = sbRow?.id ? String(sbRow.id) : `msg_${Date.now().toString(36)}`;
     auraAudit.record({
-      actor: 'super-admin',
+      actor: admin.actor,
       action: 'admin.message.send',
       source: 'admin',
       outcome: 'ok',
@@ -358,8 +531,22 @@ export function registerSuperAdminRoutes(
     });
   });
 
+  app.get('/admin/announcements', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const activeOnly = req.query.activeOnly === 'true';
+    const limit = Number(req.query.limit || 50);
+    const result = await listSupabaseAnnouncements({ activeOnly, limit });
+    res.json({
+      ok: true,
+      configured: result.configured,
+      announcements: result.announcements,
+    });
+  });
+
   app.post('/admin/announcements', async (req: Request, res: Response) => {
-    if (!requireBackendAdminBearer(req, res)) return;
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
     const body = (req.body || {}) as Record<string, unknown>;
     const title = String(body.title || '').trim().slice(0, 120);
     const annBody = String(body.body || '').trim().slice(0, 2000);
@@ -377,10 +564,11 @@ export function registerSuperAdminRoutes(
       body: annBody,
       severity,
       active: true,
+      actorRole: admin.role,
     });
     const id = sbRow?.id ? String(sbRow.id) : `ann_${Date.now().toString(36)}`;
     auraAudit.record({
-      actor: 'super-admin',
+      actor: admin.actor,
       action: 'admin.announcement.publish',
       source: 'admin',
       outcome: 'ok',
@@ -398,12 +586,30 @@ export function registerSuperAdminRoutes(
     });
   });
 
+  app.get('/admin/audit', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit || 100)));
+    const sbLogs = await listSupabaseAdminAuditLogs({ limit });
+    const memoryLogs = auraAudit.list({ limit }).map((entry) => ({
+      ...entry,
+      detail: redactSecrets(entry.detail ?? ''),
+    }));
+    res.json({
+      ok: true,
+      configured: sbLogs.configured,
+      supabaseAuditLogs: sbLogs.logs,
+      runtimeAuditLogs: memoryLogs,
+    });
+  });
+
   app.post('/api/account/sync', async (req: Request, res: Response) => {
     const actor = (res.locals.actor || null) as VerifiedActor | null;
     if (!actor || !actor.uid || actor.authMode === 'local_preview') {
       res.json({
         synced: false,
         uidProvisioningStatus: 'unauthenticated',
+        accessState: resolveAccountAccessState({ authenticated: false }),
         auraUid: null,
         freeProductPolicy: true,
         profile: {
@@ -424,12 +630,21 @@ export function registerSuperAdminRoutes(
       }),
       checkCombinedServerModeration(actor.uid),
     ]);
-    // Trusted backend immutable AURA UID provisioning: never trust client-supplied auraUid.
-    const existingStoreUid =
-      typeof ctx?.store?.profile?.auraUid === 'string' && /^AURA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(ctx.store.profile.auraUid)
-        ? ctx.store.profile.auraUid
+    // Trusted backend immutable AURA UID provisioning: strictly scoped per Firebase UID.
+    // Never trust client-supplied auraUid and never share fallback UIDs across different users.
+    const uidMap =
+      ctx?.store && typeof ctx.store === 'object'
+        ? (ctx.store.auraUidsByFirebaseUid ??= {} as Record<string, string>)
         : null;
-    const issuedAuraUid = syncedProfile.auraUid || existingStoreUid || generateTrustedAuraUid();
+    const existingForActor =
+      uidMap && typeof uidMap[actor.uid] === 'string' && /^AURA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(uidMap[actor.uid])
+        ? uidMap[actor.uid]
+        : null;
+    const issuedAuraUid = syncedProfile.auraUid || existingForActor || generateTrustedAuraUid();
+    if (uidMap && uidMap[actor.uid] !== issuedAuraUid) {
+      uidMap[actor.uid] = issuedAuraUid;
+      ctx?.saveStore?.();
+    }
     if (ctx?.store?.profile && !ctx.store.profile.auraUid) {
       ctx.store.profile.auraUid = issuedAuraUid;
       ctx.saveStore?.();
@@ -437,6 +652,10 @@ export function registerSuperAdminRoutes(
     res.json({
       synced: true,
       uidProvisioningStatus: 'verified',
+      accessState: resolveAccountAccessState({
+        authenticated: true,
+        moderationStatus: moderation.status,
+      }),
       auraUid: issuedAuraUid,
       freeProductPolicy: true,
       profile: {
@@ -447,8 +666,9 @@ export function registerSuperAdminRoutes(
     });
   });
 
-  app.get('/admin/ai/metrics', (req: Request, res: Response) => {
-    if (!requireBackendAdminBearer(req, res)) return;
+  app.get('/admin/ai/metrics', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
     const usage = ctx?.store?.usage || { requests: 0, estimatedTokens: 0 };
     res.json({
       firebaseProjectId: SUPER_ADMIN_FIREBASE_PROJECT_ID,
@@ -458,8 +678,9 @@ export function registerSuperAdminRoutes(
     });
   });
 
-  app.get('/admin/tools', (req: Request, res: Response) => {
-    if (!requireBackendAdminBearer(req, res)) return;
+  app.get('/admin/tools', async (req: Request, res: Response) => {
+    const admin = await requireBackendAdminAuth(req, res);
+    if (!admin) return;
     res.json({
       total: AURA_TOOL_CATALOG.total,
       droidPodDisabledContractCount: DROIDPOD_TOOL_COUNT,

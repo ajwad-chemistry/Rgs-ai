@@ -10,6 +10,24 @@ import { AURA_CONFIG } from './config';
 import { auraAudit } from './audit';
 
 export type AuraRole = 'user' | 'admin' | 'owner';
+export type AccountAccessState =
+  | 'AUTHENTICATED'
+  | 'UNAUTHENTICATED'
+  | 'SUSPENDED'
+  | 'BANNED'
+  | 'SECURITY_RESTRICTED';
+
+export function resolveAccountAccessState(input: {
+  authenticated: boolean;
+  moderationStatus?: 'active' | 'suspended' | 'banned' | null;
+  securityRestricted?: boolean;
+}): AccountAccessState {
+  if (input.securityRestricted) return 'SECURITY_RESTRICTED';
+  if (!input.authenticated) return 'UNAUTHENTICATED';
+  if (input.moderationStatus === 'banned') return 'BANNED';
+  if (input.moderationStatus === 'suspended') return 'SUSPENDED';
+  return 'AUTHENTICATED';
+}
 
 export interface VerifiedIdentity {
   uid: string;

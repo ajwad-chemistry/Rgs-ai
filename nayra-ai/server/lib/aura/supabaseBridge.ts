@@ -9,6 +9,7 @@
 
 import crypto from 'node:crypto';
 import type { VerifiedActor } from '../authAndBridge';
+import { resolveAccountAccessState, type AccountAccessState } from './security';
 
 export interface SupabaseBridgeConfig {
   url: string;
@@ -194,7 +195,78 @@ async function createSupabaseAuthUserForFirebase(
   return data.id || data.user?.id || null;
 }
 
+const inFlightUidSyncs = new Map<string, Promise<SyncedProfileRecord>>();
+
+async function findProfileByAuraUid(
+  cfg: SupabaseBridgeConfig,
+  auraUid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Record<string, any> | null> {
+  const q = encodeURIComponent(auraUid.trim().toUpperCase());
+  const resp = await supabaseRestFetch(
+    cfg,
+    `/rest/v1/profiles?aura_uid=eq.${q}&limit=1`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  if (!resp.ok) return null;
+  const rows = (await resp.json()) as Array<Record<string, any>>;
+  return rows[0] || null;
+}
+
+async function findProfileBySupabaseId(
+  cfg: SupabaseBridgeConfig,
+  supabaseId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Record<string, any> | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(supabaseId.trim())) {
+    return null;
+  }
+  const q = encodeURIComponent(supabaseId.trim());
+  const resp = await supabaseRestFetch(
+    cfg,
+    `/rest/v1/profiles?id=eq.${q}&limit=1`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  if (!resp.ok) return null;
+  const rows = (await resp.json()) as Array<Record<string, any>>;
+  return rows[0] || null;
+}
+
+export async function resolveProfileByAnyUid(
+  cfg: SupabaseBridgeConfig,
+  anyUid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Record<string, any> | null> {
+  const clean = anyUid.trim();
+  if (!clean) return null;
+  if (/^AURA-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(clean)) {
+    const byAura = await findProfileByAuraUid(cfg, clean, fetchImpl);
+    if (byAura) return byAura;
+  }
+  const byFb = await findProfileByFirebaseUid(cfg, clean, fetchImpl);
+  if (byFb) return byFb;
+  return findProfileBySupabaseId(cfg, clean, fetchImpl);
+}
+
 export async function syncFirebaseActorToSupabase(
+  actor: VerifiedActor,
+  extra?: { displayName?: string | null; photoURL?: string | null; touchLogin?: boolean },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SyncedProfileRecord> {
+  const key = actor.uid ? `${actor.uid}:${fetchImpl === fetch ? 'live' : 'custom'}` : '';
+  if (key && inFlightUidSyncs.has(key)) {
+    return inFlightUidSyncs.get(key)!;
+  }
+  const task = syncFirebaseActorToSupabaseInner(actor, extra, fetchImpl).finally(() => {
+    if (key) inFlightUidSyncs.delete(key);
+  });
+  if (key) inFlightUidSyncs.set(key, task);
+  return task;
+}
+
+async function syncFirebaseActorToSupabaseInner(
   actor: VerifiedActor,
   extra?: { displayName?: string | null; photoURL?: string | null; touchLogin?: boolean },
   fetchImpl: typeof fetch = fetch,
@@ -259,6 +331,15 @@ export async function syncFirebaseActorToSupabase(
         fetchImpl,
       );
       profile = await findProfileByFirebaseUid(cfg, actor.uid, fetchImpl);
+    } else {
+      // Handle concurrent first-login race where another worker created the record first.
+      profile = await findProfileByFirebaseUid(cfg, actor.uid, fetchImpl);
+      if (!profile) {
+        const byEmail = await findProfileByEmail(cfg, actor.email, fetchImpl);
+        if (byEmail && (!byEmail.firebase_uid || String(byEmail.firebase_uid) === actor.uid)) {
+          profile = byEmail;
+        }
+      }
     }
   }
 
@@ -382,18 +463,20 @@ export async function checkSupabaseModeration(
 }
 
 export async function persistSupabaseModeration(
-  firebaseUid: string,
+  targetUid: string,
   input: {
     status: 'active' | 'banned' | 'suspended';
     reason?: string | null;
     expiresAt?: string | null;
+    actorUid?: string | null;
+    actorRole?: string | null;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
   const cfg = getSupabaseBridgeConfig();
-  if (!cfg || !firebaseUid) return false;
+  if (!cfg || !targetUid) return false;
   try {
-    const profile = await findProfileByFirebaseUid(cfg, firebaseUid, fetchImpl);
+    const profile = await resolveProfileByAnyUid(cfg, targetUid, fetchImpl);
     if (!profile) return false;
     const body: Record<string, unknown> = {
       status: input.status,
@@ -423,11 +506,17 @@ export async function persistSupabaseModeration(
       {
         method: 'POST',
         body: JSON.stringify({
-          actor_role: 'super_admin',
+          actor_uid: input.actorUid && /^[0-9a-f-]{36}$/i.test(input.actorUid) ? input.actorUid : null,
+          actor_role: input.actorRole || 'super_admin',
           action: `moderate_${input.status}`,
           target_uid: profile.id,
-          target_resource: `profiles:${firebaseUid}`,
-          metadata: { status: input.status, reason: input.reason || null, expiresAt: input.expiresAt || null },
+          target_resource: `profiles:${profile.firebase_uid || targetUid}`,
+          metadata: {
+            status: input.status,
+            reason: input.reason || null,
+            expiresAt: input.expiresAt || null,
+            auraUid: profile.aura_uid || null,
+          },
         }),
       },
       fetchImpl,
@@ -533,13 +622,15 @@ export async function persistSupabaseMessage(
     body: string;
     severity: 'info' | 'warning' | 'critical';
     senderEmail?: string;
+    actorRole?: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<Record<string, any> | null> {
   const cfg = getSupabaseBridgeConfig();
   if (!cfg) return null;
   try {
-    const profile = await findProfileByFirebaseUid(cfg, input.firebaseUid, fetchImpl);
+    const profile = await resolveProfileByAnyUid(cfg, input.firebaseUid, fetchImpl);
+    const resolvedFirebaseUid = profile?.firebase_uid ? String(profile.firebase_uid) : input.firebaseUid;
     const resp = await supabaseRestFetch(
       cfg,
       '/rest/v1/aura_user_messages',
@@ -548,7 +639,7 @@ export async function persistSupabaseMessage(
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({
           supabase_uid: profile ? String(profile.id) : null,
-          firebase_uid: input.firebaseUid,
+          firebase_uid: resolvedFirebaseUid,
           title: input.title,
           body: input.body,
           severity: input.severity,
@@ -559,6 +650,21 @@ export async function persistSupabaseMessage(
     );
     if (!resp.ok) return null;
     const rows = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    await supabaseRestFetch(
+      cfg,
+      '/rest/v1/admin_audit_logs',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          actor_role: input.actorRole || 'super_admin',
+          action: 'admin_message_send',
+          target_uid: profile ? String(profile.id) : null,
+          target_resource: `aura_user_messages:${resolvedFirebaseUid}`,
+          metadata: { title: input.title, severity: input.severity },
+        }),
+      },
+      fetchImpl,
+    ).catch(() => {});
     return rows[0] || null;
   } catch {
     return null;
@@ -571,6 +677,7 @@ export async function persistSupabaseAnnouncement(
     body: string;
     severity: 'info' | 'warning' | 'critical';
     active?: boolean;
+    actorRole?: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<Record<string, any> | null> {
@@ -594,6 +701,20 @@ export async function persistSupabaseAnnouncement(
     );
     if (!resp.ok) return null;
     const rows = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    await supabaseRestFetch(
+      cfg,
+      '/rest/v1/admin_audit_logs',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          actor_role: input.actorRole || 'super_admin',
+          action: 'admin_announcement_publish',
+          target_resource: 'aura_announcements',
+          metadata: { title: input.title, severity: input.severity, active: input.active !== false },
+        }),
+      },
+      fetchImpl,
+    ).catch(() => {});
     return rows[0] || null;
   } catch {
     return null;
@@ -683,5 +804,186 @@ export async function persistSupabaseProfileOnboarding(
     return resp.ok;
   } catch {
     return false;
+  }
+}
+
+export interface AdminUserRecord extends SyncedProfileRecord {
+  accessState: AccountAccessState;
+}
+
+function mapSupabaseProfileRow(row: Record<string, any>): AdminUserRecord {
+  const mod = evaluateEffectiveModerationRow(row);
+  return {
+    supabaseUid: row.id ? String(row.id) : null,
+    firebaseUid: String(row.firebase_uid || ''),
+    auraUid: row.aura_uid ? String(row.aura_uid) : null,
+    email: row.email ? String(row.email) : null,
+    displayName: row.display_name ? String(row.display_name) : null,
+    photoURL: row.photo_url ? String(row.photo_url) : null,
+    status: mod.status,
+    accessState: resolveAccountAccessState({
+      authenticated: true,
+      moderationStatus: mod.status,
+    }),
+    banReason: mod.status === 'banned' ? mod.reason : null,
+    suspendReason: mod.status === 'suspended' ? mod.reason : null,
+    suspendExpiresAt: mod.expiresAt,
+    aiUsageCount: Number(row.ai_usage_count || 0),
+    toolExecutionCount: Number(row.tool_execution_count || 0),
+    age: typeof row.age === 'number' ? row.age : null,
+    aboutMe: row.about_me ? String(row.about_me) : null,
+    userRole: row.user_role ? String(row.user_role) : null,
+    shareProfileWithAi: row.share_profile_with_ai !== false,
+    privacyPolicyVersion: row.privacy_policy_version ? String(row.privacy_policy_version) : null,
+    privacyConsentAt: row.privacy_consent_at ? String(row.privacy_consent_at) : null,
+    locationMode: (row.location_mode as 'none' | 'approximate' | 'precise') || 'none',
+    enabledPersonalities: (row.enabled_personalities as Record<string, boolean>) || null,
+    personalityConfigs: (row.personality_configs as Record<string, unknown>) || null,
+    createdAt: row.created_at ? String(row.created_at) : null,
+    lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
+    lastActivityAt: row.last_activity_at ? String(row.last_activity_at) : null,
+    source: 'supabase',
+  };
+}
+
+export async function listSupabaseProfiles(
+  opts: { query?: string; status?: string; limit?: number; offset?: number } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ configured: boolean; users: AdminUserRecord[] }> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg) return { configured: false, users: [] };
+  const limit = Math.max(1, Math.min(100, Number(opts.limit) || 50));
+  const offset = Math.max(0, Number(opts.offset) || 0);
+  const filters: string[] = [
+    'select=id,firebase_uid,aura_uid,email,display_name,photo_url,status,ban_reason,suspend_reason,suspend_expires_at,ai_usage_count,tool_execution_count,age,about_me,user_role,share_profile_with_ai,privacy_policy_version,privacy_consent_at,location_mode,enabled_personalities,created_at,last_login_at,last_activity_at',
+    'order=updated_at.desc',
+    `limit=${limit}`,
+    `offset=${offset}`,
+  ];
+  const st = String(opts.status || '').trim().toLowerCase();
+  if (st === 'active' || st === 'suspended' || st === 'banned') {
+    filters.push(`status=eq.${encodeURIComponent(st)}`);
+  }
+  const cleanQ = String(opts.query || '').trim().replace(/[,()*]/g, '');
+  if (cleanQ) {
+    const pattern = `*${cleanQ}*`;
+    filters.push(
+      `or=(email.ilike.${encodeURIComponent(pattern)},display_name.ilike.${encodeURIComponent(pattern)},aura_uid.ilike.${encodeURIComponent(pattern)},firebase_uid.ilike.${encodeURIComponent(pattern)})`,
+    );
+  }
+  try {
+    const resp = await supabaseRestFetch(
+      cfg,
+      `/rest/v1/profiles?${filters.join('&')}`,
+      { method: 'GET' },
+      fetchImpl,
+    );
+    if (!resp.ok) return { configured: true, users: [] };
+    const rows = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    return { configured: true, users: rows.map(mapSupabaseProfileRow) };
+  } catch {
+    return { configured: true, users: [] };
+  }
+}
+
+export async function getSupabaseUserDetail(
+  anyUid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{
+  configured: boolean;
+  user: AdminUserRecord | null;
+  messages: Array<Record<string, any>>;
+  auditLogs: Array<Record<string, any>>;
+}> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg) return { configured: false, user: null, messages: [], auditLogs: [] };
+  try {
+    const row = await resolveProfileByAnyUid(cfg, anyUid, fetchImpl);
+    if (!row) return { configured: true, user: null, messages: [], auditLogs: [] };
+    const user = mapSupabaseProfileRow(row);
+    const fbUid = user.firebaseUid || anyUid;
+    const [msgResp, auditResp] = await Promise.all([
+      supabaseRestFetch(
+        cfg,
+        `/rest/v1/aura_user_messages?firebase_uid=eq.${encodeURIComponent(fbUid)}&order=created_at.desc&limit=25`,
+        { method: 'GET' },
+        fetchImpl,
+      ).catch(() => null),
+      supabaseRestFetch(
+        cfg,
+        `/rest/v1/admin_audit_logs?target_uid=eq.${encodeURIComponent(String(row.id))}&order=created_at.desc&limit=25`,
+        { method: 'GET' },
+        fetchImpl,
+      ).catch(() => null),
+    ]);
+    const messages = msgResp && msgResp.ok ? ((await msgResp.json().catch(() => [])) as Array<Record<string, any>>) : [];
+    const auditLogs = auditResp && auditResp.ok ? ((await auditResp.json().catch(() => [])) as Array<Record<string, any>>) : [];
+    return { configured: true, user, messages, auditLogs };
+  } catch {
+    return { configured: true, user: null, messages: [], auditLogs: [] };
+  }
+}
+
+export async function listSupabaseMessages(
+  opts: { firebaseUid?: string; limit?: number } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ configured: boolean; messages: Array<Record<string, any>> }> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg) return { configured: false, messages: [] };
+  const limit = Math.max(1, Math.min(100, Number(opts.limit) || 50));
+  const parts = [`order=created_at.desc`, `limit=${limit}`];
+  if (opts.firebaseUid) {
+    const resolved = await resolveProfileByAnyUid(cfg, opts.firebaseUid, fetchImpl);
+    const fbUid = resolved?.firebase_uid ? String(resolved.firebase_uid) : opts.firebaseUid;
+    parts.push(`firebase_uid=eq.${encodeURIComponent(fbUid)}`);
+  }
+  try {
+    const resp = await supabaseRestFetch(cfg, `/rest/v1/aura_user_messages?${parts.join('&')}`, { method: 'GET' }, fetchImpl);
+    if (!resp.ok) return { configured: true, messages: [] };
+    const messages = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    return { configured: true, messages };
+  } catch {
+    return { configured: true, messages: [] };
+  }
+}
+
+export async function listSupabaseAnnouncements(
+  opts: { activeOnly?: boolean; limit?: number } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ configured: boolean; announcements: Array<Record<string, any>> }> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg) return { configured: false, announcements: [] };
+  const limit = Math.max(1, Math.min(100, Number(opts.limit) || 50));
+  const parts = [`order=created_at.desc`, `limit=${limit}`];
+  if (opts.activeOnly) parts.push('active=eq.true');
+  try {
+    const resp = await supabaseRestFetch(cfg, `/rest/v1/aura_announcements?${parts.join('&')}`, { method: 'GET' }, fetchImpl);
+    if (!resp.ok) return { configured: true, announcements: [] };
+    const announcements = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    return { configured: true, announcements };
+  } catch {
+    return { configured: true, announcements: [] };
+  }
+}
+
+export async function listSupabaseAdminAuditLogs(
+  opts: { limit?: number } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ configured: boolean; logs: Array<Record<string, any>> }> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg) return { configured: false, logs: [] };
+  const limit = Math.max(1, Math.min(200, Number(opts.limit) || 100));
+  try {
+    const resp = await supabaseRestFetch(
+      cfg,
+      `/rest/v1/admin_audit_logs?order=created_at.desc&limit=${limit}`,
+      { method: 'GET' },
+      fetchImpl,
+    );
+    if (!resp.ok) return { configured: true, logs: [] };
+    const logs = (await resp.json().catch(() => [])) as Array<Record<string, any>>;
+    return { configured: true, logs };
+  } catch {
+    return { configured: true, logs: [] };
   }
 }

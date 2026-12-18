@@ -77,6 +77,7 @@ import {
   type AuraTask,
 } from './server/lib/aura/index';
 import { registerAuraRoutes } from './server/lib/aura/http';
+import { redactSecrets, requestId as makeCorrelationId, resolveAccountAccessState } from './server/lib/aura/security';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1229,12 +1230,17 @@ async function startServer() {
   // credentialed requests, so prefer an exact origin in production.
   const corsOrigin = (process.env.APP_URL || '').trim();
   app.use((req: Request, res: Response, next: NextFunction) => {
+    const reqId = (typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim())
+      ? req.headers['x-request-id'].trim().slice(0, 64)
+      : makeCorrelationId();
+    res.locals.requestId = reqId;
+    res.setHeader('X-Request-Id', reqId);
     if (corsOrigin) {
       res.setHeader('Access-Control-Allow-Origin', corsOrigin);
       res.setHeader('Vary', 'Origin');
       if (corsOrigin !== '*') res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Request-Id, X-Aura-Api-Version');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;
@@ -1872,8 +1878,9 @@ async function startServer() {
     store.profile.privacyPolicyVersion = policyVersion;
     store.profile.privacyConsentAt = consentedAtMs;
     saveStore();
+    let supabasePersisted = false;
     if (actor.uid && actor.authMode !== 'local_preview') {
-      void persistSupabasePrivacyConsent({
+      supabasePersisted = await persistSupabasePrivacyConsent({
         firebaseUid: actor.uid,
         policyVersion,
         consentedAtIso,
@@ -1885,6 +1892,10 @@ async function startServer() {
       consentedAt: consentedAtIso,
       auraUid: store.profile.auraUid || null,
       firebaseUid: actor.uid,
+      supabasePersisted,
+      accessState: resolveAccountAccessState({
+        authenticated: actor.authMode !== 'local_preview',
+      }),
     });
   });
 
@@ -3000,9 +3011,25 @@ async function startServer() {
     },
   });
 
-  // Unknown API routes must return JSON, never the SPA index.html fallback.
+  // Unknown API or Admin routes must return JSON, never the SPA index.html fallback.
   app.use('/api', (_req: Request, res: Response) => {
-    res.status(404).json({ error: 'API route not found.' });
+    res.status(404).json({ error: 'API route not found.', requestId: res.locals?.requestId || null });
+  });
+  app.use('/admin', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Admin route not found.', requestId: res.locals?.requestId || null });
+  });
+
+  // Global safe JSON error boundary (never leaks stack traces or secrets).
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const rawMsg = err instanceof Error ? err.message : 'Internal server error.';
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: redactSecrets(rawMsg).slice(0, 300) || 'Internal server error.',
+      requestId: res.locals?.requestId || null,
+    });
   });
 
   if (!IS_PROD) {
