@@ -36,3 +36,5 @@ aura-engine/app/build/
 # External research clones: inspected for the AURA implant plan, not vendored into source
 sources/droidpod/
 sources/irisx/
+sources/antigem/
+sources/rakazo/
