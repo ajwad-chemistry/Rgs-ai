@@ -77,6 +77,8 @@ class MainActivity : AppCompatActivity() {
     private val authRedirectManager = AuthRedirectManager()
     @Volatile
     private var currentPageIsAssetOrigin: Boolean = false
+    @Volatile
+    private var ayeshaActivationLocked: Boolean = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
@@ -225,6 +227,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                ayeshaActivationLocked = false
                 currentPageIsAssetOrigin = url?.startsWith("https://$ASSET_HOST") == true
                 super.onPageStarted(view, url, favicon)
             }
@@ -927,6 +930,7 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     @Deprecated("Deprecated in API 33")
     override fun onBackPressed() {
+        if (ayeshaActivationLocked) return
         if (nativeUiState.value.overlayMode != AuraOverlayMode.NONE) {
             nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
             return
@@ -954,6 +958,12 @@ class MainActivity : AppCompatActivity() {
 
     /** Exposed to the bundled app origin for voice, TTS, and Android permissions. */
     inner class NativeBridge {
+        @JavascriptInterface
+        fun setAyeshaActivationLocked(locked: Boolean) {
+            if (!isAssetOrigin()) return
+            ayeshaActivationLocked = locked
+        }
+
         @JavascriptInterface
         fun openSettings() {
             runOnUiThread { showSettingsDialog() }

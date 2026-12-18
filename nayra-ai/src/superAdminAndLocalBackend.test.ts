@@ -235,6 +235,25 @@ test('Embedded chat uses neutral Zoya while personalities are locked and Ayesha 
   assert.ok(!systemInstruction.includes('Layer 3 — Personality Studio Settings'));
 });
 
+test('Ayesha activation stays PIN-gated and locks the full screen while the supplied animation plays', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const styles = fs.readFileSync(new URL('./styles/app-core.css', import.meta.url), 'utf8');
+  const nativeShell = fs.readFileSync(new URL('../../android/app/src/main/java/ai/nayra/app/MainActivity.kt', import.meta.url), 'utf8');
+  const animationPath = new URL('../public/ayesha-activation.mp4', import.meta.url);
+  assert.ok(fs.existsSync(animationPath));
+  assert.ok(fs.statSync(animationPath).size <= 8 * 1024 * 1024, 'activation animation should remain small enough for offline PWA caching');
+  assert.match(html, /id="personality-pin-input" type="password"/);
+  assert.doesNotMatch(html, /9884935236/, 'PIN must never be rendered in plaintext');
+  assert.match(html, /id="ayesha-activation-lock"[^>]*aria-modal="true"/);
+  assert.match(html, /<source src="\.\/ayesha-activation\.mp4" type="video\/mp4">/);
+  assert.match(html, /if \(!maybePlayAyeshaActivation\(wasAyeshaActive\)\) setTicker\('PERSONALITY STUDIO UNLOCKED'\)/);
+  assert.match(html, /maybePlayAyeshaActivation\(wasAyeshaActive, saved\)/);
+  assert.match(html, /element\.inert = true/);
+  assert.match(html, /setAyeshaActivationLocked\(Boolean\(locked\)\)/);
+  assert.match(nativeShell, /if \(ayeshaActivationLocked\) return/);
+  assert.match(styles, /\.ayesha-activation-lock \{[\s\S]*?position: fixed;[\s\S]*?inset: 0;/);
+});
+
 test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and respond cleanly', async () => {
   const prevToken = process.env.AURA_BACKEND_ADMIN_TOKEN;
   process.env.AURA_BACKEND_ADMIN_TOKEN = 'test-super-admin-secret';

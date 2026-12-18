@@ -732,6 +732,41 @@
     </section>
   </main>
 
+  <div id="ayesha-activation-lock" class="ayesha-activation-lock" role="dialog" aria-modal="true" aria-label="Ayesha activation animation" aria-hidden="true" tabindex="-1" hidden>
+    <video
+      id="ayesha-activation-video"
+      class="ayesha-activation-lock__video"
+      preload="none"
+      poster="./ayesha-activation-poster.jpg"
+      playsinline
+      webkit-playsinline
+      disablepictureinpicture
+      controlslist="nodownload noremoteplayback"
+      aria-hidden="true"
+    >
+      <source src="./ayesha-activation.mp4" type="video/mp4">
+    </video>
+    <div class="ayesha-activation-lock__veil" aria-hidden="true"></div>
+    <div class="ayesha-activation-lock__content">
+      <div class="ayesha-activation-lock__brand">
+        <span class="ayesha-activation-lock__brand-mark" aria-hidden="true">✦</span>
+        <span>AURA AI <i>·</i> PERSONALITY STUDIO</span>
+      </div>
+      <div class="ayesha-activation-lock__message" aria-hidden="true">
+        <span class="ayesha-activation-lock__eyebrow">V7 · ACTIVATING</span>
+        <strong>Ayesha</strong>
+        <span class="ayesha-activation-lock__subline">Your assistant is coming online</span>
+      </div>
+      <div class="ayesha-activation-lock__footer">
+        <div class="ayesha-activation-lock__progress" role="progressbar" aria-label="Ayesha activation animation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span id="ayesha-activation-progress"></span>
+        </div>
+        <span class="ayesha-activation-lock__status">PLEASE WAIT · KEEP THIS SCREEN OPEN</span>
+      </div>
+    </div>
+    <button type="button" id="ayesha-activation-sound" class="ayesha-activation-lock__sound" aria-label="Mute activation animation" aria-pressed="true">♫ SOUND ON</button>
+  </div>
+
   <div class="aura-gate-overlay" id="aura-auth-gate" role="dialog" aria-modal="true" aria-label="Sign in to AURA AI">
     <div class="aura-gate-card">
       <span class="aura-gate-badge">100% Free · AURA AI</span>
@@ -5845,9 +5880,11 @@
             syncCloudMutations(data);
             setState('success');
             setTicker('NAYRA PROFILE SYNCED');
+            return true;
           } catch (error) {
             setState('error');
             setTicker(((error && error.message) || 'PROFILE SAVE FAILED').toUpperCase().slice(0, 48));
+            return false;
           }
         },
         async updateProviderPref(providerId, patch) {
@@ -7082,6 +7119,214 @@
       const pinError = document.getElementById('pin-gate-error');
       const pinUnlockButton = document.getElementById('personality-pin-unlock');
       const pinLockButton = document.getElementById('personality-pin-lock');
+      const ayeshaActivationOverlay = document.getElementById('ayesha-activation-lock');
+      const ayeshaActivationVideo = document.getElementById('ayesha-activation-video');
+      const ayeshaActivationSound = document.getElementById('ayesha-activation-sound');
+      const ayeshaActivationProgress = document.getElementById('ayesha-activation-progress');
+      const ayeshaActivationProgressBar = ayeshaActivationOverlay && ayeshaActivationOverlay.querySelector('[role="progressbar"]');
+      let ayeshaActivationActive = false;
+      let ayeshaActivationPromise = null;
+      let resolveAyeshaActivation = null;
+      let ayeshaActivationFailsafe = 0;
+      let ayeshaActivationFocus = null;
+      let ayeshaActivationScrollY = 0;
+      let ayeshaActivationInertSnapshot = [];
+      let ayeshaActivationBodyStyles = null;
+      let ayeshaActivationHtmlOverflow = '';
+
+      const canActivateAyesha = () => {
+        const profile = mayaCtrl.state.profile || {};
+        return profile.personalityUnlocked === true &&
+          profile.personality === 'girlfriend' &&
+          profile.enabledPersonalities?.girlfriend !== false &&
+          profile.personalityStudio?.personalityEnabled !== false;
+      };
+      const setNativeAyeshaActivationLock = (locked) => {
+        try {
+          if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.setAyeshaActivationLocked === 'function') {
+            window.NAYRA_NATIVE.setAyeshaActivationLocked(Boolean(locked));
+          }
+        } catch (_) {}
+      };
+      const updateAyeshaActivationSoundButton = () => {
+        if (!ayeshaActivationSound || !ayeshaActivationVideo) return;
+        const soundOn = !ayeshaActivationVideo.muted;
+        ayeshaActivationSound.setAttribute('aria-pressed', String(soundOn));
+        ayeshaActivationSound.setAttribute('aria-label', soundOn ? 'Mute activation animation' : 'Enable activation animation sound');
+        ayeshaActivationSound.textContent = soundOn ? '♫ SOUND ON' : '♪ SOUND OFF';
+      };
+      const updateAyeshaActivationProgress = () => {
+        if (!ayeshaActivationVideo || !ayeshaActivationProgress) return;
+        const duration = Number(ayeshaActivationVideo.duration);
+        const percent = Number.isFinite(duration) && duration > 0
+          ? Math.max(0, Math.min(100, (ayeshaActivationVideo.currentTime / duration) * 100))
+          : 0;
+        ayeshaActivationProgress.style.width = `${percent}%`;
+        if (ayeshaActivationProgressBar) ayeshaActivationProgressBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+      };
+      const trapAyeshaActivationKeys = (event) => {
+        if (!ayeshaActivationActive) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const soundButton = ayeshaActivationSound;
+          if (soundButton && !soundButton.disabled && document.activeElement !== soundButton) {
+            soundButton.focus({ preventScroll: true });
+          } else if (ayeshaActivationOverlay) {
+            ayeshaActivationOverlay.focus({ preventScroll: true });
+          }
+        }
+      };
+      const preventAyeshaActivationScroll = (event) => {
+        if (ayeshaActivationActive && event.cancelable) event.preventDefault();
+      };
+      const finishAyeshaActivation = (completed = true) => {
+        if (!ayeshaActivationActive) return;
+        ayeshaActivationActive = false;
+        setNativeAyeshaActivationLock(false);
+        if (ayeshaActivationFailsafe) window.clearTimeout(ayeshaActivationFailsafe);
+        ayeshaActivationFailsafe = 0;
+        document.removeEventListener('keydown', trapAyeshaActivationKeys, true);
+        if (ayeshaActivationOverlay) {
+          ayeshaActivationOverlay.removeEventListener('wheel', preventAyeshaActivationScroll);
+          ayeshaActivationOverlay.removeEventListener('touchmove', preventAyeshaActivationScroll);
+          ayeshaActivationOverlay.hidden = true;
+          ayeshaActivationOverlay.setAttribute('aria-hidden', 'true');
+        }
+        if (ayeshaActivationVideo) {
+          ayeshaActivationVideo.pause();
+          try { ayeshaActivationVideo.currentTime = 0; } catch (_) {}
+          ayeshaActivationVideo.muted = false;
+        }
+        if (ayeshaActivationProgress) ayeshaActivationProgress.style.width = '0%';
+        if (ayeshaActivationProgressBar) ayeshaActivationProgressBar.setAttribute('aria-valuenow', '0');
+        updateAyeshaActivationSoundButton();
+        document.documentElement.style.overflow = ayeshaActivationHtmlOverflow;
+        if (ayeshaActivationBodyStyles) {
+          Object.entries(ayeshaActivationBodyStyles).forEach(([property, value]) => {
+            document.body.style[property] = value;
+          });
+        }
+        ayeshaActivationInertSnapshot.forEach(({ element, inert, ariaHidden }) => {
+          element.inert = inert;
+          if (ariaHidden === null) element.removeAttribute('aria-hidden');
+          else element.setAttribute('aria-hidden', ariaHidden);
+        });
+        ayeshaActivationInertSnapshot = [];
+        try { window.scrollTo(0, ayeshaActivationScrollY); } catch (_) {}
+        const focusTarget = ayeshaActivationFocus;
+        ayeshaActivationFocus = null;
+        if (focusTarget && document.body.contains(focusTarget) && !focusTarget.disabled) {
+          try { focusTarget.focus({ preventScroll: true }); } catch (_) {}
+        } else {
+          const personalitySelect = document.getElementById('maya-personality-select');
+          if (personalitySelect && !personalitySelect.disabled) {
+            try { personalitySelect.focus({ preventScroll: true }); } catch (_) {}
+          }
+        }
+        setTicker(completed ? 'AYESHA V7 · ACTIVATED' : 'AYESHA ACTIVATED · ANIMATION UNAVAILABLE');
+        const resolve = resolveAyeshaActivation;
+        resolveAyeshaActivation = null;
+        ayeshaActivationPromise = null;
+        if (resolve) resolve(completed);
+      };
+      if (ayeshaActivationVideo) {
+        ayeshaActivationVideo.addEventListener('ended', () => finishAyeshaActivation(true));
+        ayeshaActivationVideo.addEventListener('timeupdate', updateAyeshaActivationProgress);
+        ayeshaActivationVideo.addEventListener('error', () => {
+          if (ayeshaActivationActive) finishAyeshaActivation(false);
+        });
+      }
+      if (ayeshaActivationSound) {
+        ayeshaActivationSound.addEventListener('click', () => {
+          if (!ayeshaActivationActive || !ayeshaActivationVideo) return;
+          ayeshaActivationVideo.muted = !ayeshaActivationVideo.muted;
+          updateAyeshaActivationSoundButton();
+          if (!ayeshaActivationVideo.muted) {
+            ayeshaActivationVideo.play().catch(() => {
+              ayeshaActivationVideo.muted = true;
+              updateAyeshaActivationSoundButton();
+            });
+          }
+        });
+      }
+      const playAyeshaActivationAnimation = () => {
+        if (!canActivateAyesha() || !ayeshaActivationOverlay || !ayeshaActivationVideo) return Promise.resolve(false);
+        if (ayeshaActivationActive) return ayeshaActivationPromise || Promise.resolve(false);
+        ayeshaActivationActive = true;
+        setNativeAyeshaActivationLock(true);
+        ayeshaActivationFocus = document.activeElement;
+        ayeshaActivationScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        ayeshaActivationHtmlOverflow = document.documentElement.style.overflow;
+        ayeshaActivationBodyStyles = {
+          overflow: document.body.style.overflow,
+          position: document.body.style.position,
+          top: document.body.style.top,
+          left: document.body.style.left,
+          right: document.body.style.right,
+          width: document.body.style.width,
+          touchAction: document.body.style.touchAction,
+          overscrollBehavior: document.body.style.overscrollBehavior,
+        };
+        ayeshaActivationInertSnapshot = Array.from(document.body.children)
+          .filter((element) => element !== ayeshaActivationOverlay)
+          .map((element) => ({ element, inert: element.inert, ariaHidden: element.getAttribute('aria-hidden') }));
+        ayeshaActivationInertSnapshot.forEach(({ element }) => {
+          element.inert = true;
+          element.setAttribute('aria-hidden', 'true');
+        });
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        document.body.style.position = 'fixed';
+        document.body.style.top = `-${ayeshaActivationScrollY}px`;
+        document.body.style.left = '0';
+        document.body.style.right = '0';
+        document.body.style.width = '100%';
+        document.body.style.touchAction = 'none';
+        document.body.style.overscrollBehavior = 'none';
+        ayeshaActivationOverlay.hidden = false;
+        ayeshaActivationOverlay.setAttribute('aria-hidden', 'false');
+        ayeshaActivationOverlay.focus({ preventScroll: true });
+        document.addEventListener('keydown', trapAyeshaActivationKeys, true);
+        ayeshaActivationOverlay.addEventListener('wheel', preventAyeshaActivationScroll, { passive: false });
+        ayeshaActivationOverlay.addEventListener('touchmove', preventAyeshaActivationScroll, { passive: false });
+        ayeshaActivationVideo.volume = 0.85;
+        ayeshaActivationVideo.muted = false;
+        try { ayeshaActivationVideo.currentTime = 0; } catch (_) {}
+        updateAyeshaActivationSoundButton();
+        updateAyeshaActivationProgress();
+        ayeshaActivationPromise = new Promise((resolve) => { resolveAyeshaActivation = resolve; });
+        ayeshaActivationFailsafe = window.setTimeout(() => finishAyeshaActivation(false), 45000);
+        const startPlayback = async () => {
+          try {
+            await ayeshaActivationVideo.play();
+          } catch (_) {
+            if (!ayeshaActivationActive) return;
+            ayeshaActivationVideo.muted = true;
+            updateAyeshaActivationSoundButton();
+            try {
+              await ayeshaActivationVideo.play();
+            } catch (_) {
+              finishAyeshaActivation(false);
+            }
+          }
+        };
+        void startPlayback();
+        return ayeshaActivationPromise;
+      };
+      const maybePlayAyeshaActivation = (wasActive, saveSucceeded = true) => {
+        if (saveSucceeded && !wasActive && canActivateAyesha()) {
+          setTicker('AYESHA V7 · ACTIVATING');
+          void playAyeshaActivationAnimation();
+          return true;
+        }
+        return false;
+      };
       const showPinError = (message) => {
         if (!pinError) return;
         pinError.textContent = message;
@@ -7091,6 +7336,7 @@
         pinUnlockButton.addEventListener('click', async () => {
           showPinError('');
           const pin = pinInput ? pinInput.value : '';
+          const wasAyeshaActive = canActivateAyesha();
           if (!pin.trim()) { showPinError('Enter the authorized PIN.'); return; }
           pinUnlockButton.disabled = true;
           pinUnlockButton.textContent = 'Checking…';
@@ -7105,7 +7351,7 @@
             if (pinInput) pinInput.value = '';
             mayaCtrl.applyServerState({ profile: { ...mayaCtrl.state.profile, personalityUnlocked: true, personalityTag: data.personalityTag } });
             showPinError('');
-            setTicker('PERSONALITY STUDIO UNLOCKED');
+            if (!maybePlayAyeshaActivation(wasAyeshaActive)) setTicker('PERSONALITY STUDIO UNLOCKED');
           } catch (error) {
             showPinError((error && error.message) || 'PIN verification failed.');
           } finally {
@@ -7161,18 +7407,22 @@
       if (studioSaveButton) {
         studioSaveButton.addEventListener('click', async () => {
           if (mayaCtrl.state.profile.personalityUnlocked !== true) { showPinError('Unlock personality access first.'); return; }
+          const wasAyeshaActive = canActivateAyesha();
           const studio = collectPersonalityStudio();
-          await mayaCtrl.saveProfile({ personalityStudio: studio, ayeshaSubmode: studio.defaultMode });
-          setTicker('PERSONALITY STUDIO SAVED');
+          const saved = await mayaCtrl.saveProfile({ personalityStudio: studio, ayeshaSubmode: studio.defaultMode });
+          const activated = maybePlayAyeshaActivation(wasAyeshaActive, saved);
+          if (saved && !activated) setTicker('PERSONALITY STUDIO SAVED');
         });
       }
       const studioRestoreButton = document.getElementById('studio-restore');
       if (studioRestoreButton) {
         studioRestoreButton.addEventListener('click', async () => {
           if (mayaCtrl.state.profile.personalityUnlocked !== true) { showPinError('Unlock personality access first.'); return; }
+          const wasAyeshaActive = canActivateAyesha();
           const defaults = { personalityVersion: '7.0', personalityName: 'Ayesha', language: 'auto', defaultLanguage: 'Roman Urdu', humorIntensity: 65, dramaIntensity: 45, explanationDetail: 55, emojiFrequency: 'frequent', defaultMode: 'normal', memoryEnabled: true, personalityEnabled: true, creativity: 65, sarcasmIntelligence: 60, socialAwareness: 75, conversationEnergy: 70, culturalIntelligence: 85, responseLength: 'BALANCED' };
-          await mayaCtrl.saveProfile({ personalityStudio: defaults, ayeshaSubmode: 'normal' });
-          setTicker('PERSONALITY STUDIO DEFAULTS RESTORED');
+          const saved = await mayaCtrl.saveProfile({ personalityStudio: defaults, ayeshaSubmode: 'normal' });
+          const activated = maybePlayAyeshaActivation(wasAyeshaActive, saved);
+          if (saved && !activated) setTicker('PERSONALITY STUDIO DEFAULTS RESTORED');
         });
       }
       ['studio-memory-toggle', 'studio-enabled-toggle'].forEach((id) => {
@@ -7219,14 +7469,16 @@
       ['girlfriend', 'boyfriend', 'jarvis_pro'].forEach((pid) => {
         const btn = document.getElementById('toggle-pers-' + pid);
         if (btn) {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const ep = { girlfriend: true, jarvis_pro: true, boyfriend: true, ...(mayaCtrl.state.profile.enabledPersonalities || {}) };
+            const wasAyeshaActive = canActivateAyesha();
             ep[pid] = ep[pid] === false;
             if (!ep.girlfriend && !ep.jarvis_pro && !ep.boyfriend) {
               setTicker('AT LEAST ONE PERSONALITY MUST REMAIN ENABLED');
               return;
             }
-            mayaCtrl.saveProfile({ enabledPersonalities: ep });
+            const saved = await mayaCtrl.saveProfile({ enabledPersonalities: ep });
+            maybePlayAyeshaActivation(wasAyeshaActive, saved);
           });
         }
       });
@@ -7276,17 +7528,18 @@
         mayaCtrl.setPrimaryProvider(e.target.value);
       });
 
-      document.getElementById('maya-profile-form').addEventListener('submit', (e) => {
+      document.getElementById('maya-profile-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const profilePatch = {
           auraMode: document.getElementById('zoya-mode-select').value,
           voiceName: document.getElementById('maya-voice-select').value,
           language: document.getElementById('maya-lang-select').value
         };
-        if (mayaCtrl.state.profile.personalityUnlocked === true) {
-          profilePatch.personality = document.getElementById('maya-personality-select').value;
-        }
-        mayaCtrl.saveProfile(profilePatch);
+        const wasUnlocked = mayaCtrl.state.profile.personalityUnlocked === true;
+        const wasAyeshaActive = canActivateAyesha();
+        if (wasUnlocked) profilePatch.personality = document.getElementById('maya-personality-select').value;
+        const saved = await mayaCtrl.saveProfile(profilePatch);
+        maybePlayAyeshaActivation(wasAyeshaActive, saved);
       });
 
       document.getElementById('zoya-test-voice-btn').addEventListener('click', async () => {

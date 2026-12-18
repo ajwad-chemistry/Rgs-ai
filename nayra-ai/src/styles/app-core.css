@@ -2563,3 +2563,193 @@
       flex-direction: column;
       gap: 10px;
     }
+
+    /* PIN-confirmed Ayesha V7 activation sequence; the overlay is an app-wide interaction lock. */
+    .ayesha-activation-lock {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483000;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      align-items: center;
+      overflow: hidden;
+      padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+      color: #fff7fb;
+      background: #07060c;
+      isolation: isolate;
+      overscroll-behavior: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .ayesha-activation-lock[hidden] {
+      display: none !important;
+    }
+
+    .ayesha-activation-lock__video,
+    .ayesha-activation-lock__veil {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .ayesha-activation-lock__video {
+      z-index: 0;
+      object-fit: cover;
+      object-position: center;
+      background: #07060c;
+    }
+
+    .ayesha-activation-lock__veil {
+      z-index: 1;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(7, 6, 12, .42), transparent 28%, transparent 70%, rgba(7, 6, 12, .58));
+    }
+
+    .ayesha-activation-lock__content {
+      position: relative;
+      z-index: 2;
+      grid-row: 1 / -1;
+      align-self: stretch;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 0;
+      pointer-events: none;
+    }
+
+    .ayesha-activation-lock__brand,
+    .ayesha-activation-lock__status,
+    .ayesha-activation-lock__sound {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .18em;
+    }
+
+    .ayesha-activation-lock__brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: rgba(255, 247, 251, .78);
+      text-shadow: 0 1px 12px rgba(0, 0, 0, .55);
+    }
+
+    .ayesha-activation-lock__brand i {
+      color: #ff94c6;
+      font-style: normal;
+    }
+
+    .ayesha-activation-lock__brand-mark {
+      display: grid;
+      width: 26px;
+      height: 26px;
+      place-items: center;
+      border: 1px solid rgba(255, 191, 222, .55);
+      border-radius: 50%;
+      color: #ffc3e1;
+      font-size: 13px;
+      box-shadow: 0 0 24px rgba(255, 88, 170, .28), inset 0 0 16px rgba(255, 117, 187, .16);
+    }
+
+    .ayesha-activation-lock__message {
+      align-self: end;
+      justify-self: center;
+      display: grid;
+      justify-items: center;
+      gap: 5px;
+      margin-bottom: clamp(86px, 15vh, 150px);
+      text-align: center;
+      text-shadow: 0 2px 20px rgba(0, 0, 0, .72);
+    }
+
+    .ayesha-activation-lock__eyebrow {
+      color: #ffc3e1;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .28em;
+    }
+
+    .ayesha-activation-lock__message strong {
+      color: #fff8fc;
+      font-family: var(--font-display, var(--font-ui, sans-serif));
+      font-size: clamp(42px, 10vw, 76px);
+      font-weight: 600;
+      letter-spacing: -.045em;
+      line-height: .98;
+    }
+
+    .ayesha-activation-lock__subline {
+      color: rgba(255, 247, 251, .78);
+      font-family: var(--font-ui, sans-serif);
+      font-size: 12px;
+      letter-spacing: .02em;
+    }
+
+    .ayesha-activation-lock__footer {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+    }
+
+    .ayesha-activation-lock__progress {
+      width: min(220px, 56vw);
+      height: 2px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255, 247, 251, .28);
+      box-shadow: 0 0 14px rgba(255, 102, 180, .25);
+    }
+
+    .ayesha-activation-lock__progress span {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #ff83bc, #fff0f8);
+      box-shadow: 0 0 10px rgba(255, 169, 212, .9);
+      transition: width 120ms linear;
+    }
+
+    .ayesha-activation-lock__status {
+      color: rgba(255, 247, 251, .72);
+      font-size: 8px;
+      letter-spacing: .16em;
+    }
+
+    .ayesha-activation-lock__sound {
+      position: absolute;
+      z-index: 3;
+      top: calc(20px + env(safe-area-inset-top));
+      right: calc(20px + env(safe-area-inset-right));
+      min-height: 34px;
+      padding: 0 12px;
+      border: 1px solid rgba(255, 247, 251, .38);
+      border-radius: 999px;
+      color: #fff7fb;
+      background: rgba(12, 8, 15, .38);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .ayesha-activation-lock__sound:focus-visible {
+      outline: 2px solid #ffc3e1;
+      outline-offset: 3px;
+    }
+
+    @media (orientation: landscape) and (min-width: 720px) {
+      .ayesha-activation-lock__video {
+        object-fit: contain;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ayesha-activation-lock__progress span {
+        transition: none;
+      }
+    }
