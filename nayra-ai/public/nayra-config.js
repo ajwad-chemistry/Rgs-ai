@@ -31,7 +31,7 @@
   window.NAYRA_RESOLVE_URL = function (url) {
     var b = window.NAYRA_API_BASE;
     if (!b || typeof url !== 'string' || url.charAt(0) !== '/') return url;
-    if (url.indexOf('/api/') !== 0 && url.indexOf('/ws/') !== 0) return url;
+    if (url.indexOf('/api/') !== 0 && url.indexOf('/ws/') !== 0 && url.indexOf('/admin/') !== 0) return url;
     if (b.charAt(b.length - 1) !== '/') b += '/';
     try { return new URL(url.slice(1), b).href; } catch (_) { return url; }
   };

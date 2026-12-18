@@ -34,12 +34,15 @@ import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
   generateTrustedAuraUid,
+  listSupabaseProfiles,
+  persistSupabaseProfileOnboarding,
   recordSupabaseUsageAndLog,
   syncFirebaseActorToSupabase,
 } from '../server/lib/aura/supabaseBridge';
 import {
   CURRENT_PRIVACY_POLICY_VERSION,
   DEFAULT_PERSONALITY_CONFIGS,
+  DEFAULT_PERSONALITY_STUDIO_CONFIG,
   buildUnifiedSystemInstruction,
   resolveActivePersonality,
 } from '../server/lib/personalities';
@@ -196,6 +199,40 @@ test('Embedded localBackend manages 5 Gemini slots, 12 providers, and direct HTT
   const provRes = await backend.handleRequest('/api/providers', { method: 'GET' });
   const provJson = await provRes.json();
   assert.equal(provJson.providers.length, 12);
+});
+
+test('Embedded chat uses neutral Zoya while personalities are locked and Ayesha V7 after PIN unlock', async () => {
+  const storage = createMemoryStorage();
+  let systemInstruction = '';
+  const fetchMock: typeof fetch = async (_input, init) => {
+    const requestBody = JSON.parse(String(init?.body || '{}'));
+    systemInstruction = requestBody.systemInstruction?.parts?.[0]?.text || '';
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'Hello from the local assistant.' }] } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const backend = new LocalEmbeddedBackend({ storage, fetchImpl: fetchMock });
+  const keyRes = await backend.handleRequest('/api/providers/gemini/keys/1', {
+    method: 'PUT', body: JSON.stringify({ key: 'AIzaTestPersonalityGate12345' }),
+  });
+  assert.equal(keyRes.status, 200);
+
+  await backend.handleRequest('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: 'Hello' }) });
+  assert.ok(systemInstruction.includes('You are Zoya, AURA AI’s general-purpose assistant'));
+  assert.ok(!systemInstruction.includes('You are Ayesha'));
+
+  const unlockRes = await backend.handleRequest('/api/maya/personality/unlock', {
+    method: 'POST', body: JSON.stringify({ pin: '9884935236' }),
+  });
+  assert.equal(unlockRes.status, 200);
+  await backend.handleRequest('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: 'Tell me something funny' }) });
+  assert.ok(systemInstruction.includes('AYESHA AI V7'));
+  assert.ok(systemInstruction.includes('Layer 3 — Personality Studio Settings'));
+
+  await backend.handleRequest('/api/maya/personality/lock', { method: 'POST' });
+  await backend.handleRequest('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: 'Hello again' }) });
+  assert.ok(systemInstruction.includes('Personality presets are inactive until access is unlocked'));
+  assert.ok(!systemInstruction.includes('Layer 3 — Personality Studio Settings'));
 });
 
 test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and respond cleanly', async () => {
@@ -443,7 +480,7 @@ test('Phase 3: Trusted AURA UID format, no fake client UID, privacy consent, pro
     assistantName: 'Zoya',
     character: 'nayra' as const,
     personality: 'boyfriend' as const,
-    personalityNames: { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+    personalityNames: { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
     bossName: 'Abdurrehman',
     persona: 'calm' as const,
     mood: 'happy' as const,
@@ -520,15 +557,37 @@ test('Phase 3: Trusted AURA UID format, no fake client UID, privacy consent, pro
   });
   assert.equal(badAge.status, 400);
 
-  await backend.handleRequest('/api/maya/profile', {
+  const lockedMutation = await backend.handleRequest('/api/maya/profile', {
     method: 'PATCH',
     body: JSON.stringify({ enabledPersonalities: { girlfriend: true, jarvis_pro: false, boyfriend: true } }),
   });
+  assert.equal(lockedMutation.status, 403);
+  assert.equal((await lockedMutation.json()).personalityUnlocked, false);
+
+  const badPin = await backend.handleRequest('/api/maya/personality/unlock', {
+    method: 'POST', body: JSON.stringify({ pin: 'not-the-pin' }),
+  });
+  assert.equal(badPin.status, 401);
+  const unlocked = await backend.handleRequest('/api/maya/personality/unlock', {
+    method: 'POST', body: JSON.stringify({ pin: '9884935236' }),
+  });
+  assert.equal(unlocked.status, 200);
+  assert.equal((await unlocked.json()).personalityUnlocked, true);
+
+  const enabledRes = await backend.handleRequest('/api/maya/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ enabledPersonalities: { girlfriend: true, jarvis_pro: false, boyfriend: true } }),
+  });
+  assert.equal(enabledRes.status, 200);
   const disabledSel = await backend.handleRequest('/api/maya/profile', {
     method: 'PATCH',
     body: JSON.stringify({ personality: 'jarvis_pro' }),
   });
   assert.equal(disabledSel.status, 400);
+
+  const locked = await backend.handleRequest('/api/maya/personality/lock', { method: 'POST' });
+  assert.equal(locked.status, 200);
+  assert.equal((await locked.json()).personalityUnlocked, false);
 });
 
 test('Master Repair: Per-UID storage isolation & embedded AURA endpoint parity', async () => {
@@ -633,6 +692,60 @@ test('Phase 6: Brain scoring, partial completion, missing params, 12-state tasks
   assert.equal(toolsJson.stats.byStatus['disabled-by-policy'], 5);
   const skillsResp = await backend.handleRequest('/api/aura/skills', { method: 'GET' });
   assert.equal(skillsResp.status, 200);
+});
+
+test('Admin Supabase user records expose personality tags and unlock state for the Users panel', async () => {
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://admin-profiles.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+  let requestedUrl = '';
+  const profileFetch: typeof fetch = async (input) => {
+    requestedUrl = String(input);
+    return new Response(JSON.stringify([{
+      id: 'profile-1', firebase_uid: 'fb-user-1', email: 'user@example.com', display_name: 'Ayesha Tester',
+      status: 'active', active_personality: 'girlfriend', personality_unlocked: true,
+      personality_studio: { personalityName: 'Ayesha', defaultMode: 'funny' },
+    }]), { status: 200 });
+  };
+  try {
+    const result = await listSupabaseProfiles({ limit: 10 }, profileFetch);
+    assert.equal(result.configured, true);
+    assert.equal(result.users.length, 1);
+    assert.equal(result.users[0].personalityTag, 'Ayesha · AYESHA AI V7 · FUNNY');
+    assert.equal(result.users[0].activePersonality, 'girlfriend');
+    assert.equal(result.users[0].personalityUnlocked, true);
+    assert.match(requestedUrl, /active_personality/);
+    assert.match(requestedUrl, /personality_unlocked/);
+    assert.match(requestedUrl, /personality_studio/);
+
+    let profilePatch: Record<string, unknown> | null = null;
+    const persistFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('/rest/v1/profiles?firebase_uid=eq.fb-write') && method === 'GET') {
+        return new Response(JSON.stringify([{ id: 'profile-write' }]), { status: 200 });
+      }
+      if (url.includes('/rest/v1/profiles?id=eq.profile-write') && method === 'PATCH') {
+        profilePatch = JSON.parse(String(init?.body || '{}'));
+        return new Response(null, { status: 204 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    };
+    const persisted = await persistSupabaseProfileOnboarding({
+      firebaseUid: 'fb-write',
+      personalityStudio: DEFAULT_PERSONALITY_STUDIO_CONFIG,
+      personalityUnlocked: true,
+      activePersonality: 'girlfriend',
+    }, persistFetch);
+    assert.equal(persisted, true);
+    assert.equal((profilePatch as any)?.personality_unlocked, true);
+    assert.equal((profilePatch as any)?.active_personality, 'girlfriend');
+    assert.deepEqual((profilePatch as any)?.personality_studio, DEFAULT_PERSONALITY_STUDIO_CONFIG);
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
 });
 
 test('Phase 7: Per-UID AURA UID isolation, concurrent sync dedupe, access states, and full Admin API', async () => {

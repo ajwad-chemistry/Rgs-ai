@@ -16,9 +16,13 @@ import {
 import { containsSensitiveSecret, extractAutoMemories } from './memoryExtractor';
 import {
   SUPPORTED_LANGUAGES,
+  DEFAULT_PERSONALITY_STUDIO_CONFIG,
   SUPPORTED_PERSONALITIES,
   buildUnifiedSystemInstruction,
+  getPersonalityTag,
   sanitizePersonalityNames,
+  sanitizePersonalityStudioConfig,
+  verifyPersonalityPin,
 } from './personalities';
 import {
   ANDROID_BRIDGE_TOOL_NAMES,
@@ -168,7 +172,7 @@ test('three fixed personalities retain all six languages and compose their syste
       assistantName: 'NAYRA',
       character: 'nayra',
       personality: 'jarvis_pro',
-      personalityNames: { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+      personalityNames: { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
       voiceName: 'Kore',
       bossName: 'Aarav',
       persona: 'calm',
@@ -181,6 +185,7 @@ test('three fixed personalities retain all six languages and compose their syste
       wakeWordEnabled: false,
       customInstructions: 'Always verify bridge telemetry first.',
       primaryProviderId: 'gemini',
+      personalityUnlocked: true,
     },
     memories: [{ category: 'personal', title: 'City', detail: 'Bengaluru' }],
     tasks: [],
@@ -193,25 +198,96 @@ test('three fixed personalities retain all six languages and compose their syste
   assert.ok(instruction.includes('You are RASHEED AI'));
   assert.ok(instruction.includes('Outsmart'));
   assert.ok(instruction.includes('CONVERSATION INTELLIGENCE V6'));
-  const voiceContext = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'girlfriend', personalityNames: { girlfriend: 'Ayesha', jarvis_pro: 'Rasheed', boyfriend: 'Abubeker' }, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini' }, memories: [], conversationHistory: [{ role: 'user', text: 'I prefer short Roman Urdu answers.' }, { role: 'model', text: 'Samajh gaya.' }], tasks: [], missions: [], leads: [], journal: [] });
+  const voiceContext = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'girlfriend', personalityNames: { girlfriend: 'Ayesha', jarvis_pro: 'Rasheed', boyfriend: 'Abubeker' }, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini', personalityUnlocked: true }, memories: [], conversationHistory: [{ role: 'user', text: 'I prefer short Roman Urdu answers.' }, { role: 'model', text: 'Samajh gaya.' }], tasks: [], missions: [], leads: [], journal: [] });
   assert.ok(voiceContext.includes('Recent conversation context'));
   assert.ok(voiceContext.includes('I prefer short Roman Urdu answers.'));
   assert.ok(instruction.includes('Hinglish'));
   assert.ok(instruction.includes('Pixel 9 (android)'));
-  const ayesha = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'girlfriend', personalityNames: { girlfriend: 'Ayesha custom', jarvis_pro: 'Rasheed custom', boyfriend: 'Abubeker custom' }, voiceName: 'Kore', bossName: 'Boss', persona: 'witty', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini' }, memories: [], tasks: [], missions: [], leads: [], journal: [] });
+  const ayesha = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'girlfriend', personalityNames: { girlfriend: 'Ayesha custom', jarvis_pro: 'Rasheed custom', boyfriend: 'Abubeker custom' }, voiceName: 'Kore', bossName: 'Boss', persona: 'witty', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini', personalityUnlocked: true }, memories: [], tasks: [], missions: [], leads: [], journal: [] });
   assert.ok(ayesha.includes('You are Ayesha custom'));
   for (const mode of ['NORMAL', 'FUNNY', 'SAVAGE', 'DRAMA', 'SERIOUS', 'STUDY']) assert.ok(ayesha.includes(mode));
-  const bub = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'boyfriend', personalityNames: { girlfriend: 'Ayesha', jarvis_pro: 'Rasheed', boyfriend: 'Bub custom' }, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini' }, memories: [], tasks: [], missions: [], leads: [], journal: [] });
+  const bub = buildUnifiedSystemInstruction({ profile: { assistantName: 'ignored', character: 'nayra', personality: 'boyfriend', personalityNames: { girlfriend: 'Ayesha', jarvis_pro: 'Rasheed', boyfriend: 'Bub custom' }, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly', mood: 'happy', language: 'auto', autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini', personalityUnlocked: true }, memories: [], tasks: [], missions: [], leads: [], journal: [] });
   assert.ok(bub.includes('You are Bub custom'));
 });
 
-test('personality renaming changes labels only and is bounded to the three fixed identities', () => {
+test('Ayesha Personality Studio defaults, PIN verification, tags, and sanitization are bounded', () => {
+  assert.equal(DEFAULT_PERSONALITY_STUDIO_CONFIG.personalityVersion, '7.0');
+  assert.equal(DEFAULT_PERSONALITY_STUDIO_CONFIG.humorIntensity, 65);
+  assert.equal(DEFAULT_PERSONALITY_STUDIO_CONFIG.dramaIntensity, 45);
+  assert.equal(DEFAULT_PERSONALITY_STUDIO_CONFIG.explanationDetail, 55);
+  assert.equal(DEFAULT_PERSONALITY_STUDIO_CONFIG.emojiFrequency, 'frequent');
+  assert.equal(verifyPersonalityPin('9884935236'), true);
+  assert.equal(verifyPersonalityPin(' 9884935236 '), true);
+  assert.equal(verifyPersonalityPin('wrong-pin'), false);
+  assert.equal(verifyPersonalityPin(null), false);
+
+  const studio = sanitizePersonalityStudioConfig({
+    personalityVersion: '8.0', personalityName: '  Ayesha Custom ', humorIntensity: 150,
+    dramaIntensity: -5, explanationDetail: 'not-a-number', emojiFrequency: 'wild',
+    defaultMode: 'unknown', creativity: 37, responseLength: 'LONG',
+  });
+  assert.equal(studio.personalityVersion, '7.0');
+  assert.equal(studio.personalityName, 'Ayesha Custom');
+  assert.equal(studio.humorIntensity, 100);
+  assert.equal(studio.dramaIntensity, 0);
+  assert.equal(studio.explanationDetail, 55);
+  assert.equal(studio.emojiFrequency, 'frequent');
+  assert.equal(studio.defaultMode, 'normal');
+  assert.equal(studio.creativity, 37);
+  assert.equal(studio.responseLength, 'BALANCED');
+  assert.equal(getPersonalityTag('girlfriend', undefined, { ...studio, defaultMode: 'funny' }), 'Ayesha Custom · AYESHA AI V7 · FUNNY');
+});
+
+test('Ayesha V7 composes the six prompt layers from live Personality Studio controls', () => {
+  const instruction = buildUnifiedSystemInstruction({
+    profile: {
+      assistantName: 'NAYRA', character: 'nayra', personality: 'girlfriend',
+      personalityNames: { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+      voiceName: 'Kore', bossName: 'Boss', persona: 'friendly', mood: 'happy', language: 'auto',
+      autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false,
+      wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini',
+      personalityUnlocked: true,
+      personalityStudio: { ...DEFAULT_PERSONALITY_STUDIO_CONFIG, humorIntensity: 95, responseLength: 'DETAILED' },
+      ayeshaSubmode: 'funny',
+    },
+    memories: [], tasks: [], missions: [], leads: [], journal: [],
+  });
+  for (const layer of ['Layer 1 — Core Identity', 'Layer 2 — Selected Submode', 'Layer 3 — Personality Studio Settings', 'Layer 4 — Language Preferences', 'Layer 5 — Relevant Conversation Context', 'Layer 6 — Safety & Response Rules']) {
+    assert.ok(instruction.includes(layer), `missing ${layer}`);
+  }
+  assert.ok(instruction.includes('Humor engine (95%'));
+  assert.ok(instruction.includes('DETAILED length: thorough step-by-step'));
+  assert.ok(instruction.includes('FUNNY'));
+  assert.ok(instruction.includes('CONVERSATION INTELLIGENCE V6/V7'));
+});
+
+test('locked profiles receive neutral Zoya instructions until the personality PIN is unlocked', () => {
+  const baseProfile = {
+    assistantName: 'ignored', character: 'nayra' as const, personality: 'jarvis_pro' as const,
+    personalityNames: { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+    voiceName: 'Charon', bossName: 'Boss', persona: 'calm' as const, mood: 'happy' as const,
+    language: 'en' as const, autoMemory: true, drivingMode: false, drivingAutoReply: '',
+    proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini',
+  };
+  const params = { memories: [], tasks: [], missions: [], leads: [], journal: [] };
+  const locked = buildUnifiedSystemInstruction({ profile: baseProfile, ...params });
+  assert.ok(locked.includes('You are Zoya'));
+  assert.ok(locked.includes('locked personality presets are inactive'));
+  assert.ok(!locked.includes('You are RASHEED AI'));
+  assert.ok(!locked.includes('OUTSMART ASSISTANT'));
+  const unlocked = buildUnifiedSystemInstruction({ profile: { ...baseProfile, personalityUnlocked: true }, ...params });
+  assert.ok(unlocked.includes('You are RASHEED AI'));
+  assert.ok(unlocked.includes('OUTSMART ASSISTANT'));
+});
+
+test('personality renaming changes labels only, migrates the legacy V6 label, and stays bounded to three identities', () => {
+  assert.equal(sanitizePersonalityNames({ girlfriend: 'AYESHA AI V6' }).girlfriend, 'AYESHA AI V7');
   const names = sanitizePersonalityNames({ girlfriend: '  New Ayesha\nName ', jarvis_pro: '<b>Rasheed</b>'.repeat(10), boyfriend: '', other: 'Not allowed' });
   assert.equal(names.girlfriend, 'New Ayesha Name');
   assert.equal(names.jarvis_pro.length, 24);
   assert.equal(names.boyfriend, 'ABUBEKER AI');
   assert.equal('other' in names, false);
-  const profile = { assistantName: 'ignored', character: 'nayra' as const, personality: 'girlfriend' as const, personalityNames: names, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly' as const, mood: 'happy' as const, language: 'auto' as const, autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini' };
+  const profile = { assistantName: 'ignored', character: 'nayra' as const, personality: 'girlfriend' as const, personalityNames: names, voiceName: 'Kore', bossName: 'Boss', persona: 'friendly' as const, mood: 'happy' as const, language: 'auto' as const, autoMemory: true, drivingMode: false, drivingAutoReply: '', proactiveMode: false, wakeWordEnabled: false, customInstructions: '', primaryProviderId: 'gemini', personalityUnlocked: true };
   const prompt = buildUnifiedSystemInstruction({ profile, memories: [{ category: 'preference', title: 'Tea', detail: 'Likes chai' }, { category: 'note', title: 'Unrelated', detail: 'Secret irrelevant detail' }], currentMessage: 'chai', tasks: [], missions: [], leads: [], journal: [] });
   assert.ok(prompt.includes('You are New Ayesha Name'));
   assert.ok(prompt.includes('Likes chai'));

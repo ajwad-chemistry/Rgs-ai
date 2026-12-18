@@ -28,13 +28,17 @@ import {
   CURRENT_PRIVACY_POLICY_VERSION,
   DEFAULT_PERSONALITY_CONFIGS,
   DEFAULT_PERSONALITY_NAMES,
+  DEFAULT_PERSONALITY_STUDIO_CONFIG,
   SUPPORTED_LANGUAGES,
   SUPPORTED_PERSONALITIES,
   buildUnifiedSystemInstruction,
+  getPersonalityTag,
   isPersonalityEnabled,
   resolveActivePersonality,
   sanitizePersonalityConfigs,
   sanitizePersonalityNames,
+  sanitizePersonalityStudioConfig,
+  verifyPersonalityPin,
   type CharacterType,
   type LanguageMode,
   type LocationMode,
@@ -312,6 +316,9 @@ const DEFAULT_STORE: MayaStore = {
     locationMode: 'none',
     enabledPersonalities: { girlfriend: true, jarvis_pro: true, boyfriend: true },
     personalityConfigs: structuredClone(DEFAULT_PERSONALITY_CONFIGS),
+    personalityStudio: structuredClone(DEFAULT_PERSONALITY_STUDIO_CONFIG),
+    personalityUnlocked: false,
+    ayeshaSubmode: 'normal',
   },
   providerPrefs: buildDefaultProviderPrefs(),
   memories: [],
@@ -381,7 +388,7 @@ function loadStore(sourcePath = STORE_PATH): MayaStore {
     if (fs.existsSync(sourcePath)) {
       const raw = JSON.parse(fs.readFileSync(sourcePath, 'utf8')) as Partial<MayaStore>;
       return {
-        profile: { ...DEFAULT_STORE.profile, ...(raw.profile || {}), personality: VALID_PERSONALITIES.has((raw.profile?.personality || '') as PersonalityType) ? raw.profile!.personality! : DEFAULT_STORE.profile.personality, personalityNames: sanitizePersonalityNames(raw.profile?.personalityNames) },
+        profile: { ...DEFAULT_STORE.profile, ...(raw.profile || {}), personality: VALID_PERSONALITIES.has((raw.profile?.personality || '') as PersonalityType) ? raw.profile!.personality! : DEFAULT_STORE.profile.personality, personalityNames: sanitizePersonalityNames(raw.profile?.personalityNames), personalityStudio: sanitizePersonalityStudioConfig((raw.profile as any)?.personalityStudio, DEFAULT_PERSONALITY_STUDIO_CONFIG), personalityUnlocked: (raw.profile as any)?.personalityUnlocked === true, ayeshaSubmode: (['normal','funny','savage','drama','serious','study'].includes(String((raw.profile as any)?.ayeshaSubmode)) ? String((raw.profile as any).ayeshaSubmode) : 'normal') as NonNullable<UnifiedProfile['ayeshaSubmode']> },
         providerPrefs: { ...buildDefaultProviderPrefs(), ...(raw.providerPrefs || {}) },
         memories: Array.isArray(raw.memories) ? raw.memories.slice(0, 120) : [],
         tasks: Array.isArray(raw.tasks) ? raw.tasks.slice(0, 120) : [],
@@ -1413,7 +1420,8 @@ async function startServer() {
     }
     if (!roleAllowed && !allowed.has(actor.uid) && !(actor.email && allowedEmails.has(actor.email.toLowerCase()))) { res.status(403).json({ error: 'Admin role required.' }); return; }
     resetUsageIfNeeded(actor.uid); const usage = { ...store.usage };
-    res.json({ admin: true, app: 'NAYRA AI', userId: actor.uid, uptimeSeconds: Math.floor(process.uptime()), queue: store.agentJobs.length, usage, providers: getProviderPublicList(actor.uid).map(({ id, name, enabled, model, hasKey }) => ({ id, name, enabled, model, hasKey })), server: { node: process.version, production: IS_PROD } });
+    const personalityTag = getPersonalityTag(store.profile.personality, store.profile.personalityNames, store.profile.personalityStudio);
+    res.json({ admin: true, app: 'NAYRA AI', userId: actor.uid, uptimeSeconds: Math.floor(process.uptime()), queue: store.agentJobs.length, usage, providers: getProviderPublicList(actor.uid).map(({ id, name, enabled, model, hasKey }) => ({ id, name, enabled, model, hasKey })), server: { node: process.version, production: IS_PROD }, personalityTag, activePersonality: store.profile.personality, personalityUnlocked: store.profile.personalityUnlocked === true, personalityStudio: store.profile.personalityStudio });
   });
 
   // Metadata endpoint (12 providers, 3 personalities, 15 languages, server capabilities)
@@ -1428,6 +1436,9 @@ async function startServer() {
         liveVoice: Boolean((process.env.GEMINI_API_KEY || '').trim()),
         firebaseProjectId: FIREBASE_PROJECT_ID,
       },
+      personalityStudio: store.profile.personalityStudio || DEFAULT_PERSONALITY_STUDIO_CONFIG,
+      personalityUnlocked: store.profile.personalityUnlocked === true,
+      personalityTag: getPersonalityTag(store.profile.personality, store.profile.personalityNames, store.profile.personalityStudio),
       aura: {
         ...ZOYA_PERSONA_META,
         mode: normalizeAuraMode(store.profile.auraMode),
@@ -1717,10 +1728,73 @@ async function startServer() {
     });
   });
 
+  app.post('/api/maya/personality/unlock', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as { pin?: unknown };
+    if (!verifyPersonalityPin(body.pin)) {
+      res.status(401).json({ error: 'Invalid PIN. Personality access remains locked.', personalityUnlocked: false });
+      return;
+    }
+    store.profile.personalityUnlocked = true;
+    saveStore();
+    if (actor.uid && actor.authMode !== 'local_preview') {
+      void persistSupabaseProfileOnboarding({
+        firebaseUid: actor.uid,
+        displayName: store.profile.bossName,
+        age: store.profile.age ?? null,
+        aboutMe: store.profile.aboutMe || null,
+        userRole: store.profile.userRole || null,
+        shareProfileWithAi: store.profile.shareProfileWithAi !== false,
+        locationMode: store.profile.locationMode || 'none',
+        enabledPersonalities: store.profile.enabledPersonalities,
+        personalityConfigs: store.profile.personalityConfigs,
+        personalityStudio: store.profile.personalityStudio || DEFAULT_PERSONALITY_STUDIO_CONFIG,
+        personalityUnlocked: true,
+        activePersonality: store.profile.personality,
+      });
+    }
+    res.json({ ok: true, personalityUnlocked: true, personalityTag: getPersonalityTag(store.profile.personality, store.profile.personalityNames, store.profile.personalityStudio) });
+  });
+
+  app.post('/api/maya/personality/lock', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    store.profile.personalityUnlocked = false;
+    saveStore();
+    if (actor.uid && actor.authMode !== 'local_preview') {
+      void persistSupabaseProfileOnboarding({
+        firebaseUid: actor.uid,
+        personalityUnlocked: false,
+      });
+    }
+    res.json({ ok: true, personalityUnlocked: false });
+  });
+
   app.patch('/api/maya/profile', async (req: Request, res: Response) => {
     const actor = await resolveActorOrRespond401(req, res);
     if (!actor) return;
-    const body = (req.body || {}) as Partial<UnifiedProfile>;
+    const body = (req.body || {}) as Partial<UnifiedProfile> & { personalityStudio?: unknown; ayeshaSubmode?: unknown; personalityUnlocked?: unknown };
+    // PIN gate: normal users must unlock access before changing personality settings.
+    const isPersonalityMutation = body.personality !== undefined || body.enabledPersonalities !== undefined || body.personalityConfigs !== undefined || body.personalityStudio !== undefined || body.ayeshaSubmode !== undefined || body.personalityNames !== undefined;
+    if (isPersonalityMutation && store.profile.personalityUnlocked !== true) {
+      res.status(403).json({ error: 'Personality access is locked. Unlock it to change personality settings.', personalityUnlocked: false });
+      return;
+    }
+    if (body.personalityStudio !== undefined) {
+      store.profile.personalityStudio = sanitizePersonalityStudioConfig(body.personalityStudio, store.profile.personalityStudio || DEFAULT_PERSONALITY_STUDIO_CONFIG);
+    }
+    if (body.ayeshaSubmode !== undefined) {
+      const validSubmodes = ['normal','funny','savage','drama','serious','study'];
+      if (!validSubmodes.includes(String(body.ayeshaSubmode))) {
+        res.status(400).json({ error: 'Unknown Ayesha submode.' });
+        return;
+      }
+      store.profile.ayeshaSubmode = String(body.ayeshaSubmode) as 'normal'|'funny'|'savage'|'drama'|'serious'|'study';
+      if (store.profile.personalityStudio) {
+        store.profile.personalityStudio.defaultMode = store.profile.ayeshaSubmode;
+      }
+    }
     if (typeof body.assistantName === 'string' && body.assistantName.trim()) {
       store.profile.assistantName = body.assistantName.trim().slice(0, 24);
     }
@@ -1845,11 +1919,15 @@ async function startServer() {
         locationMode: store.profile.locationMode || 'none',
         enabledPersonalities: store.profile.enabledPersonalities,
         personalityConfigs: store.profile.personalityConfigs,
+        personalityStudio: store.profile.personalityStudio || DEFAULT_PERSONALITY_STUDIO_CONFIG,
+        personalityUnlocked: store.profile.personalityUnlocked === true,
+        activePersonality: store.profile.personality,
       });
     }
     bridgeHub.broadcastEvent(actor.uid, { type: 'profile:updated', profile: store.profile });
     res.json({
       profile: store.profile,
+      personalityTag: getPersonalityTag(store.profile.personality, store.profile.personalityNames, store.profile.personalityStudio),
       syncMutations: [
         {
           collection: 'profile',

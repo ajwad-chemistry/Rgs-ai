@@ -1161,6 +1161,7 @@ test('admin overview is read-only, privacy-preserving and keeps subscriptions fr
   assert.equal(overview.verified, true);
   assert.equal(overview.adminRole, 'owner');
   assert.equal(overview.app, 'AURA AI');
+  assert.equal(overview.personalityTag, 'Ayesha · AYESHA AI V7 · NORMAL');
   assert.equal(overview.users.count, 2);
   assert.equal(JSON.stringify(overview).includes('super-secret-uid'), false);
   assert.equal(JSON.stringify(overview).includes('private-uid-1'), false);

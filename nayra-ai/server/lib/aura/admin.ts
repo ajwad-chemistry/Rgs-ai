@@ -10,6 +10,7 @@ import { auraAudit, anonymizeActor } from './audit';
 import { redactSecrets } from './security';
 import { auraToolRegistry } from './tools';
 import { auraBrain } from './brain';
+import { getPersonalityTag, type PersonalityType } from '../personalities';
 
 export interface AdminOverviewOptions {
   actorUid: string;
@@ -56,6 +57,10 @@ export function buildAdminOverview(opts: AdminOverviewOptions): Record<string, u
   const securityAudit = allAudit.filter((e) => e.source === 'security');
   const errors = allAudit.filter((e) => e.outcome === 'error' || e.outcome === 'denied');
   const aiUsage = numericSummary(store.usage);
+  const profile = store.profile && typeof store.profile === 'object' ? store.profile as Record<string, any> : {};
+  const rawPersonality = String(profile.personality || 'girlfriend');
+  const activePersonality: PersonalityType = rawPersonality === 'jarvis_pro' || rawPersonality === 'boyfriend' ? rawPersonality : 'girlfriend';
+  const personalityTag = getPersonalityTag(activePersonality, profile.personalityNames, profile.personalityStudio);
   const history = allAudit.slice(-50).map((e) => ({
     id: e.id,
     at: e.at,
@@ -73,11 +78,13 @@ export function buildAdminOverview(opts: AdminOverviewOptions): Record<string, u
     actor: anonymizeActor(opts.actorUid),
     app: AURA_CONFIG.brand.name,
     assistant: AURA_CONFIG.brand.assistant,
+    personalityTag,
     users: {
       count: Object.keys(devices).length,
       uidHashes,
       status: 'aggregate-only; raw UIDs and records are never returned',
       oneUidPerAccount: AURA_CONFIG.subscription.oneUidPerAccount,
+      personalityTagNote: 'Per-user personality tags are returned by the authenticated /admin/users endpoint.',
     },
     subscriptions: {
       policy: AURA_CONFIG.subscription.policy,

@@ -9,6 +9,7 @@
 
 import crypto from 'node:crypto';
 import type { VerifiedActor } from '../authAndBridge';
+import { getPersonalityTag, type PersonalityStudioConfig, type PersonalityType } from '../personalities';
 import { resolveAccountAccessState, type AccountAccessState } from './security';
 
 export interface SupabaseBridgeConfig {
@@ -778,6 +779,9 @@ export async function persistSupabaseProfileOnboarding(
     locationMode?: 'none' | 'approximate' | 'precise';
     enabledPersonalities?: Record<string, boolean>;
     personalityConfigs?: Record<string, unknown>;
+    personalityStudio?: PersonalityStudioConfig;
+    personalityUnlocked?: boolean;
+    activePersonality?: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
@@ -795,6 +799,9 @@ export async function persistSupabaseProfileOnboarding(
     if (input.locationMode) body.location_mode = input.locationMode;
     if (input.enabledPersonalities) body.enabled_personalities = input.enabledPersonalities;
     if (input.personalityConfigs) body.personality_configs = input.personalityConfigs;
+    if (input.personalityStudio) body.personality_studio = input.personalityStudio;
+    if (typeof input.personalityUnlocked === 'boolean') body.personality_unlocked = input.personalityUnlocked;
+    if (input.activePersonality) body.active_personality = input.activePersonality;
     const resp = await supabaseRestFetch(
       cfg,
       `/rest/v1/profiles?id=eq.${encodeURIComponent(String(profile.id))}`,
@@ -809,6 +816,10 @@ export async function persistSupabaseProfileOnboarding(
 
 export interface AdminUserRecord extends SyncedProfileRecord {
   accessState: AccountAccessState;
+  personalityTag?: string;
+  activePersonality?: string | null;
+  personalityUnlocked?: boolean;
+  personalityStudio?: Record<string, unknown> | null;
 }
 
 function mapSupabaseProfileRow(row: Record<string, any>): AdminUserRecord {
@@ -839,6 +850,17 @@ function mapSupabaseProfileRow(row: Record<string, any>): AdminUserRecord {
     locationMode: (row.location_mode as 'none' | 'approximate' | 'precise') || 'none',
     enabledPersonalities: (row.enabled_personalities as Record<string, boolean>) || null,
     personalityConfigs: (row.personality_configs as Record<string, unknown>) || null,
+    activePersonality: row.active_personality ? String(row.active_personality) : null,
+    personalityUnlocked: row.personality_unlocked === true,
+    personalityStudio: (row.personality_studio as Record<string, unknown>) || null,
+    personalityTag: (() => {
+      const rawActive = String(row.active_personality || 'girlfriend');
+      const active: PersonalityType = rawActive === 'jarvis_pro' || rawActive === 'boyfriend' ? rawActive : 'girlfriend';
+      const studio = row.personality_studio && typeof row.personality_studio === 'object'
+        ? row.personality_studio as PersonalityStudioConfig
+        : undefined;
+      return getPersonalityTag(active, undefined, studio);
+    })(),
     createdAt: row.created_at ? String(row.created_at) : null,
     lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
     lastActivityAt: row.last_activity_at ? String(row.last_activity_at) : null,
@@ -855,7 +877,7 @@ export async function listSupabaseProfiles(
   const limit = Math.max(1, Math.min(100, Number(opts.limit) || 50));
   const offset = Math.max(0, Number(opts.offset) || 0);
   const filters: string[] = [
-    'select=id,firebase_uid,aura_uid,email,display_name,photo_url,status,ban_reason,suspend_reason,suspend_expires_at,ai_usage_count,tool_execution_count,age,about_me,user_role,share_profile_with_ai,privacy_policy_version,privacy_consent_at,location_mode,enabled_personalities,created_at,last_login_at,last_activity_at',
+    'select=id,firebase_uid,aura_uid,email,display_name,photo_url,status,ban_reason,suspend_reason,suspend_expires_at,ai_usage_count,tool_execution_count,age,about_me,user_role,share_profile_with_ai,privacy_policy_version,privacy_consent_at,location_mode,enabled_personalities,personality_configs,active_personality,personality_unlocked,personality_studio,created_at,last_login_at,last_activity_at',
     'order=updated_at.desc',
     `limit=${limit}`,
     `offset=${offset}`,

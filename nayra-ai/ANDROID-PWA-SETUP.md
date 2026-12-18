@@ -43,7 +43,7 @@ Both must be HTTPS. For the second option set `APP_URL="https://appassets.androi
 ## What it can do
 
 - Chat using the selected configured AI provider.
-- Choose AYESHA AI V6, RASHEED AI, or ABUBEKER AI; rename their displayed names in settings.
+- Choose AYESHA AI V7, RASHEED AI, or ABUBEKER AI; rename their displayed names in settings.
 - Converse in supported languages, including English, Urdu, Roman Urdu and Hinglish.
 - Use browser speech recognition and speech output; Gemini Live voice requires server credentials and device support.
 - Use user-scoped memory, profile, reminders, tasks, missions and cloud-sync features where configured.

@@ -23,6 +23,14 @@ export interface StorageLike {
 }
 
 const STORE_KEY = 'aura_embedded_store_v1';
+const PERSONALITY_PIN_HASH = '04d64ca8ce35a15f47ac9071e364d4f6a25927e129177273cd8c2177a93c9cbb';
+
+async function verifyLocalPersonalityPin(input: unknown): Promise<boolean> {
+  if (typeof input !== 'string' || !globalThis.crypto?.subtle) return false;
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input.trim()));
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex === PERSONALITY_PIN_HASH;
+}
 
 export interface LocalChatEntry {
   id: string;
@@ -72,6 +80,27 @@ export interface LocalStoreState {
       'girlfriend' | 'jarvis_pro' | 'boyfriend',
       { id: string; displayTitle: string; enabled: boolean; voiceName: string; language: string; greeting: string }
     >;
+    personalityStudio: {
+      personalityVersion: string;
+      personalityName: string;
+      language: string;
+      defaultLanguage: string;
+      humorIntensity: number;
+      dramaIntensity: number;
+      explanationDetail: number;
+      emojiFrequency: string;
+      defaultMode: string;
+      memoryEnabled: boolean;
+      personalityEnabled: boolean;
+      creativity: number;
+      sarcasmIntelligence: number;
+      socialAwareness: number;
+      conversationEnergy: number;
+      culturalIntelligence: number;
+      responseLength: string;
+    };
+    personalityUnlocked: boolean;
+    ayeshaSubmode: string;
   };
   geminiActiveSlot: number;
   geminiSlots: Record<string, string>;
@@ -120,6 +149,73 @@ export interface LocalStoreState {
   };
 }
 
+function sanitizeLocalPersonalityNames(
+  input: unknown,
+  fallback: LocalStoreState['profile']['personalityNames'],
+): LocalStoreState['profile']['personalityNames'] {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
+  const result = { ...fallback };
+  for (const id of ['girlfriend', 'jarvis_pro', 'boyfriend'] as const) {
+    const raw = source[id];
+    if (typeof raw !== 'string') continue;
+    const clean = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!clean) continue;
+    result[id] = id === 'girlfriend' && clean.toUpperCase() === 'AYESHA AI V6' ? 'AYESHA AI V7' : clean;
+  }
+  return result;
+}
+
+function sanitizeLocalPersonalityStudioConfig(
+  input: unknown,
+  fallback: LocalStoreState['profile']['personalityStudio'],
+): LocalStoreState['profile']['personalityStudio'] {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
+  const clamp = (value: unknown, defaultValue: number) => {
+    const number = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(number) ? Math.max(0, Math.min(100, Math.round(number))) : defaultValue;
+  };
+  const cleanText = (value: unknown, fallbackValue: string, limit: number) => {
+    if (typeof value !== 'string') return fallbackValue;
+    const clean = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+    return clean || fallbackValue;
+  };
+  const languages = ['auto', 'en', 'hinglish', 'hi', 'ur', 'te', 'ta', 'kn', 'ml', 'bn', 'mr', 'gu', 'bho', 'pa', 'or'];
+  const modes = ['normal', 'funny', 'savage', 'drama', 'serious', 'study'];
+  const versions = ['4.0', '5.0', '6.0', '7.0'];
+  const emojis = ['none', 'rare', 'occasional', 'frequent', 'excessive'];
+  const lengths = ['QUICK', 'BALANCED', 'DETAILED'];
+  return {
+    personalityVersion: typeof source.personalityVersion === 'string' && versions.includes(source.personalityVersion) ? source.personalityVersion : fallback.personalityVersion,
+    personalityName: cleanText(source.personalityName, fallback.personalityName, 24),
+    language: typeof source.language === 'string' && languages.includes(source.language) ? source.language : fallback.language,
+    defaultLanguage: cleanText(source.defaultLanguage, fallback.defaultLanguage, 32),
+    humorIntensity: clamp(source.humorIntensity, fallback.humorIntensity),
+    dramaIntensity: clamp(source.dramaIntensity, fallback.dramaIntensity),
+    explanationDetail: clamp(source.explanationDetail, fallback.explanationDetail),
+    emojiFrequency: typeof source.emojiFrequency === 'string' && emojis.includes(source.emojiFrequency) ? source.emojiFrequency : fallback.emojiFrequency,
+    defaultMode: typeof source.defaultMode === 'string' && modes.includes(source.defaultMode) ? source.defaultMode : fallback.defaultMode,
+    memoryEnabled: typeof source.memoryEnabled === 'boolean' ? source.memoryEnabled : fallback.memoryEnabled,
+    personalityEnabled: typeof source.personalityEnabled === 'boolean' ? source.personalityEnabled : fallback.personalityEnabled,
+    creativity: clamp(source.creativity, fallback.creativity),
+    sarcasmIntelligence: clamp(source.sarcasmIntelligence, fallback.sarcasmIntelligence),
+    socialAwareness: clamp(source.socialAwareness, fallback.socialAwareness),
+    conversationEnergy: clamp(source.conversationEnergy, fallback.conversationEnergy),
+    culturalIntelligence: clamp(source.culturalIntelligence, fallback.culturalIntelligence),
+    responseLength: typeof source.responseLength === 'string' && lengths.includes(source.responseLength) ? source.responseLength : fallback.responseLength,
+  };
+}
+
+function localPersonalityTag(profile: LocalStoreState['profile']): string {
+  const mode = (profile.ayeshaSubmode || profile.personalityStudio.defaultMode || 'normal').toUpperCase();
+  if (profile.personality === 'girlfriend') {
+    return `${profile.personalityStudio.personalityName || 'Ayesha'} · ${profile.personalityNames.girlfriend || 'AYESHA AI V7'} · ${mode}`;
+  }
+  if (profile.personality === 'jarvis_pro') {
+    return `Rasheed · ${profile.personalityNames.jarvis_pro || 'RASHEED AI'} · OUTSMART ASSISTANT`;
+  }
+  return `Abubakkar · ${profile.personalityNames.boyfriend || 'ABUBEKER AI'} · PAKISTANI MALE AI COMPANION`;
+}
+
 function defaultStore(): LocalStoreState {
   const providerPrefs: LocalStoreState['providerPrefs'] = {};
   for (const p of LOCAL_PROVIDERS) {
@@ -134,7 +230,7 @@ function defaultStore(): LocalStoreState {
       character: 'nayra',
       personality: 'girlfriend',
       personalityNames: {
-        girlfriend: 'AYESHA AI V6',
+        girlfriend: 'AYESHA AI V7',
         jarvis_pro: 'RASHEED AI',
         boyfriend: 'ABUBEKER AI',
       },
@@ -159,6 +255,27 @@ function defaultStore(): LocalStoreState {
       privacyConsentAt: null,
       locationMode: 'none',
       enabledPersonalities: { girlfriend: true, jarvis_pro: true, boyfriend: true },
+      personalityStudio: {
+        personalityVersion: '7.0',
+        personalityName: 'Ayesha',
+        language: 'auto',
+        defaultLanguage: 'Roman Urdu',
+        humorIntensity: 65,
+        dramaIntensity: 45,
+        explanationDetail: 55,
+        emojiFrequency: 'frequent',
+        defaultMode: 'normal',
+        memoryEnabled: true,
+        personalityEnabled: true,
+        creativity: 65,
+        sarcasmIntelligence: 60,
+        socialAwareness: 75,
+        conversationEnergy: 70,
+        culturalIntelligence: 85,
+        responseLength: 'BALANCED',
+      },
+      personalityUnlocked: false,
+      ayeshaSubmode: 'normal',
       personalityConfigs: {
         girlfriend: {
           id: 'girlfriend',
@@ -336,6 +453,7 @@ export class LocalEmbeddedBackend {
         profile: {
           ...base.profile,
           ...(parsed.profile || {}),
+          personalityNames: sanitizeLocalPersonalityNames((parsed.profile as any)?.personalityNames, base.profile.personalityNames),
           enabledPersonalities: {
             ...base.profile.enabledPersonalities,
             ...((parsed.profile as any)?.enabledPersonalities || {}),
@@ -344,6 +462,9 @@ export class LocalEmbeddedBackend {
             ...base.profile.personalityConfigs,
             ...((parsed.profile as any)?.personalityConfigs || {}),
           },
+          personalityStudio: sanitizeLocalPersonalityStudioConfig((parsed.profile as any)?.personalityStudio, base.profile.personalityStudio),
+          personalityUnlocked: (parsed.profile as any)?.personalityUnlocked === true,
+          ayeshaSubmode: ['normal','funny','savage','drama','serious','study'].includes(String((parsed.profile as any)?.ayeshaSubmode)) ? String((parsed.profile as any).ayeshaSubmode) : 'normal',
         },
         geminiSlots: { ...base.geminiSlots, ...(parsed.geminiSlots || {}) },
         providerKeys: { ...(parsed.providerKeys || {}) },
@@ -422,14 +543,29 @@ export class LocalEmbeddedBackend {
   private buildSystemInstruction(store: LocalStoreState): string {
     const mode = store.profile.auraMode || 'normal';
     const modeStyle = ZOYA_MODE_STYLES[mode] || ZOYA_MODE_STYLES.normal;
+    const studio = store.profile.personalityStudio || {
+      personalityVersion: '7.0', personalityName: 'Ayesha', language: 'auto', defaultLanguage: 'Roman Urdu',
+      humorIntensity: 65, dramaIntensity: 45, explanationDetail: 55, emojiFrequency: 'frequent', defaultMode: 'normal',
+      memoryEnabled: true, personalityEnabled: true, creativity: 65, sarcasmIntelligence: 60, socialAwareness: 75,
+      conversationEnergy: 70, culturalIntelligence: 85, responseLength: 'BALANCED',
+    };
+    const unlocked = store.profile.personalityUnlocked === true;
     const enabled = store.profile.enabledPersonalities || { girlfriend: true, jarvis_pro: true, boyfriend: true };
-    const activePersonality =
+    const selectedPersonality =
       enabled[store.profile.personality] !== false
         ? store.profile.personality
         : (['girlfriend', 'jarvis_pro', 'boyfriend'] as const).find((id) => enabled[id] !== false) || 'girlfriend';
-    const pConfig = store.profile.personalityConfigs?.[activePersonality];
-    const pTitle = pConfig?.displayTitle || store.profile.personalityNames?.[activePersonality] || 'Zoya';
-    const lang = pConfig?.language || store.profile.language || 'hinglish';
+    const activePersonality = unlocked ? selectedPersonality : 'girlfriend';
+    const usePersonalityPreset = unlocked && (activePersonality !== 'girlfriend' || studio.personalityEnabled);
+    const pConfig = usePersonalityPreset ? store.profile.personalityConfigs?.[activePersonality] : undefined;
+    const pTitle = usePersonalityPreset
+      ? store.profile.personalityNames?.[activePersonality] || pConfig?.displayTitle || 'Zoya'
+      : 'Zoya';
+    const submode = usePersonalityPreset ? (store.profile.ayeshaSubmode || studio.defaultMode || 'normal') : 'normal';
+    const studioLanguage = ['auto', 'en', 'hinglish', 'hi', 'ur', 'te', 'ta', 'kn', 'ml', 'bn', 'mr', 'gu', 'bho', 'pa', 'or'].includes(studio.language) ? studio.language : 'auto';
+    const lang = usePersonalityPreset && activePersonality === 'girlfriend'
+      ? studioLanguage
+      : (pConfig?.language || store.profile.language || 'hinglish');
     const profileCtx: string[] = [];
     if (store.profile.shareProfileWithAi !== false) {
       if (store.profile.bossName) profileCtx.push(`User Name: ${store.profile.bossName}`);
@@ -439,12 +575,14 @@ export class LocalEmbeddedBackend {
       }
       if (store.profile.aboutMe) profileCtx.push(`About User: ${store.profile.aboutMe}`);
     }
-    const memoryText = store.memories.length
+    const memoryText = studio.memoryEnabled && store.profile.autoMemory && store.memories.length
       ? store.memories
           .slice(0, 12)
           .map((m) => `- ${m.title}: ${m.detail}`)
           .join('\n')
-      : 'No saved memories yet.';
+      : studio.memoryEnabled && store.profile.autoMemory
+        ? 'No saved memories yet.'
+        : 'Memory is disabled by the user.';
     const taskText = store.tasks.filter((t) => t.status === 'pending').length
       ? store.tasks
           .filter((t) => t.status === 'pending')
@@ -453,12 +591,25 @@ export class LocalEmbeddedBackend {
           .join('\n')
       : 'No pending tasks.';
 
+    const studioLine = `Personality Studio V${studio.personalityVersion} (${studio.personalityName}): humor ${studio.humorIntensity}%, drama ${studio.dramaIntensity}%, explanation ${studio.explanationDetail}%, emoji ${studio.emojiFrequency}, creativity ${studio.creativity}%, sarcasm ${studio.sarcasmIntelligence}%, socialAwareness ${studio.socialAwareness}%, energy ${studio.conversationEnergy}%, cultural ${studio.culturalIntelligence}%, length ${studio.responseLength}, submode ${submode.toUpperCase()}.`;
     return [
-      `You are ${pTitle} (part of Zoya / AURA AI "Now Aura in Your Pocket."), created by Abdurrehman Sir.`,
+      usePersonalityPreset
+        ? `You are ${pTitle} (part of Zoya / AURA AI "Now Aura in Your Pocket."), created by Abdurrehman Sir.`
+        : 'You are Zoya, AURA AI’s general-purpose assistant. Personality presets are inactive until access is unlocked.',
+      usePersonalityPreset
+        ? `Layer 1 — Core Identity: ${pTitle} is the selected fictional AI identity. Tool-grounded reasoning via 6-layer composition.`
+        : 'Layer 1 — Core Identity: Zoya is a practical, warm, general-purpose AI assistant; do not impersonate a locked persona.',
+      usePersonalityPreset
+        ? `Layer 2 — Selected Submode: ${submode.toUpperCase()} (NORMAL/FUNNY/SAVAGE/DRAMA/SERIOUS/STUDY). Modes are conversational, not separate personalities.`
+        : 'Layer 2 — Response Mode: neutral, balanced and respectful. Personality submodes are locked.',
+      usePersonalityPreset
+        ? `Layer 3 — Personality Studio Settings: ${studioLine} Humor/Drama/Explanation/Emoji engines honor sliders across all 6 submodes. V5: Social Intelligence, Creativity, Sarcasm, Topic Switching, Cultural Intelligence, Response Quality Controller, Smart Personalization, Voice Personality.`
+        : 'Layer 3 — Response Settings: balanced response length, clear explanations, and minimal emoji; Personality Studio controls are locked.',
       `Current mode: ${mode} (${modeStyle})`,
-      `Preferred language: ${lang}. Default to natural warm Hinglish when language is hinglish/auto, and match Urdu/English if the user uses it.`,
+      `Layer 4 — Language Preferences: ${lang}. Default ${studio.defaultLanguage}. Mixed-language intelligence (Roman Urdu/Urdu/Hinglish/Pakistani English). Default to natural warm Hinglish when language is hinglish/auto, and match Urdu/English if the user uses it.`,
       profileCtx.length ? `Approved user context: ${profileCtx.join(' · ')}` : '',
-      'Never invent or claim actions you did not execute. Be concise, practical, and helpful for voice and mobile chat.',
+      `Layer 5 — Relevant Conversation Context (V6 Conversation Intelligence 2.0): deep context, multi-turn reasoning, smart intent detection, relevant retrieval, continuity, correction, follow-up, adaptive length, memory intelligence, voice intelligence, knowledge confidence, long task management, personality consistency.`,
+      'Layer 6 — Safety & Response Rules: Never invent or claim actions you did not execute. Be concise, practical, and helpful for voice and mobile chat. Personality never overrides safety.',
       store.profile.customInstructions ? `User instructions: ${store.profile.customInstructions}` : '',
       `Yaaddasht memories:\n${memoryText}`,
       `Pending tasks:\n${taskText}`,
@@ -825,7 +976,36 @@ export class LocalEmbeddedBackend {
       });
     }
 
+    if (urlPath === '/api/maya/personality/unlock' && method === 'POST') {
+      if (!(await verifyLocalPersonalityPin(body.pin))) {
+        return jsonResponse({ error: 'Invalid PIN. Personality access remains locked.', personalityUnlocked: false }, 401);
+      }
+      store.profile.personalityUnlocked = true;
+      this.saveStore(store);
+      return jsonResponse({ ok: true, personalityUnlocked: true, personalityTag: localPersonalityTag(store.profile) });
+    }
+
+    if (urlPath === '/api/maya/personality/lock' && method === 'POST') {
+      store.profile.personalityUnlocked = false;
+      this.saveStore(store);
+      return jsonResponse({ ok: true, personalityUnlocked: false });
+    }
+
     if (urlPath === '/api/maya/profile' && method === 'PATCH') {
+      const isPersonalityMutation = body.personality !== undefined || body.enabledPersonalities !== undefined || body.personalityConfigs !== undefined || body.personalityStudio !== undefined || body.ayeshaSubmode !== undefined || body.personalityNames !== undefined;
+      if (isPersonalityMutation && store.profile.personalityUnlocked !== true) {
+        return jsonResponse({ error: 'Personality access is locked. Unlock it to change personality settings.', personalityUnlocked: false }, 403);
+      }
+      if (body.personalityStudio !== undefined) {
+        store.profile.personalityStudio = sanitizeLocalPersonalityStudioConfig(body.personalityStudio, store.profile.personalityStudio);
+      }
+      if (body.ayeshaSubmode !== undefined) {
+        if (!['normal','funny','savage','drama','serious','study'].includes(String(body.ayeshaSubmode))) {
+          return jsonResponse({ error: 'Unknown Ayesha submode.' }, 400);
+        }
+        store.profile.ayeshaSubmode = String(body.ayeshaSubmode);
+        store.profile.personalityStudio.defaultMode = store.profile.ayeshaSubmode;
+      }
       if (body.enabledPersonalities && typeof body.enabledPersonalities === 'object') {
         const ep = body.enabledPersonalities as Record<string, unknown>;
         store.profile.enabledPersonalities = {
@@ -897,10 +1077,12 @@ export class LocalEmbeddedBackend {
         }
         store.profile.locationMode = body.locationMode as LocalStoreState['profile']['locationMode'];
       }
+      if (body.personalityNames && typeof body.personalityNames === 'object' && !Array.isArray(body.personalityNames)) {
+        store.profile.personalityNames = sanitizeLocalPersonalityNames(body.personalityNames, store.profile.personalityNames);
+      }
       const allowedKeys = [
         'assistantName',
         'bossName',
-        'personalityNames',
         'auraMode',
         'voiceName',
         'language',
@@ -916,7 +1098,7 @@ export class LocalEmbeddedBackend {
         }
       }
       this.saveStore(store);
-      return jsonResponse({ profile: store.profile });
+      return jsonResponse({ profile: store.profile, personalityTag: localPersonalityTag(store.profile) });
     }
 
     if (urlPath === '/api/maya/history' && method === 'DELETE') {

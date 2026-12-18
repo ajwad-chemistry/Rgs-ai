@@ -12,7 +12,7 @@ This is the Dropbox NAYRA project with its original single obsidian/crimson reac
 - Supabase email/password auth added alongside existing Firebase Google sign-in. Supabase-owned data uses `public.nayra_user_data` with owner-only RLS. Role-gated admin diagnostics read `admin_roles`; an explicit UID/email environment allowlist is also supported.
 - API state is separated by authenticated user UID on persistent Node storage. Production rejects unauthenticated API requests (except Android pairing redemption); local preview remains available outside production.
 - Social-media destination URLs and YouTube/WhatsApp/call link actions are removed or blocked. Existing Firebase/Firestore sync, Gemini Live Voice, Android bridge, memory tools, and app layout remain in place.
-- The selector now has exactly three fixed personas: AYESHA AI V6 (Pakistani companion), RASHEED AI (outsmart assistant), and ABUBEKER AI (Pakistani male companion). Users can rename their displayed labels; the persona prompts remain fixed. Ayesha includes the six requested conversation modes and V6 context behavior. Existing personality Studio persona/mood values remain in use.
+- The selector now has exactly three fixed personas: AYESHA AI V7 (Pakistani companion), RASHEED AI (outsmart assistant), and ABUBEKER AI (Pakistani male companion). Users can rename their displayed labels; the persona prompts remain fixed. Ayesha's typed V4–V7 Personality Studio provides six submodes and a six-layer prompt composition with adaptive conversation context. Studio edits are PIN-gated, persisted to Supabase/local storage, and surfaced as a personality tag in the Admin user list.
 
 ## Run locally
 

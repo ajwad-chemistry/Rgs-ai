@@ -486,6 +486,11 @@
 
           <div class="maya-card" id="admin-shortcut-card" style="display:none">
             <div class="maya-card-title">Admin Diagnostics</div>
+            <div id="admin-personality-tag" style="margin:6px 0;padding:8px;border:1px solid var(--border,#e5e7eb);border-radius:8px;background:#fff7f7">
+              <span class="privacy-note" style="display:block;font-weight:600">Personality Tag (above user)</span>
+              <span id="admin-personality-tag-text" style="display:block;margin-top:4px;font-size:13px">—</span>
+            </div>
+            <div id="admin-users-list" style="margin:6px 0"></div>
             <button type="button" class="maya-btn" id="admin-shortcut-open">Open Diagnostics</button>
             <pre class="privacy-note" id="admin-shortcut-output" style="white-space:pre-wrap;max-height:160px;overflow:auto"></pre>
           </div>
@@ -549,6 +554,129 @@
             <div class="sheet-row">
               <span class="sheet-label">Enable Rasheed Personality</span>
               <button type="button" class="toggle-btn" id="toggle-pers-jarvis_pro" aria-pressed="true">On</button>
+            </div>
+            <div class="maya-card" id="personality-pin-gate" style="margin-top:10px;border:1px solid #fecaca;background:#fff5f5">
+              <div class="maya-card-title">🔒 Personality PIN Gate</div>
+              <div class="privacy-note">Enter the authorized PIN to activate personality presets and Studio controls. <span id="pin-gate-status">Locked</span></div>
+              <div class="maya-field" style="margin-top:6px">
+                <label class="maya-label" for="personality-pin-input">Enter PIN to unlock</label>
+                <input class="maya-input" id="personality-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••••••">
+              </div>
+              <div class="maya-row-2" style="margin-top:6px">
+                <button type="button" class="maya-btn" id="personality-pin-unlock">Unlock Personalities</button>
+                <button type="button" class="maya-btn ghost" id="personality-pin-lock">Lock</button>
+              </div>
+              <div id="pin-gate-error" class="privacy-note" style="color:#b91c1c;display:none;margin-top:6px"></div>
+            </div>
+            <div class="maya-card" id="personality-studio-card" style="margin-top:10px">
+              <div class="maya-card-title">Ayesha V4 Personality Studio → V7 Outsmart Assistant</div>
+              <div class="privacy-note">Typed config · Version <span id="studio-version">7.0</span> · <span id="studio-tag">Ayesha · AYESHA AI V7 · NORMAL</span></div>
+              <div class="maya-row-2" style="margin-top:8px">
+                <div class="maya-field">
+                  <label class="maya-label" for="studio-version-select">Studio Version</label>
+                  <select class="maya-select" id="studio-version-select">
+                    <option value="4.0">V4 Personality Studio</option>
+                    <option value="5.0">V5 Social Intelligence</option>
+                    <option value="6.0">V6 Conversation Intelligence</option>
+                    <option value="7.0" selected>V7 Outsmart Assistant</option>
+                  </select>
+                </div>
+                <div class="maya-field">
+                  <label class="maya-label" for="studio-name">Personality Name</label>
+                  <input class="maya-input" id="studio-name" type="text" maxlength="24" value="Ayesha">
+                </div>
+              </div>
+              <div class="maya-row-2">
+                <div class="maya-field">
+                  <label class="maya-label" for="studio-language">Studio Language</label>
+                  <select class="maya-select" id="studio-language">
+                    <option value="auto">Auto match</option>
+                    <option value="hinglish">Hinglish / Roman Urdu</option>
+                    <option value="ur">Urdu</option>
+                    <option value="en">English</option>
+                    <option value="hi">Hindi</option>
+                    <option value="pa">Punjabi</option>
+                  </select>
+                </div>
+                <div class="maya-field">
+                  <label class="maya-label" for="studio-default-language">Default Language</label>
+                  <input class="maya-input" id="studio-default-language" type="text" maxlength="32" value="Roman Urdu">
+                </div>
+              </div>
+              <div class="sheet-row">
+                <span class="sheet-label">Studio Memory Enabled</span>
+                <button type="button" class="toggle-btn" id="studio-memory-toggle" aria-pressed="true">On</button>
+              </div>
+              <div class="sheet-row">
+                <span class="sheet-label">Ayesha Personality Enabled</span>
+                <button type="button" class="toggle-btn" id="studio-enabled-toggle" aria-pressed="true">On</button>
+              </div>
+              <div class="maya-field" style="margin-top:8px">
+                <label class="maya-label" for="studio-submode">Selected Submode (6)</label>
+                <select class="maya-select" id="studio-submode">
+                  <option value="normal">NORMAL — Balanced</option>
+                  <option value="funny">FUNNY — More Pakistani humor</option>
+                  <option value="savage">SAVAGE — Friendly witty roasting only</option>
+                  <option value="drama">DRAMA — Expressive desi reactions</option>
+                  <option value="serious">SERIOUS — Mature & supportive</option>
+                  <option value="study">STUDY — Teach step-by-step</option>
+                </select>
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-humor">Humor Intensity — <span id="studio-humor-val">65%</span></label>
+                <input type="range" id="studio-humor" min="0" max="100" value="65" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-drama">Drama Intensity — <span id="studio-drama-val">45%</span></label>
+                <input type="range" id="studio-drama" min="0" max="100" value="45" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-explanation">Explanation Detail — <span id="studio-explanation-val">55%</span></label>
+                <input type="range" id="studio-explanation" min="0" max="100" value="55" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-emoji">Emoji Frequency</label>
+                <select class="maya-select" id="studio-emoji">
+                  <option value="none">None</option>
+                  <option value="rare">Rare</option>
+                  <option value="occasional">Occasional</option>
+                  <option value="frequent" selected>Frequent</option>
+                  <option value="excessive">Excessive</option>
+                </select>
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-creativity">Creativity (V5) — <span id="studio-creativity-val">65%</span></label>
+                <input type="range" id="studio-creativity" min="0" max="100" value="65" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-sarcasm">Sarcasm Intelligence (V5) — <span id="studio-sarcasm-val">60%</span></label>
+                <input type="range" id="studio-sarcasm" min="0" max="100" value="60" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-social">Social Awareness (V5) — <span id="studio-social-val">75%</span></label>
+                <input type="range" id="studio-social" min="0" max="100" value="75" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-energy">Conversation Energy (V5) — <span id="studio-energy-val">70%</span></label>
+                <input type="range" id="studio-energy" min="0" max="100" value="70" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-cultural">Cultural Intelligence (V5) — <span id="studio-cultural-val">85%</span></label>
+                <input type="range" id="studio-cultural" min="0" max="100" value="85" style="width:100%">
+              </div>
+              <div class="maya-field">
+                <label class="maya-label" for="studio-length">Adaptive Response Length (V6)</label>
+                <select class="maya-select" id="studio-length">
+                  <option value="QUICK">QUICK</option>
+                  <option value="BALANCED" selected>BALANCED</option>
+                  <option value="DETAILED">DETAILED</option>
+                </select>
+              </div>
+              <div class="maya-row-2" style="margin-top:8px">
+                <button type="button" class="maya-btn" id="studio-save">Save Studio (Real-time)</button>
+                <button type="button" class="maya-btn ghost" id="studio-restore">Restore Defaults</button>
+              </div>
+              <div class="privacy-note" style="margin-top:6px">6-layer composition: Core Identity · Submode · Studio Settings · Language · Context · Safety. Settings persist immediately without restart.</div>
             </div>
             <div class="sheet-row">
               <span class="sheet-label">Hands-Free Wake ("Hey Zoya")</span>
@@ -5262,7 +5390,10 @@
             assistantName: 'Zoya',
             character: 'nayra',
             personality: 'girlfriend',
-            personalityNames: { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+            personalityNames: { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+            personalityStudio: { personalityVersion: '7.0', personalityName: 'Ayesha', language: 'auto', defaultLanguage: 'Roman Urdu', humorIntensity: 65, dramaIntensity: 45, explanationDetail: 55, emojiFrequency: 'frequent', defaultMode: 'normal', memoryEnabled: true, personalityEnabled: true, creativity: 65, sarcasmIntelligence: 60, socialAwareness: 75, conversationEnergy: 70, culturalIntelligence: 85, responseLength: 'BALANCED' },
+            personalityUnlocked: false,
+            ayeshaSubmode: 'normal',
             voiceName: 'Kore',
             bossName: 'Boss',
             persona: 'calm',
@@ -5392,7 +5523,7 @@
           if (next.profile) {
             const safeProfile = { ...next.profile };
             if (!['girlfriend','jarvis_pro','boyfriend'].includes(safeProfile.personality)) safeProfile.personality = 'girlfriend';
-            safeProfile.personalityNames = { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI', ...(safeProfile.personalityNames || {}) };
+            safeProfile.personalityNames = { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI', ...(safeProfile.personalityNames || {}) };
             this.state.profile = { ...this.state.profile, ...safeProfile };
           }
           if (Array.isArray(next.providers)) this.state.providers = next.providers;
@@ -5451,6 +5582,7 @@
             });
             personalitySelect.value = p.personality || 'girlfriend';
           }
+          const personalityUnlocked = p.personalityUnlocked === true;
           ['girlfriend', 'boyfriend', 'jarvis_pro'].forEach((pid) => {
             const btn = document.getElementById('toggle-pers-' + pid);
             if (btn) {
@@ -5458,8 +5590,67 @@
               const on = ep[pid] !== false;
               btn.setAttribute('aria-pressed', String(on));
               btn.textContent = on ? 'On' : 'Off';
+              btn.disabled = !personalityUnlocked;
             }
           });
+          if (personalitySelect) personalitySelect.disabled = !personalityUnlocked;
+          const pinStatus = document.getElementById('pin-gate-status');
+          if (pinStatus) pinStatus.textContent = personalityUnlocked ? 'Unlocked' : 'Locked — PIN required';
+          const pinInput = document.getElementById('personality-pin-input');
+          const unlockBtn = document.getElementById('personality-pin-unlock');
+          const lockBtn = document.getElementById('personality-pin-lock');
+          if (pinInput) pinInput.disabled = personalityUnlocked;
+          if (unlockBtn) unlockBtn.disabled = personalityUnlocked;
+          if (lockBtn) lockBtn.disabled = !personalityUnlocked;
+          const studio = { ...mayaCtrl.state.profile.personalityStudio, ...(p.personalityStudio || {}) };
+          const studioControls = ['studio-version-select', 'studio-name', 'studio-language', 'studio-default-language', 'studio-memory-toggle', 'studio-enabled-toggle', 'studio-submode', 'studio-humor', 'studio-drama', 'studio-explanation', 'studio-emoji', 'studio-creativity', 'studio-sarcasm', 'studio-social', 'studio-energy', 'studio-cultural', 'studio-length', 'studio-save', 'studio-restore'];
+          studioControls.forEach((id) => {
+            const control = document.getElementById(id);
+            if (control) control.disabled = !personalityUnlocked;
+          });
+          const submodeInput = document.getElementById('studio-submode');
+          if (submodeInput && document.activeElement !== submodeInput) submodeInput.value = p.ayeshaSubmode || studio.defaultMode || 'normal';
+          const versionLabel = document.getElementById('studio-version');
+          if (versionLabel) versionLabel.textContent = studio.personalityVersion || '7.0';
+          const versionInput = document.getElementById('studio-version-select');
+          if (versionInput && document.activeElement !== versionInput) versionInput.value = studio.personalityVersion || '7.0';
+          const nameInput = document.getElementById('studio-name');
+          if (nameInput && document.activeElement !== nameInput) nameInput.value = studio.personalityName || 'Ayesha';
+          const studioLanguageInput = document.getElementById('studio-language');
+          if (studioLanguageInput && document.activeElement !== studioLanguageInput) studioLanguageInput.value = studio.language || 'auto';
+          const defaultLanguageInput = document.getElementById('studio-default-language');
+          if (defaultLanguageInput && document.activeElement !== defaultLanguageInput) defaultLanguageInput.value = studio.defaultLanguage || 'Roman Urdu';
+          [['studio-memory-toggle', studio.memoryEnabled !== false], ['studio-enabled-toggle', studio.personalityEnabled !== false]].forEach(([id, on]) => {
+            const toggle = document.getElementById(id);
+            if (toggle) { toggle.setAttribute('aria-pressed', String(Boolean(on))); toggle.textContent = on ? 'On' : 'Off'; }
+          });
+          const sliderFields = [
+            ['humor', 'humorIntensity'], ['drama', 'dramaIntensity'], ['explanation', 'explanationDetail'],
+            ['creativity', 'creativity'], ['sarcasm', 'sarcasmIntelligence'], ['social', 'socialAwareness'],
+            ['energy', 'conversationEnergy'], ['cultural', 'culturalIntelligence'],
+          ];
+          sliderFields.forEach(([name, key]) => {
+            const input = document.getElementById(`studio-${name}`);
+            const value = document.getElementById(`studio-${name}-val`);
+            const next = Number.isFinite(Number(studio[key])) ? Math.max(0, Math.min(100, Math.round(Number(studio[key])))) : 0;
+            if (input && document.activeElement !== input) input.value = String(next);
+            if (value) value.textContent = `${next}%`;
+          });
+          const emojiInput = document.getElementById('studio-emoji');
+          if (emojiInput && document.activeElement !== emojiInput) emojiInput.value = studio.emojiFrequency || 'frequent';
+          const lengthInput = document.getElementById('studio-length');
+          if (lengthInput && document.activeElement !== lengthInput) lengthInput.value = studio.responseLength || 'BALANCED';
+          const tagLabel = document.getElementById('studio-tag');
+          if (tagLabel) {
+            const names = p.personalityNames || { girlfriend: 'AYESHA AI V7', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' };
+            const selected = p.personality || 'girlfriend';
+            const tag = selected === 'girlfriend'
+              ? `${studio.personalityName || 'Ayesha'} · ${names.girlfriend || 'AYESHA AI V7'} · ${(p.ayeshaSubmode || studio.defaultMode || 'normal').toUpperCase()}`
+              : selected === 'jarvis_pro'
+                ? `Rasheed · ${names.jarvis_pro || 'RASHEED AI'} · OUTSMART ASSISTANT`
+                : `Abubakkar · ${names.boyfriend || 'ABUBEKER AI'} · PAKISTANI MALE AI COMPANION`;
+            tagLabel.textContent = p.personalityTag || tag;
+          }
           const bossIn = document.getElementById('profile-boss-name');
           if (bossIn && document.activeElement !== bossIn) bossIn.value = p.bossName || '';
           const ageIn = document.getElementById('profile-age');
@@ -5648,14 +5839,16 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(partial)
             });
-            if (r.ok) {
-              const data = await r.json();
-              this.applyServerState({ profile: data.profile });
-              syncCloudMutations(data);
-              setState('success');
-              setTicker('NAYRA PROFILE SYNCED');
-            }
-          } catch (_) {}
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || 'Profile save failed.');
+            this.applyServerState({ profile: { ...data.profile, personalityTag: data.personalityTag } });
+            syncCloudMutations(data);
+            setState('success');
+            setTicker('NAYRA PROFILE SYNCED');
+          } catch (error) {
+            setState('error');
+            setTicker(((error && error.message) || 'PROFILE SAVE FAILED').toUpperCase().slice(0, 48));
+          }
         },
         async updateProviderPref(providerId, patch) {
           const r = await cloudFetch('/api/providers/prefs', {
@@ -6830,16 +7023,172 @@
 
       document.getElementById('admin-shortcut-open').addEventListener('click', async () => {
         const out = document.getElementById('admin-shortcut-output');
+        const tagText = document.getElementById('admin-personality-tag-text');
+        const usersList = document.getElementById('admin-users-list');
         out.textContent = 'Loading…';
+        if (usersList) usersList.textContent = 'Loading users…';
         try {
           const response = await cloudFetch('/api/aura/admin/overview');
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || 'Admin access denied.');
+          if (tagText) tagText.textContent = data.personalityTag || data.users?.personalityTags?.currentActorTag || 'No active personality tag';
           out.textContent = JSON.stringify(data, null, 2);
+
+          try {
+            const usersResponse = await cloudFetch('/admin/users?limit=50');
+            const usersData = await usersResponse.json().catch(() => ({}));
+            if (!usersResponse.ok) throw new Error(usersData.error || 'Unable to load Admin users.');
+            if (usersList) {
+              usersList.replaceChildren();
+              const heading = document.createElement('div');
+              heading.className = 'privacy-note';
+              heading.style.fontWeight = '700';
+              heading.style.margin = '8px 0 5px';
+              heading.textContent = `Users (${Number(usersData.total || 0)}) — personality tag shown above each user`;
+              usersList.appendChild(heading);
+              const users = Array.isArray(usersData.users) ? usersData.users : [];
+              if (!users.length) {
+                const empty = document.createElement('div');
+                empty.className = 'privacy-note';
+                empty.textContent = usersData.configured === false ? 'Supabase profile directory is not configured.' : 'No users found.';
+                usersList.appendChild(empty);
+              }
+              users.forEach((user) => {
+                const row = document.createElement('div');
+                row.style.cssText = 'padding:8px;margin:5px 0;border:1px solid rgba(120,120,120,.25);border-radius:8px;background:rgba(255,255,255,.72)';
+                const tag = document.createElement('div');
+                tag.style.cssText = 'font-size:11px;font-weight:700;color:#991b1b;margin-bottom:3px';
+                tag.textContent = user.personalityTag || 'Personality not set';
+                const identity = document.createElement('div');
+                identity.style.cssText = 'font-size:12px;font-weight:600';
+                identity.textContent = user.displayName || user.email || 'Unnamed user';
+                const status = document.createElement('div');
+                status.className = 'privacy-note';
+                status.textContent = `${user.email || 'No email'} · ${user.status || 'unknown'}${user.personalityUnlocked ? ' · Unlocked' : ' · Locked'}`;
+                row.append(tag, identity, status);
+                usersList.appendChild(row);
+              });
+            }
+          } catch (usersError) {
+            if (usersList) usersList.textContent = (usersError && usersError.message) || 'Admin user list unavailable.';
+          }
         } catch (error) {
           out.textContent = (error && error.message) || 'Admin access denied.';
+          if (usersList) usersList.textContent = 'Admin access required to view user personality tags.';
         }
       });
+
+      const pinInput = document.getElementById('personality-pin-input');
+      const pinError = document.getElementById('pin-gate-error');
+      const pinUnlockButton = document.getElementById('personality-pin-unlock');
+      const pinLockButton = document.getElementById('personality-pin-lock');
+      const showPinError = (message) => {
+        if (!pinError) return;
+        pinError.textContent = message;
+        pinError.style.display = message ? 'block' : 'none';
+      };
+      if (pinUnlockButton) {
+        pinUnlockButton.addEventListener('click', async () => {
+          showPinError('');
+          const pin = pinInput ? pinInput.value : '';
+          if (!pin.trim()) { showPinError('Enter the authorized PIN.'); return; }
+          pinUnlockButton.disabled = true;
+          pinUnlockButton.textContent = 'Checking…';
+          try {
+            const response = await cloudFetch('/api/maya/personality/unlock', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pin }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || 'PIN verification failed.');
+            if (pinInput) pinInput.value = '';
+            mayaCtrl.applyServerState({ profile: { ...mayaCtrl.state.profile, personalityUnlocked: true, personalityTag: data.personalityTag } });
+            showPinError('');
+            setTicker('PERSONALITY STUDIO UNLOCKED');
+          } catch (error) {
+            showPinError((error && error.message) || 'PIN verification failed.');
+          } finally {
+            pinUnlockButton.textContent = 'Unlock Personalities';
+            mayaCtrl.renderAll();
+          }
+        });
+      }
+      if (pinInput) {
+        pinInput.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && pinUnlockButton && !pinUnlockButton.disabled) pinUnlockButton.click();
+        });
+      }
+      if (pinLockButton) {
+        pinLockButton.addEventListener('click', async () => {
+          showPinError('');
+          pinLockButton.disabled = true;
+          try {
+            const response = await cloudFetch('/api/maya/personality/lock', { method: 'POST' });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || 'Could not lock personality access.');
+            mayaCtrl.applyServerState({ profile: { ...mayaCtrl.state.profile, personalityUnlocked: false } });
+            setTicker('PERSONALITY STUDIO LOCKED');
+          } catch (error) {
+            showPinError((error && error.message) || 'Could not lock personality access.');
+          } finally {
+            mayaCtrl.renderAll();
+          }
+        });
+      }
+
+      const collectPersonalityStudio = () => ({
+        ...(mayaCtrl.state.profile.personalityStudio || {}),
+        personalityVersion: document.getElementById('studio-version-select').value,
+        personalityName: document.getElementById('studio-name').value.trim() || 'Ayesha',
+        language: document.getElementById('studio-language').value,
+        defaultLanguage: document.getElementById('studio-default-language').value.trim() || 'Roman Urdu',
+        memoryEnabled: document.getElementById('studio-memory-toggle').getAttribute('aria-pressed') === 'true',
+        personalityEnabled: document.getElementById('studio-enabled-toggle').getAttribute('aria-pressed') === 'true',
+        defaultMode: document.getElementById('studio-submode').value,
+        humorIntensity: Number(document.getElementById('studio-humor').value),
+        dramaIntensity: Number(document.getElementById('studio-drama').value),
+        explanationDetail: Number(document.getElementById('studio-explanation').value),
+        emojiFrequency: document.getElementById('studio-emoji').value,
+        creativity: Number(document.getElementById('studio-creativity').value),
+        sarcasmIntelligence: Number(document.getElementById('studio-sarcasm').value),
+        socialAwareness: Number(document.getElementById('studio-social').value),
+        conversationEnergy: Number(document.getElementById('studio-energy').value),
+        culturalIntelligence: Number(document.getElementById('studio-cultural').value),
+        responseLength: document.getElementById('studio-length').value,
+      });
+      const studioSaveButton = document.getElementById('studio-save');
+      if (studioSaveButton) {
+        studioSaveButton.addEventListener('click', async () => {
+          if (mayaCtrl.state.profile.personalityUnlocked !== true) { showPinError('Unlock personality access first.'); return; }
+          const studio = collectPersonalityStudio();
+          await mayaCtrl.saveProfile({ personalityStudio: studio, ayeshaSubmode: studio.defaultMode });
+          setTicker('PERSONALITY STUDIO SAVED');
+        });
+      }
+      const studioRestoreButton = document.getElementById('studio-restore');
+      if (studioRestoreButton) {
+        studioRestoreButton.addEventListener('click', async () => {
+          if (mayaCtrl.state.profile.personalityUnlocked !== true) { showPinError('Unlock personality access first.'); return; }
+          const defaults = { personalityVersion: '7.0', personalityName: 'Ayesha', language: 'auto', defaultLanguage: 'Roman Urdu', humorIntensity: 65, dramaIntensity: 45, explanationDetail: 55, emojiFrequency: 'frequent', defaultMode: 'normal', memoryEnabled: true, personalityEnabled: true, creativity: 65, sarcasmIntelligence: 60, socialAwareness: 75, conversationEnergy: 70, culturalIntelligence: 85, responseLength: 'BALANCED' };
+          await mayaCtrl.saveProfile({ personalityStudio: defaults, ayeshaSubmode: 'normal' });
+          setTicker('PERSONALITY STUDIO DEFAULTS RESTORED');
+        });
+      }
+      ['studio-memory-toggle', 'studio-enabled-toggle'].forEach((id) => {
+        const toggle = document.getElementById(id);
+        if (toggle) toggle.addEventListener('click', () => {
+          const on = toggle.getAttribute('aria-pressed') !== 'true';
+          toggle.setAttribute('aria-pressed', String(on));
+          toggle.textContent = on ? 'On' : 'Off';
+        });
+      });
+      ['humor', 'drama', 'explanation', 'creativity', 'sarcasm', 'social', 'energy', 'cultural'].forEach((name) => {
+        const slider = document.getElementById(`studio-${name}`);
+        const value = document.getElementById(`studio-${name}-val`);
+        if (slider && value) slider.addEventListener('input', () => { value.textContent = `${slider.value}%`; });
+      });
+
 
       function refreshAgentJobs() {
         mayaCtrl.refresh();
@@ -6929,12 +7278,15 @@
 
       document.getElementById('maya-profile-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        mayaCtrl.saveProfile({
+        const profilePatch = {
           auraMode: document.getElementById('zoya-mode-select').value,
-          personality: document.getElementById('maya-personality-select').value,
           voiceName: document.getElementById('maya-voice-select').value,
           language: document.getElementById('maya-lang-select').value
-        });
+        };
+        if (mayaCtrl.state.profile.personalityUnlocked === true) {
+          profilePatch.personality = document.getElementById('maya-personality-select').value;
+        }
+        mayaCtrl.saveProfile(profilePatch);
       });
 
       document.getElementById('zoya-test-voice-btn').addEventListener('click', async () => {
