@@ -138,6 +138,7 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         currentAppUrl = prefs.getString(KEY_APP_URL, BuildConfig.DEFAULT_APP_URL) ?: ""
         currentApiBase = prefs.getString(KEY_API_BASE, "") ?: ""
+        captureAuthCallbackFromIntent(intent)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         tts = TextToSpeech(this) { status ->
@@ -230,6 +231,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 currentPageIsAssetOrigin = url?.startsWith("https://$ASSET_HOST") == true
                 super.onPageFinished(view, url)
+                flushPendingAuthCallback()
             }
 
             override fun shouldInterceptRequest(
@@ -349,6 +351,11 @@ class MainActivity : AppCompatActivity() {
                     ): Boolean {
                         val uri = request.url
                         val scheme = uri.scheme?.lowercase() ?: ""
+                        if (scheme == AUTH_CALLBACK_SCHEME && uri.host?.lowercase() == AUTH_CALLBACK_HOST) {
+                            deliverAuthCallback(uri.toString())
+                            dialog.dismiss()
+                            return true
+                        }
                         if (scheme != "https" && scheme != "http") {
                             return true
                         }
@@ -395,6 +402,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshNativePermissionSnapshot()
         notifyPermissionsChanged()
+        captureAuthCallbackFromIntent(intent)
+        flushPendingAuthCallback()
         when (intent?.action) {
             AuraOverlayService.ACTION_AURA_VOICE_TAP -> {
                 intent?.action = null
@@ -415,6 +424,8 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        captureAuthCallbackFromIntent(intent)
+        flushPendingAuthCallback()
         when (intent.action) {
             AuraOverlayService.ACTION_AURA_VOICE_TAP -> {
                 intent.action = null
@@ -425,6 +436,28 @@ class MainActivity : AppCompatActivity() {
                 callJsHook("onNativeOpenChat", "")
             }
         }
+    }
+
+    private fun captureAuthCallbackFromIntent(incoming: Intent?) {
+        val data = incoming?.data ?: return
+        if (data.scheme?.lowercase() == AUTH_CALLBACK_SCHEME &&
+            data.host?.lowercase() == AUTH_CALLBACK_HOST
+        ) {
+            pendingAuthCallbackUrl = data.toString()
+            incoming.data = null
+        }
+    }
+
+    private fun deliverAuthCallback(url: String) {
+        pendingAuthCallbackUrl = url
+        flushPendingAuthCallback()
+    }
+
+    private fun flushPendingAuthCallback() {
+        val url = pendingAuthCallbackUrl ?: return
+        if (!::webView.isInitialized) return
+        pendingAuthCallbackUrl = null
+        callJsHook("onNativeAuthCallback", url)
     }
 
     private fun loadCurrentTarget() {
@@ -439,9 +472,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun configResponse(): WebResourceResponse {
         val safeBase = JSONObject.quote(currentApiBase)
+        val safeAppUrl = JSONObject.quote(currentAppUrl)
         val script = """
             window.NAYRA_API_BASE = $safeBase;
             window.NAYRA_WS_BASE = $safeBase;
+            window.NAYRA_APP_URL = $safeAppUrl;
             window.NAYRA_BACKEND_READY = true;
             window.NAYRA_SETUP_MESSAGE = "";
             window.AURA_BRAND = {
@@ -556,6 +591,10 @@ class MainActivity : AppCompatActivity() {
     private fun handleNavigation(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: ""
         val host = uri.host?.lowercase() ?: ""
+        if (scheme == AUTH_CALLBACK_SCHEME && host == AUTH_CALLBACK_HOST) {
+            deliverAuthCallback(uri.toString())
+            return true
+        }
         if (scheme == "https" && (
                 host == ASSET_HOST ||
                     isConfiguredHost(host) ||
@@ -927,6 +966,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun startBrowserSignIn(authUrl: String) {
+            if (!isAssetOrigin() || !isValidHttpsUrl(authUrl)) return
+            runOnUiThread {
+                val uri = Uri.parse(authUrl)
+                val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtras(Bundle().apply {
+                        putBinder("android.support.customtabs.extra.SESSION", null)
+                        putInt("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#FCEBEC"))
+                        putInt("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
+                    })
+                }
+                val launched = runCatching {
+                    startActivity(browserIntent)
+                    true
+                }.getOrDefault(false)
+                if (!launched) {
+                    callJsHook("onNativeAuthCallback", "auraai://auth-callback?error=browser_unavailable")
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun openNativeOnboarding(stepName: String = "GOOGLE_LOGIN") {
             runOnUiThread {
                 refreshNativePermissionSnapshot()
@@ -1225,6 +1287,12 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stopListening() {
+            if (!isAssetOrigin()) return
+            runOnUiThread { stopListeningInternal() }
+        }
+    }
+}
+topListening() {
             if (!isAssetOrigin()) return
             runOnUiThread { stopListeningInternal() }
         }

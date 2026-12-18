@@ -4,10 +4,13 @@ import {
   SUPER_ADMIN_FIRESTORE_DATABASE_ID,
   auth,
   completeGoogleRedirectSignIn,
+  completeGoogleRedirectTokens,
   getFreshIdToken,
   logOut,
   onAuthStateChanged,
+  signInWithBrowserCallbackUrl,
   signInWithGoogle,
+  signInWithGoogleForBrowserRelay,
   testFirestoreConnection,
   type User,
 } from './firebase';
@@ -476,6 +479,7 @@ declare global {
     NAYRA_CLOUD?: NayraCloudBridge;
     NAYRA_API_BASE?: string;
     NAYRA_WS_BASE?: string;
+    NAYRA_APP_URL?: string;
     NAYRA_BACKEND_READY?: boolean;
     NAYRA_RESOLVE_URL?: (url: string) => string;
     NAYRA_HYPNOSIS?: {
@@ -497,7 +501,39 @@ window.NAYRA_HYPNOSIS = {
 };
 
 testFirestoreConnection().catch(() => {});
-completeGoogleRedirectSignIn().catch(() => {});
+
+function buildAppAuthCallbackUrl(idToken: string | null, accessToken: string | null): string {
+  const params = new URLSearchParams();
+  if (idToken) params.set('id_token', idToken);
+  if (accessToken) params.set('access_token', accessToken);
+  return `auraai://auth-callback#${params.toString()}`;
+}
+
+async function handleNativeBrowserRelayIfRequested() {
+  if (typeof window === 'undefined') return;
+  const qs = new URLSearchParams(window.location.search || '');
+  if (qs.get('native_auth') !== '1') {
+    completeGoogleRedirectSignIn().catch(() => {});
+    return;
+  }
+
+  try {
+    const redirectTokens = await completeGoogleRedirectTokens();
+    if (redirectTokens && (redirectTokens.idToken || redirectTokens.accessToken)) {
+      window.location.replace(buildAppAuthCallbackUrl(redirectTokens.idToken, redirectTokens.accessToken));
+      return;
+    }
+    const relayTokens = await signInWithGoogleForBrowserRelay();
+    if (relayTokens && (relayTokens.idToken || relayTokens.accessToken)) {
+      window.location.replace(buildAppAuthCallbackUrl(relayTokens.idToken, relayTokens.accessToken));
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'google_signin_failed';
+    window.location.replace(`auraai://auth-callback?error=${encodeURIComponent(msg)}`);
+  }
+}
+
+void handleNativeBrowserRelayIfRequested();
 superAdminSync.startAnnouncementsListener();
 
 onAuthStateChanged(auth, async (user) => {

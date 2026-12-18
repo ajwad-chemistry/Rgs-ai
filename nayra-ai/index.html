@@ -7178,6 +7178,28 @@
         onNativeTriggerSignIn: function () {
           if (typeof triggerGoogleSignIn === 'function') triggerGoogleSignIn();
         },
+        onNativeAuthCallback: async function (callbackUrl) {
+          const authMsg = document.getElementById('aura-auth-gate-msg');
+          try {
+            if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.completeNativeAuthCallback) {
+              await window.NAYRA_CLOUD.completeNativeAuthCallback(callbackUrl);
+            }
+            userBypassedGateForSetup = false;
+            if (authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
+            if (typeof mayaCtrl !== 'undefined' && mayaCtrl && mayaCtrl.refresh) {
+              await mayaCtrl.refresh();
+            }
+            setTicker('GOOGLE SIGN-IN COMPLETED');
+            setOrbVoiceHud('AURA READY', 'Browser sign-in successful — welcome back to AURA AI!');
+          } catch (err) {
+            const msg = err && err.message ? err.message : 'Browser sign-in failed.';
+            if (authMsg) {
+              authMsg.style.display = 'block';
+              authMsg.textContent = msg;
+            }
+            setTicker(msg.toUpperCase().slice(0, 48));
+          }
+        },
         onNativeRetryUid: function () {
           if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.retryUidProvisioning) {
             window.NAYRA_CLOUD.retryUidProvisioning();
@@ -8961,7 +8983,15 @@
         if (!window.NAYRA_CLOUD) return;
         try {
           if (authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
-          await window.NAYRA_CLOUD.signIn();
+          const result = await window.NAYRA_CLOUD.signIn();
+          if (result && result.browserLaunched) {
+            if (authMsg) {
+              authMsg.style.display = 'block';
+              authMsg.textContent = 'Browser mein Google Sign-In complete karein — app par automatic wapas aa jayenge.';
+            }
+            setTicker('OPENING BROWSER FOR GOOGLE SIGN-IN...');
+            return;
+          }
           userBypassedGateForSetup = false;
           await mayaCtrl.refresh();
         } catch (err) {
@@ -8970,7 +9000,9 @@
             authMsg.style.display = 'block';
             authMsg.textContent = msg.includes('unauthorized-domain')
               ? 'Firebase domain notice: Add "appassets.androidplatform.net" under Firebase Console → Authentication → Settings → Authorized Domains.'
-              : msg;
+              : msg.includes('disallowed_useragent')
+                ? 'Google blocked WebView sign-in. Settings mein apna HTTPS App URL / API Base daalein taaki Browser redirect sign-in chale.'
+                : msg;
           }
           setTicker(msg.toUpperCase().slice(0, 48));
         }

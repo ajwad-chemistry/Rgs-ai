@@ -4,6 +4,7 @@ import {
   getAuth,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -121,14 +122,75 @@ export async function signInWithGoogle(): Promise<User | null> {
   }
 }
 
-export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+export interface BrowserRelayTokens {
+  user: User | null;
+  idToken: string | null;
+  accessToken: string | null;
+}
+
+export async function signInWithGoogleForBrowserRelay(): Promise<BrowserRelayTokens> {
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+    return {
+      user: cred.user,
+      idToken: oauthCred?.idToken || null,
+      accessToken: oauthCred?.accessToken || null,
+    };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return { user: null, idToken: null, accessToken: null };
+    }
+    throw err;
+  }
+}
+
+export async function completeGoogleRedirectTokens(): Promise<BrowserRelayTokens | null> {
   try {
     const result = await getRedirectResult(auth);
-    return result?.user || null;
+    if (!result?.user) return null;
+    const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+    return {
+      user: result.user,
+      idToken: oauthCred?.idToken || null,
+      accessToken: oauthCred?.accessToken || null,
+    };
   } catch (err) {
     console.warn('Google redirect completion failed:', err);
     return null;
   }
+}
+
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  const res = await completeGoogleRedirectTokens();
+  return res?.user || null;
+}
+
+export async function signInWithBrowserCallbackUrl(callbackUrl: string): Promise<User | null> {
+  const raw = String(callbackUrl || '').trim();
+  if (!raw) return null;
+  const hashIdx = raw.indexOf('#');
+  const queryIdx = raw.indexOf('?');
+  const fragmentStr = hashIdx >= 0 ? raw.slice(hashIdx + 1) : '';
+  const queryStr = queryIdx >= 0 ? raw.slice(queryIdx + 1, hashIdx >= 0 ? hashIdx : undefined) : '';
+  const params = new URLSearchParams(fragmentStr || queryStr);
+  const errCode = params.get('error');
+  if (errCode) {
+    throw new Error(`Browser Google sign-in failed: ${errCode}`);
+  }
+  const idToken = params.get('id_token');
+  const accessToken = params.get('access_token');
+  if (!idToken && !accessToken) {
+    throw new Error('Missing Google credential tokens from browser redirect.');
+  }
+  const credential = GoogleAuthProvider.credential(idToken || null, accessToken || null);
+  const result = await signInWithCredential(auth, credential);
+  return result.user;
 }
 
 export async function logOut(): Promise<void> {
