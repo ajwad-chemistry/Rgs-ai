@@ -134,11 +134,11 @@ class AuraOverlayService : Service() {
                     val r = Runnable {
                         if (!dragged) {
                             longPressed = true
-                            val chatIntent = Intent(this@AuraOverlayService, MainActivity::class.java).apply {
-                                action = ACTION_AURA_OPEN_CHAT
+                            val voiceIntent = Intent(this@AuraOverlayService, MainActivity::class.java).apply {
+                                action = ACTION_AURA_VOICE_TAP
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             }
-                            runCatching { startActivity(chatIntent) }
+                            runCatching { startActivity(voiceIntent) }
                         }
                     }
                     longPressRunnable = r

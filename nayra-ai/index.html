@@ -8,51 +8,53 @@
   <meta property="og:title" content="AURA AI — Now Aura in Your Pocket.">
   <meta property="og:description" content="AURA AI — Now Aura in Your Pocket. Zoya, your warm Hinglish AI assistant by Abdurrehman Sir.">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#FCEBEC">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="AURA AI">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <style>
     :root {
-      --bg: #000000;
-      --red: #ff2d1a;
-      --hot-orange: #ff3b28;
-      --amber: #ff4a38;
-      --gold: #ff7a68;
-      --green: #3ddc84;
-      --text: #fff8f5;
-      --muted: #c9b6b3;
-      --dim: #8a6763;
-      --faint: #4a2f2c;
+      --bg: #FCEBEC;
+      --surface: #F5C8CB;
+      --border-soft: #EFA0A6;
+      --red: #C93645;
+      --hot-orange: #C93645;
+      --amber: #D94857;
+      --gold: #EFA0A6;
+      --green: #16a34a;
+      --text: #292929;
+      --muted: #6E4B4E;
+      --dim: #8D6266;
+      --faint: #EFA0A6;
       --ease-std: cubic-bezier(.4, 0, .2, 1);
       --ease-expo: cubic-bezier(.16, .84, .44, 1);
       --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-      --accent: #ff2d1a;
-      --bracket: rgba(255, 45, 26, .42);
-      --pill-bg: rgba(10, 2, 2, .9);
-      --pill-border: rgba(255, 45, 26, .34);
-      --pill-l1: #ff6454;
-      --pill-l2: #754440;
-      --pill-icon-a: #ff3b28;
-      --pill-icon-b: #9e0800;
-      --pill-icon-glow: rgba(255, 45, 26, .58);
+      --accent: #C93645;
+      --bracket: rgba(201, 54, 69, .36);
+      --pill-bg: #F5C8CB;
+      --pill-border: #EFA0A6;
+      --pill-l1: #C93645;
+      --pill-l2: #292929;
+      --pill-icon-a: #D94857;
+      --pill-icon-b: #A82835;
+      --pill-icon-glow: rgba(201, 54, 69, .34);
 
-      --mic-border: rgba(255, 58, 42, .68);
-      --mic-glow-out: rgba(255, 45, 26, .38);
-      --mic-glow-in: rgba(255, 58, 42, .26);
-      --mic-ring: rgba(255, 45, 26, .42);
-      --mic-core-a: #240605;
-      --mic-core-b: #0e0202;
-      --mic-core-c: #030000;
+      --mic-border: #EFA0A6;
+      --mic-glow-out: rgba(201, 54, 69, .32);
+      --mic-glow-in: rgba(255, 255, 255, .24);
+      --mic-ring: rgba(201, 54, 69, .42);
+      --mic-core-a: #DF4B5A;
+      --mic-core-b: #C93645;
+      --mic-core-c: #A32432;
 
-      --wave-top: #ff8e7a;
-      --wave-bot: #ff1f0d;
+      --wave-top: #EFA0A6;
+      --wave-bot: #C93645;
     }
 
     *, *::before, *::after {
@@ -194,18 +196,18 @@
     /* Brand Title */
     .brand-title {
       font-family: var(--font-ui);
-      font-size: 21px;
+      font-size: 20px;
       font-weight: 800;
       letter-spacing: .06em;
       line-height: 1;
       text-align: center;
-      text-shadow: 0 0 18px rgba(255, 45, 26, .42), 0 2px 8px rgba(255, 45, 26, .26);
+      text-shadow: 0 2px 10px rgba(201, 54, 69, .14);
       white-space: nowrap;
     }
 
-    .brand-nayra { color: #ffffff; }
+    .brand-nayra { color: #292929; }
     .brand-ai {
-      color: #ff2d1a;
+      color: #C93645;
       margin-left: 4px;
       display: inline-block;
       transition: text-shadow 360ms var(--ease-std), transform 360ms var(--ease-std);
@@ -216,8 +218,8 @@
     }
 
     @keyframes brandAiPulse {
-      0%, 100% { text-shadow: 0 0 12px rgba(255, 45, 26, .45); opacity: .92; }
-      50% { text-shadow: 0 0 24px rgba(255, 90, 72, .95), 0 0 8px rgba(255, 210, 200, .45); opacity: 1; }
+      0%, 100% { text-shadow: 0 0 8px rgba(201, 54, 69, .24); opacity: .94; }
+      50% { text-shadow: 0 0 18px rgba(201, 54, 69, .58); opacity: 1; }
     }
 
 
@@ -225,8 +227,8 @@
     .hairline {
       position: relative;
       height: 1px;
-      margin: 12px 20px 0;
-      background: linear-gradient(90deg, transparent, rgba(255, 45, 26, .45), transparent);
+      margin: 10px 20px 0;
+      background: linear-gradient(90deg, transparent, #EFA0A6, transparent);
       flex-shrink: 0;
       overflow: hidden;
     }
@@ -236,7 +238,7 @@
       position: absolute;
       inset: 0 auto 0 0;
       width: 34%;
-      background: linear-gradient(90deg, transparent, rgba(255, 196, 184, .85), transparent);
+      background: linear-gradient(90deg, transparent, rgba(201, 54, 69, .75), transparent);
       animation: hairlineSweep 4.2s var(--ease-std) infinite;
       pointer-events: none;
     }
@@ -254,18 +256,21 @@
       min-height: 0;
       width: 100%;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 6px;
       position: relative;
-      padding: 8px 0;
+      padding: 6px 14px 2px;
       z-index: 2;
     }
 
     .hero-wrap {
-      width: 86%;
-      max-width: 338px;
-      height: 100%;
-      max-height: 368px;
+      width: 82%;
+      max-width: 288px;
+      flex: 1;
+      min-height: 180px;
+      max-height: 292px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -275,6 +280,68 @@
       will-change: transform, opacity;
       touch-action: none;
       cursor: grab;
+    }
+
+    /* Live Orb Voice Bubble directly on the Orb screen (no chat redirect!) */
+    .orb-voice-hud {
+      width: min(344px, 100%);
+      padding: 10px 14px;
+      border-radius: 16px;
+      border: 1px solid #EFA0A6;
+      background: rgba(245, 200, 203, .92);
+      box-shadow: 0 8px 24px rgba(201, 54, 69, .12);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: center;
+      flex-shrink: 0;
+      transition: border-color 240ms var(--ease-std), background-color 240ms var(--ease-std), box-shadow 240ms var(--ease-std);
+    }
+
+    .app-frame[data-live="true"] .orb-voice-hud {
+      border-color: #C93645;
+      background: #FFF6F7;
+      box-shadow: 0 10px 26px rgba(201, 54, 69, .18);
+    }
+
+    .orb-voice-tag {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #C93645;
+    }
+
+    .orb-voice-text {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: #292929;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .orb-voice-link {
+      align-self: center;
+      margin-top: 2px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #C93645;
+      background: #C93645;
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      text-decoration: none;
+      display: none;
+    }
+
+    .orb-voice-link.show {
+      display: inline-flex;
     }
 
     .hero-wrap.entered {
@@ -337,27 +404,30 @@
       transform: translateX(-50%) translateY(4px);
     }
 
-    /* Bottom Stack with Safe-Area Gradient Fade */
+    /* Bottom Stack with Safe-Area Light Red Fade */
     .bottom-stack {
       position: relative;
-      padding: 8px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+      padding: 6px 18px calc(16px + env(safe-area-inset-bottom, 0px));
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
       flex-shrink: 0;
       z-index: 10;
-      background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .54) 36%, rgba(0, 0, 0, .90) 100%);
+      background: linear-gradient(180deg, rgba(252, 235, 236, 0) 0%, rgba(252, 235, 236, .84) 30%, #FCEBEC 100%);
     }
 
     .bottom-settings-btn {
-      position: absolute;
-      left: 16px;
-      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      position: relative;
       z-index: 12;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(10, 2, 2, .84);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, .75);
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
+      color: #C93645;
+      box-shadow: 0 6px 16px rgba(201, 54, 69, .14);
+    }
+
+    .bottom-settings-btn:hover {
+      background: #EFA0A6;
     }
 
     /* Monospace Transcript Ticker */
@@ -429,17 +499,17 @@
       transform: translate3d(var(--mx), var(--my), 0) scale(.93);
     }
 
-    /* Floating Dark Status Pill */
+    /* Floating Light Red Status Pill */
     .status-pill {
       position: relative;
       display: inline-flex;
       align-items: center;
       gap: 12px;
-      min-height: 44px;
+      min-height: 42px;
       border-radius: 100px;
       background: var(--pill-bg);
       border: 1px solid var(--pill-border);
-      padding: 8px 20px 8px 8px;
+      padding: 7px 18px 7px 8px;
       cursor: pointer;
       outline: none;
       overflow: hidden;
@@ -448,7 +518,7 @@
         border-color 360ms var(--ease-std),
         box-shadow 360ms var(--ease-std),
         transform 120ms var(--ease-std);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, .88), 0 0 16px rgba(255, 45, 26, .12);
+      box-shadow: 0 8px 22px rgba(201, 54, 69, .14);
     }
 
     .status-pill::after {
@@ -647,19 +717,19 @@
     .mic-core {
       position: relative;
       z-index: 2;
-      width: 76px;
-      height: 76px;
+      width: 72px;
+      height: 72px;
       border-radius: 50%;
       overflow: hidden;
       background: radial-gradient(circle at 38% 30%, var(--mic-core-a) 0%, var(--mic-core-b) 62%, var(--mic-core-c) 100%);
-      border: 1.6px solid var(--mic-border);
+      border: 2px solid var(--mic-border);
       box-shadow:
-        0 0 24px var(--mic-glow-out),
-        inset 0 0 18px var(--mic-glow-in);
+        0 10px 26px var(--mic-glow-out),
+        inset 0 2px 10px var(--mic-glow-in);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--text);
+      color: #ffffff;
       transition:
         border-color 360ms var(--ease-std),
         box-shadow 360ms var(--ease-std),
@@ -885,11 +955,11 @@
       cursor: pointer;
     }
 
-    /* Boot Splash V2 */
+    /* Boot Splash V2 (Light Red) */
     .boot-splash {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at 50% 46%, rgba(42, 4, 4, .48) 0%, #000000 62%);
+      background: radial-gradient(circle at 50% 44%, #F5C8CB 0%, #FCEBEC 68%);
       z-index: 100;
       display: flex;
       flex-direction: column;
@@ -992,16 +1062,16 @@
 
     .boot-track {
       width: 96px;
-      height: 2px;
-      border-radius: 2px;
-      background: rgba(255, 255, 255, .08);
+      height: 3px;
+      border-radius: 3px;
+      background: #EFA0A6;
       overflow: hidden;
     }
 
     .boot-fill {
       width: 100%;
       height: 100%;
-      background: linear-gradient(90deg, #750600, #ff2d1a, #ff7a68);
+      background: linear-gradient(90deg, #EFA0A6, #C93645);
       transform-origin: left center;
       transform: scaleX(0);
       animation: bootFill 1.15s var(--ease-expo) forwards;
@@ -1017,16 +1087,16 @@
       font-weight: 700;
       letter-spacing: .22em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: #6E4B4E;
     }
 
     .boot-skip {
       margin-top: 4px;
       padding: 6px 14px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(255, 45, 26, .08);
-      color: var(--muted);
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
+      color: #292929;
       font-family: var(--font-mono);
       font-size: 8.5px;
       font-weight: 700;
@@ -1037,22 +1107,21 @@
     }
 
     .boot-skip:hover {
-      color: var(--text);
-      border-color: var(--red);
+      color: #ffffff;
+      background: #C93645;
+      border-color: #C93645;
     }
 
     .boot-skip:active {
       transform: scale(.93);
     }
 
-    /* Obsidian Neural Log Drawer */
+    /* Light Red Conversation & Voice Log Drawer */
     .chat-drawer {
       position: absolute;
       inset: calc(56px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px));
-      background: rgba(7, 2, 2, .94);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 45, 26, .34);
+      background: #FCEBEC;
+      border: 1px solid #EFA0A6;
       border-radius: 24px;
       display: flex;
       flex-direction: column;
@@ -1062,7 +1131,8 @@
       pointer-events: none;
       transition: transform 320ms var(--ease-expo), opacity 240ms var(--ease-std);
       z-index: 33;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, .95), 0 0 28px rgba(255, 45, 26, .12);
+      box-shadow: 0 24px 60px rgba(41, 41, 41, .28);
+      color: #292929;
     }
 
     .chat-drawer.open {
@@ -1076,7 +1146,8 @@
       align-items: center;
       justify-content: space-between;
       padding: 12px 14px;
-      border-bottom: 1px solid rgba(255, 45, 26, .2);
+      background: #FCEBEC;
+      border-bottom: 1px solid #EFA0A6;
       flex-shrink: 0;
     }
 
@@ -1087,47 +1158,48 @@
     }
 
     .chat-live-dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 10px var(--accent);
+      background: #C93645;
+      box-shadow: 0 0 0 4px rgba(201, 54, 69, .18);
     }
 
     .chat-title {
       font-family: var(--font-mono);
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: .18em;
+      letter-spacing: .12em;
       text-transform: uppercase;
-      color: var(--red);
+      color: #292929;
     }
 
     .chat-head-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
     }
 
     .chat-mini-btn {
       height: 30px;
       padding: 0 10px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 45, 26, .26);
-      background: rgba(255, 45, 26, .08);
-      color: var(--muted);
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
+      color: #292929;
       font-family: var(--font-mono);
-      font-size: 8px;
+      font-size: 8.5px;
       font-weight: 700;
-      letter-spacing: .12em;
+      letter-spacing: .08em;
       text-transform: uppercase;
       cursor: pointer;
-      transition: color 180ms var(--ease-std), border-color 180ms var(--ease-std), transform 120ms var(--ease-std);
+      transition: color 180ms var(--ease-std), background-color 180ms var(--ease-std), border-color 180ms var(--ease-std), transform 120ms var(--ease-std);
     }
 
     .chat-mini-btn:hover {
-      color: var(--text);
-      border-color: var(--red);
+      color: #ffffff;
+      background: #C93645;
+      border-color: #C93645;
     }
 
     .chat-mini-btn:active {
@@ -1143,8 +1215,9 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      background: #FCEBEC;
       scrollbar-width: thin;
-      scrollbar-color: rgba(255, 45, 26, .38) transparent;
+      scrollbar-color: #EFA0A6 transparent;
       user-select: text;
       -webkit-user-select: text;
     }
@@ -1152,24 +1225,29 @@
     .chat-empty {
       margin: auto;
       text-align: center;
-      max-width: 240px;
+      max-width: 256px;
+      padding: 18px 16px;
+      border-radius: 18px;
+      background: #F5C8CB;
+      border: 1px solid #EFA0A6;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      color: var(--dim);
+      color: #6E4B4E;
     }
 
     .chat-empty strong {
       font-family: var(--font-mono);
-      font-size: 10px;
-      letter-spacing: .18em;
+      font-size: 10.5px;
+      letter-spacing: .12em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: #C93645;
     }
 
     .chat-empty span {
-      font-size: 12px;
+      font-size: 12.5px;
       line-height: 1.5;
+      color: #292929;
     }
 
     .chat-msg {
@@ -1208,7 +1286,7 @@
     }
 
     .chat-msg.model .chat-meta {
-      color: #ff6e5e;
+      color: #C93645;
     }
 
     .chat-bubble {
@@ -1216,28 +1294,30 @@
       border-radius: 16px;
       font-size: 13px;
       line-height: 1.52;
-      color: var(--text);
+      color: #292929;
       word-break: break-word;
-      border: 1px solid rgba(255, 255, 255, .1);
-      background: rgba(255, 255, 255, .04);
+      border: 1px solid #EFA0A6;
+      background: #FFF6F7;
     }
 
     .chat-msg.user .chat-bubble {
-      border-color: rgba(255, 45, 26, .42);
-      background: linear-gradient(155deg, rgba(255, 45, 26, .2), rgba(110, 8, 4, .22));
+      border-color: #C93645;
+      background: #C93645;
+      color: #ffffff;
       border-bottom-right-radius: 5px;
     }
 
     .chat-msg.model .chat-bubble {
-      border-color: rgba(255, 45, 26, .24);
-      background: rgba(16, 4, 4, .88);
+      border-color: #EFA0A6;
+      background: #F5C8CB;
+      color: #292929;
       border-bottom-left-radius: 5px;
     }
 
     .chat-msg.error .chat-bubble {
-      border-color: rgba(255, 45, 26, .72);
-      background: rgba(48, 4, 4, .86);
-      color: #ffb4a8;
+      border-color: #C93645;
+      background: #F5C8CB;
+      color: #991b1b;
     }
 
     .chat-bubble code {
@@ -1245,15 +1325,15 @@
       font-size: 11.5px;
       padding: 1px 5px;
       border-radius: 5px;
-      background: rgba(255, 45, 26, .16);
-      color: #ffb8ac;
+      background: rgba(201, 54, 69, .14);
+      color: #8f1d28;
     }
 
     .chat-code-wrap {
       margin: 8px 0 4px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: #040101;
+      border: 1px solid #EFA0A6;
+      background: #FFF6F7;
       overflow: hidden;
     }
 
@@ -1262,14 +1342,14 @@
       align-items: center;
       justify-content: space-between;
       padding: 5px 10px;
-      background: rgba(255, 45, 26, .1);
-      border-bottom: 1px solid rgba(255, 45, 26, .18);
+      background: #F5C8CB;
+      border-bottom: 1px solid #EFA0A6;
       font-family: var(--font-mono);
       font-size: 8.5px;
       font-weight: 700;
       letter-spacing: .14em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: #292929;
     }
 
     .chat-code-pre {
@@ -1279,7 +1359,7 @@
       font-family: var(--font-mono);
       font-size: 11px;
       line-height: 1.48;
-      color: #ffdfd8;
+      color: #292929;
     }
 
     .tok-kw { color: #ff5d47; font-weight: 700; }
@@ -1323,8 +1403,8 @@
       gap: 5px;
       padding: 9px 13px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 45, 26, .26);
-      background: rgba(18, 4, 4, .88);
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
       align-self: flex-start;
     }
 
@@ -1332,7 +1412,7 @@
       width: 5px;
       height: 5px;
       border-radius: 50%;
-      background: var(--red);
+      background: #C93645;
       animation: typingDot 1s ease-in-out infinite;
     }
 
@@ -1351,16 +1431,16 @@
       display: none;
       padding: 5px 12px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 45, 26, .52);
-      background: rgba(18, 3, 3, .94);
-      color: var(--text);
+      border: 1px solid #C93645;
+      background: #C93645;
+      color: #ffffff;
       font-family: var(--font-mono);
       font-size: 8px;
       font-weight: 700;
       letter-spacing: .14em;
       text-transform: uppercase;
       cursor: pointer;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, .8);
+      box-shadow: 0 8px 20px rgba(201, 54, 69, .24);
     }
 
     .chat-jump-btn.visible {
@@ -1371,9 +1451,29 @@
       display: flex;
       gap: 6px;
       padding: 10px 12px 12px;
-      border-top: 1px solid rgba(255, 45, 26, .2);
-      background: rgba(4, 1, 1, .9);
+      border-top: 1px solid #EFA0A6;
+      background: #FCEBEC;
       flex-shrink: 0;
+    }
+
+    .quick-prompt-input {
+      flex: 1;
+      min-width: 0;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid #EFA0A6;
+      background: #FFF6F7;
+      color: #292929;
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 220ms var(--ease-std);
+    }
+
+    .quick-prompt-input:focus {
+      border-color: #C93645;
+      background: #ffffff;
     }
 
     .home-quick-chat {
@@ -1383,11 +1483,9 @@
       width: min(352px, calc(100vw - 28px));
       padding: 4px 5px 4px 12px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(10, 4, 6, .84);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+      border: 1px solid #EFA0A6;
+      background: #FFF6F7;
+      box-shadow: 0 8px 22px rgba(201, 54, 69, .12);
     }
 
     .home-quick-input {
@@ -1396,20 +1494,21 @@
       border: 0;
       outline: 0;
       background: transparent;
-      color: #f8fafc;
+      color: #292929;
       font-size: 12.5px;
       line-height: 1.3;
     }
 
     .home-quick-input::placeholder {
-      color: rgba(248, 250, 252, .48);
+      color: #8D6266;
     }
 
     .home-quick-send,
-    .home-stop-btn {
+    .home-stop-btn,
+    .quick-prompt-send {
       border: 0;
       border-radius: 999px;
-      padding: 7px 13px;
+      padding: 7px 14px;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 700;
@@ -1417,14 +1516,14 @@
       text-transform: uppercase;
       cursor: pointer;
       color: #fff;
-      background: linear-gradient(135deg, #ff1e42, #c8102e);
+      background: #C93645;
       flex-shrink: 0;
     }
 
     .home-stop-btn {
       display: none;
-      background: #334155;
-      border: 1px solid rgba(255, 255, 255, .2);
+      background: #292929;
+      border: 1px solid #292929;
     }
 
     .home-stop-btn.show {
@@ -1438,8 +1537,8 @@
       flex-direction: column;
       gap: 8px;
       padding: 10px 12px;
-      background: rgba(10, 4, 6, .96);
-      border-bottom: 1px solid rgba(255, 45, 26, .22);
+      background: #F5C8CB;
+      border-bottom: 1px solid #EFA0A6;
       max-height: 220px;
       overflow-y: auto;
     }
@@ -1452,9 +1551,9 @@
       width: 100%;
       padding: 7px 10px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 45, 26, .28);
-      background: rgba(255, 255, 255, .06);
-      color: #f8fafc;
+      border: 1px solid #EFA0A6;
+      background: #FCEBEC;
+      color: #292929;
       font-size: 12px;
       outline: none;
     }
@@ -1466,15 +1565,15 @@
       gap: 8px;
       padding: 7px 9px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, .08);
-      background: rgba(255, 255, 255, .03);
-      color: #e2e8f0;
+      border: 1px solid #EFA0A6;
+      background: #FCEBEC;
+      color: #292929;
       font-size: 11.5px;
     }
 
     .conv-item.active {
-      border-color: rgba(255, 45, 26, .55);
-      background: rgba(255, 30, 66, .14);
+      border-color: #C93645;
+      background: #FFF6F7;
     }
 
     .conv-title-btn {
@@ -2265,11 +2364,11 @@
 
     .top-pill-btn {
       height: 32px;
-      padding: 0 10px;
+      padding: 0 11px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 45, 26, .34);
-      background: rgba(14, 4, 4, .86);
-      color: #fff8f5;
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
+      color: #292929;
       font-family: var(--font-mono);
       font-size: 9px;
       font-weight: 700;
@@ -2287,7 +2386,7 @@
       height: 15px;
       padding: 0 4px;
       border-radius: 999px;
-      background: #ff2d1a;
+      background: #C93645;
       color: #ffffff;
       font-size: 8px;
       font-weight: 800;
@@ -2303,10 +2402,10 @@
       display: none;
       margin: 4px 14px 0;
       padding: 7px 11px;
-      border-radius: 10px;
-      border: 1px solid rgba(96, 165, 250, .45);
-      background: rgba(15, 23, 42, .88);
-      color: #e2e8f0;
+      border-radius: 12px;
+      border: 1px solid #EFA0A6;
+      background: #F5C8CB;
+      color: #292929;
       font-size: 11px;
       align-items: center;
       justify-content: space-between;
@@ -2471,8 +2570,9 @@
       max-width: 340px;
       padding: 18px;
       border-radius: 20px;
-      border: 1px solid rgba(255, 45, 26, .42);
-      background: #080202;
+      border: 1px solid #EFA0A6;
+      background: #FCEBEC;
+      color: #292929;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -2527,13 +2627,18 @@
     <div class="hairline" aria-hidden="true"></div>
 
     <section class="hero-stage" aria-label="AURA IRIS reactor core">
-      <div class="hero-wrap" id="hero-wrap" role="button" tabindex="0" aria-label="Tap orb to talk to Zoya, swipe to rotate.">
+      <div class="hero-wrap" id="hero-wrap" role="button" tabindex="0" aria-label="Tap orb to speak with Zoya, swipe to rotate.">
         <span class="hud-bracket hud-tl" aria-hidden="true"></span>
         <span class="hud-bracket hud-tr" aria-hidden="true"></span>
         <span class="hud-bracket hud-bl" aria-hidden="true"></span>
         <span class="hud-bracket hud-br" aria-hidden="true"></span>
         <canvas id="iris-canvas"></canvas>
-        <span class="swipe-hint" id="swipe-hint" aria-hidden="true">TAP ORB TO TALK · SWIPE TO ROTATE</span>
+        <span class="swipe-hint" id="swipe-hint" aria-hidden="true">TAP ORB TO SPEAK · SWIPE TO ROTATE</span>
+      </div>
+      <div class="orb-voice-hud" id="orb-voice-hud" aria-live="polite">
+        <div class="orb-voice-tag" id="orb-voice-tag">ZOYA ORB VOICE READY</div>
+        <div class="orb-voice-text" id="orb-voice-text">Tap the glowing Orb or mic and speak — Zoya will talk back right here.</div>
+        <a class="orb-voice-link" id="orb-voice-link" href="#" target="_blank" rel="noopener noreferrer">Open Link</a>
       </div>
     </section>
 
@@ -2630,7 +2735,7 @@
           aria-label="Open conversations and chat log"
           title="Conversations &amp; Log"
         >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
         </button>
@@ -2641,7 +2746,7 @@
           aria-label="Open Aura Memories, Tasks, Tools and Diagnostics"
           title="Aura Hub"
         >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
             <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
             <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
@@ -2657,7 +2762,7 @@
           aria-controls="maya-drawer"
           title="Settings"
         >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3.2"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
@@ -2684,8 +2789,8 @@
       </div>
       <div class="chat-scroll" id="chat-scroll">
         <div class="chat-empty" id="chat-empty">
-          <strong>Obsidian Stream Ready</strong>
-          <span>Speak through the reactor mic or send a prompt below to converse with Zoya from AURA AI.</span>
+          <strong>Zoya Voice &amp; Chat Log Ready</strong>
+          <span>Tap the Orb to speak hands-free, or send a text message below anytime.</span>
         </div>
         <button type="button" class="chat-jump-btn" id="chat-jump-btn">Latest ↓</button>
       </div>
@@ -3249,12 +3354,12 @@
       const STATES = {
         idle: {
           id: 'idle',
-          line1: 'OFFLINE',
-          line2: 'TAP MIC TO SPEAK',
-          ticker: 'STANDBY · VOICE CORE ARMED',
+          line1: 'READY',
+          line2: 'TAP ORB TO TALK',
+          ticker: 'STANDBY · ORB VOICE ARMED',
           live: false,
-          accent: '#ff2d1a',
-          bracket: 'rgba(255, 45, 26, .38)',
+          accent: '#C93645',
+          bracket: 'rgba(201, 54, 69, .38)',
           spring: { k: 95, d: 13 },
           spinSpeed: 0.22,
           dashSpeed: -0.14,
@@ -3268,22 +3373,22 @@
           glowAlpha: 0.14,
           shakeAmp: 0,
           spriteKey: 'crimson',
-          pillBg: 'rgba(10,2,2,.90)',
-          pillBorder: 'rgba(255,45,26,.34)',
-          pillL1: '#ff6454',
-          pillL2: '#754440',
-          pillIconA: '#ff3b28',
-          pillIconB: '#9e0800',
-          pillIconGlow: 'rgba(255,45,26,.58)',
-          micBorder: 'rgba(255,58,42,.68)',
-          micGlowOut: 'rgba(255,45,26,.36)',
-          micGlowIn: 'rgba(255,58,42,.24)',
-          micRing: 'rgba(255,45,26,.40)',
-          micCoreA: '#240605',
-          micCoreB: '#0e0202',
-          micCoreC: '#030000',
-          waveTop: '#ff8e7a',
-          waveBot: '#ff1f0d',
+          pillBg: '#F5C8CB',
+          pillBorder: '#EFA0A6',
+          pillL1: '#C93645',
+          pillL2: '#292929',
+          pillIconA: '#DF4B5A',
+          pillIconB: '#A32432',
+          pillIconGlow: 'rgba(201, 54, 69, .38)',
+          micBorder: '#EFA0A6',
+          micGlowOut: 'rgba(201, 54, 69, .34)',
+          micGlowIn: 'rgba(255, 255, 255, .24)',
+          micRing: 'rgba(201, 54, 69, .45)',
+          micCoreA: '#DF4B5A',
+          micCoreB: '#C93645',
+          micCoreC: '#A32432',
+          waveTop: '#EFA0A6',
+          waveBot: '#C93645',
           palette: {
             floorGlow: [235, 28, 18],
             petalBase: [10, 2, 2],
@@ -3306,10 +3411,10 @@
           id: 'listening',
           line1: 'LISTENING',
           line2: 'SPEAK NOW',
-          ticker: 'MIC LIVE · VOICE REACTIVE CORE',
+          ticker: 'MIC LIVE · ORB LISTENING',
           live: true,
-          accent: '#ff4230',
-          bracket: 'rgba(255, 66, 48, .58)',
+          accent: '#C93645',
+          bracket: 'rgba(201, 54, 69, .62)',
           spring: { k: 165, d: 13 },
           spinSpeed: 0.62,
           dashSpeed: -0.34,
@@ -3323,22 +3428,22 @@
           glowAlpha: 0.25,
           shakeAmp: 0,
           spriteKey: 'crimson',
-          pillBg: 'rgba(22,4,4,.92)',
-          pillBorder: 'rgba(255,66,48,.62)',
-          pillL1: '#ff8678',
-          pillL2: '#c9b6b3',
-          pillIconA: '#ff4a38',
-          pillIconB: '#b80e00',
-          pillIconGlow: 'rgba(255,66,48,.76)',
-          micBorder: 'rgba(255,190,180,.95)',
-          micGlowOut: 'rgba(255,45,26,.72)',
-          micGlowIn: 'rgba(255,96,82,.50)',
-          micRing: 'rgba(255,66,48,.78)',
-          micCoreA: '#4a0b08',
-          micCoreB: '#1d0303',
-          micCoreC: '#060000',
-          waveTop: '#ffb4a6',
-          waveBot: '#ff2d1a',
+          pillBg: '#FFF6F7',
+          pillBorder: '#C93645',
+          pillL1: '#C93645',
+          pillL2: '#292929',
+          pillIconA: '#E84D5D',
+          pillIconB: '#B0202F',
+          pillIconGlow: 'rgba(201, 54, 69, .54)',
+          micBorder: '#FCEBEC',
+          micGlowOut: 'rgba(201, 54, 69, .56)',
+          micGlowIn: 'rgba(255, 255, 255, .36)',
+          micRing: 'rgba(201, 54, 69, .72)',
+          micCoreA: '#EF5565',
+          micCoreB: '#C93645',
+          micCoreC: '#9B1C29',
+          waveTop: '#F5C8CB',
+          waveBot: '#C93645',
           palette: {
             floorGlow: [255, 42, 26],
             petalBase: [12, 3, 3],
@@ -3361,10 +3466,10 @@
           id: 'thinking',
           line1: 'THINKING',
           line2: 'PROCESSING',
-          ticker: 'PARSING INTENT · NEURAL SYNTHESIS',
+          ticker: 'ZOYA THINKING · VOICE SYNTHESIS',
           live: true,
-          accent: '#ff5240',
-          bracket: 'rgba(255, 82, 64, .60)',
+          accent: '#C93645',
+          bracket: 'rgba(201, 54, 69, .60)',
           spring: { k: 190, d: 14 },
           spinSpeed: 1.55,
           dashSpeed: -1.18,
@@ -3378,22 +3483,22 @@
           glowAlpha: 0.24,
           shakeAmp: 0,
           spriteKey: 'crimson',
-          pillBg: 'rgba(26,5,5,.92)',
-          pillBorder: 'rgba(255,82,64,.62)',
-          pillL1: '#ff9688',
-          pillL2: '#c9b6b3',
-          pillIconA: '#ff5240',
-          pillIconB: '#b31200',
-          pillIconGlow: 'rgba(255,82,64,.74)',
-          micBorder: 'rgba(255,204,194,.95)',
-          micGlowOut: 'rgba(255,64,46,.68)',
-          micGlowIn: 'rgba(255,108,92,.48)',
-          micRing: 'rgba(255,82,64,.74)',
-          micCoreA: '#480a08',
-          micCoreB: '#1a0303',
-          micCoreC: '#050000',
-          waveTop: '#ffc4b8',
-          waveBot: '#ff3420',
+          pillBg: '#FFF6F7',
+          pillBorder: '#C93645',
+          pillL1: '#C93645',
+          pillL2: '#292929',
+          pillIconA: '#E84D5D',
+          pillIconB: '#A32432',
+          pillIconGlow: 'rgba(201, 54, 69, .48)',
+          micBorder: '#FCEBEC',
+          micGlowOut: 'rgba(201, 54, 69, .50)',
+          micGlowIn: 'rgba(255, 255, 255, .32)',
+          micRing: 'rgba(201, 54, 69, .68)',
+          micCoreA: '#DF4B5A',
+          micCoreB: '#C93645',
+          micCoreC: '#8F1B27',
+          waveTop: '#EFA0A6',
+          waveBot: '#C93645',
           palette: {
             floorGlow: [255, 52, 32],
             petalBase: [14, 3, 3],
@@ -3416,10 +3521,10 @@
           id: 'speaking',
           line1: 'SPEAKING',
           line2: 'ZOYA IS TALKING',
-          ticker: 'VOCALIZING RESPONSE · HARMONIC STREAM',
+          ticker: 'ORB SPEAKING · TAP TO INTERRUPT',
           live: true,
-          accent: '#ff3826',
-          bracket: 'rgba(255, 56, 38, .56)',
+          accent: '#C93645',
+          bracket: 'rgba(201, 54, 69, .64)',
           spring: { k: 175, d: 12 },
           spinSpeed: 0.78,
           dashSpeed: -0.45,
@@ -3433,22 +3538,22 @@
           glowAlpha: 0.28,
           shakeAmp: 0,
           spriteKey: 'crimson',
-          pillBg: 'rgba(24,4,4,.92)',
-          pillBorder: 'rgba(255,56,38,.60)',
-          pillL1: '#ff8a7c',
-          pillL2: '#c9b6b3',
-          pillIconA: '#ff4836',
-          pillIconB: '#ad0c00',
-          pillIconGlow: 'rgba(255,56,38,.74)',
-          micBorder: 'rgba(255,196,186,.95)',
-          micGlowOut: 'rgba(255,48,30,.72)',
-          micGlowIn: 'rgba(255,98,84,.50)',
-          micRing: 'rgba(255,56,38,.74)',
-          micCoreA: '#4c0907',
-          micCoreB: '#1e0303',
-          micCoreC: '#070000',
-          waveTop: '#ffb8aa',
-          waveBot: '#ff1f0d',
+          pillBg: '#C93645',
+          pillBorder: '#A32432',
+          pillL1: '#ffffff',
+          pillL2: '#FCEBEC',
+          pillIconA: '#FFF6F7',
+          pillIconB: '#F5C8CB',
+          pillIconGlow: 'rgba(201, 54, 69, .54)',
+          micBorder: '#FCEBEC',
+          micGlowOut: 'rgba(201, 54, 69, .58)',
+          micGlowIn: 'rgba(255, 255, 255, .38)',
+          micRing: 'rgba(201, 54, 69, .74)',
+          micCoreA: '#F25A6A',
+          micCoreB: '#C93645',
+          micCoreC: '#9B1C29',
+          waveTop: '#F5C8CB',
+          waveBot: '#C93645',
           palette: {
             floorGlow: [255, 45, 26],
             petalBase: [12, 3, 3],
@@ -3473,8 +3578,8 @@
           line2: 'TASK COMPLETED',
           ticker: 'DIRECTIVE CONFIRMED · PIPELINE CLEAR',
           live: false,
-          accent: '#3ddc84',
-          bracket: 'rgba(61, 220, 132, .52)',
+          accent: '#16a34a',
+          bracket: 'rgba(22, 163, 74, .52)',
           spring: { k: 240, d: 9.5 },
           spinSpeed: 0.42,
           dashSpeed: -0.26,
@@ -3488,22 +3593,22 @@
           glowAlpha: 0.24,
           shakeAmp: 0,
           spriteKey: 'emerald',
-          pillBg: 'rgba(4,14,8,.92)',
-          pillBorder: 'rgba(61,220,132,.56)',
-          pillL1: '#6ef0a8',
-          pillL2: '#c9b6b3',
-          pillIconA: '#3ddc84',
-          pillIconB: '#127a43',
-          pillIconGlow: 'rgba(61,220,132,.68)',
-          micBorder: 'rgba(136,245,184,.84)',
-          micGlowOut: 'rgba(61,220,132,.48)',
-          micGlowIn: 'rgba(61,220,132,.32)',
-          micRing: 'rgba(61,220,132,.54)',
-          micCoreA: '#082415',
-          micCoreB: '#031009',
-          micCoreC: '#010503',
-          waveTop: '#9af5c4',
-          waveBot: '#1fa35a',
+          pillBg: '#ecfdf5',
+          pillBorder: '#86efac',
+          pillL1: '#15803d',
+          pillL2: '#166534',
+          pillIconA: '#22c55e',
+          pillIconB: '#15803d',
+          pillIconGlow: 'rgba(22, 163, 74, .38)',
+          micBorder: '#dcfce7',
+          micGlowOut: 'rgba(22, 163, 74, .36)',
+          micGlowIn: 'rgba(255, 255, 255, .28)',
+          micRing: 'rgba(22, 163, 74, .54)',
+          micCoreA: '#22c55e',
+          micCoreB: '#16a34a',
+          micCoreC: '#15803d',
+          waveTop: '#86efac',
+          waveBot: '#16a34a',
           palette: {
             floorGlow: [61, 220, 132],
             petalBase: [16, 74, 42],
@@ -3525,11 +3630,11 @@
         anger: {
           id: 'anger',
           line1: 'ALERT',
-          line2: 'SOMETHING IS WRONG',
-          ticker: 'FAULT DETECTED · CHECK TELEMETRY',
+          line2: 'TAP ORB TO RETRY',
+          ticker: 'VOICE OR NETWORK NOTICE · TAP ORB',
           live: true,
-          accent: '#ff2d1a',
-          bracket: 'rgba(255, 45, 26, .64)',
+          accent: '#C93645',
+          bracket: 'rgba(201, 54, 69, .64)',
           spring: { k: 340, d: 7.5 },
           spinSpeed: 1.05,
           dashSpeed: 0.72,
@@ -3543,22 +3648,22 @@
           glowAlpha: 0.28,
           shakeAmp: 3,
           spriteKey: 'crimson',
-          pillBg: 'rgba(32,6,4,.90)',
-          pillBorder: 'rgba(255,45,26,.64)',
-          pillL1: '#ff6b5c',
-          pillL2: '#c9b6b3',
-          pillIconA: '#ff2d1a',
-          pillIconB: '#8c0600',
-          pillIconGlow: 'rgba(255,45,26,.82)',
-          micBorder: 'rgba(255,156,142,.95)',
-          micGlowOut: 'rgba(255,45,26,.74)',
-          micGlowIn: 'rgba(255,70,46,.52)',
-          micRing: 'rgba(255,45,26,.76)',
-          micCoreA: '#4d0804',
-          micCoreB: '#210302',
-          micCoreC: '#080101',
-          waveTop: '#ff9680',
-          waveBot: '#ff1f0d',
+          pillBg: '#F5C8CB',
+          pillBorder: '#C93645',
+          pillL1: '#C93645',
+          pillL2: '#292929',
+          pillIconA: '#C93645',
+          pillIconB: '#8f1d28',
+          pillIconGlow: 'rgba(201, 54, 69, .54)',
+          micBorder: '#FCEBEC',
+          micGlowOut: 'rgba(201, 54, 69, .52)',
+          micGlowIn: 'rgba(255, 255, 255, .28)',
+          micRing: 'rgba(201, 54, 69, .68)',
+          micCoreA: '#DF4B5A',
+          micCoreB: '#C93645',
+          micCoreC: '#8f1d28',
+          waveTop: '#EFA0A6',
+          waveBot: '#C93645',
           palette: {
             floorGlow: [255, 45, 26],
             petalBase: [72, 10, 6],
@@ -3624,8 +3729,27 @@
       const iosBackdrop = document.getElementById('ios-backdrop');
       const iosCloseBtn = document.getElementById('ios-close-btn');
 
+      const orbVoiceTagEl = document.getElementById('orb-voice-tag');
+      const orbVoiceTextEl = document.getElementById('orb-voice-text');
+      const orbVoiceLinkEl = document.getElementById('orb-voice-link');
+
       function setTicker(txt) {
         tickerTextEl.textContent = txt;
+      }
+
+      function setOrbVoiceHud(tag, text, linkUrl, linkLabel) {
+        if (orbVoiceTagEl && tag) orbVoiceTagEl.textContent = String(tag);
+        if (orbVoiceTextEl && text) orbVoiceTextEl.textContent = String(text);
+        if (orbVoiceLinkEl) {
+          if (linkUrl) {
+            orbVoiceLinkEl.href = linkUrl;
+            orbVoiceLinkEl.textContent = linkLabel || 'Open Link';
+            orbVoiceLinkEl.classList.add('show');
+          } else {
+            orbVoiceLinkEl.classList.remove('show');
+            orbVoiceLinkEl.removeAttribute('href');
+          }
+        }
       }
 
       let waveBars = [];
@@ -4280,176 +4404,58 @@
         rebuildRingSprites();
       }
 
-      // Full-Viewport Cinematic Background Animation (Nebula, Cyber Grid, Neural Constellation, Desktop Spotlight, Streams, Scanline)
+      // Full-Viewport Light Red Ambient Background Animation
       function drawBackgroundScene(c, w, h, pal, time, cfg, listenLevel, speakLevel, beatFlash, tapImpulse) {
         c.setTransform(engine.dpr, 0, 0, engine.dpr, 0, 0);
-        c.fillStyle = '#000000';
+        const bgGrad = c.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, '#FCEBEC');
+        bgGrad.addColorStop(0.46, '#FAD8DC');
+        bgGrad.addColorStop(1, '#FCEBEC');
+        c.fillStyle = bgGrad;
         c.fillRect(0, 0, w, h);
 
         const voiceEnergy = cfg.id === 'listening' ? listenLevel : cfg.id === 'speaking' ? speakLevel : 0;
-        const px = engine.parallaxX.value * 2.2;
-        const py = engine.parallaxY.value * 2.2;
+        const px = engine.parallaxX.value * 2.0;
+        const py = engine.parallaxY.value * 2.0;
         const centerX = w * 0.5 + px;
-        const centerY = h * 0.46 + py;
-        const activeNodesLimit = w < 768 ? 18 : engine.bgNodes.length;
+        const centerY = h * 0.36 + py;
+        const activeNodesLimit = w < 768 ? 14 : engine.bgNodes.length;
 
         c.save();
-        c.globalCompositeOperation = 'lighter';
 
-        // 1. Drifting crimson-obsidian nebula clouds breathing across the entire viewport
-        const neb1X = centerX + (reducedMotion ? 0 : Math.sin(time * 0.24) * w * 0.16);
-        const neb1Y = h * 0.30 + (reducedMotion ? 0 : Math.cos(time * 0.19) * h * 0.08);
-        const neb1R = Math.max(w, h) * (0.48 + voiceEnergy * 0.14 + beatFlash * 0.05);
-        const ng1 = c.createRadialGradient(neb1X, neb1Y, 0, neb1X, neb1Y, neb1R);
-        ng1.addColorStop(0, rgbStr(pal.floorGlow, 0.14 + voiceEnergy * 0.14 + tapImpulse * 0.10));
-        ng1.addColorStop(0.48, rgbStr(pal.petalMid, 0.06 + voiceEnergy * 0.06));
-        ng1.addColorStop(1, 'rgba(0,0,0,0)');
+        // Soft warm crimson halo behind the central Orb
+        const neb1R = Math.max(w, h) * (0.44 + voiceEnergy * 0.10 + beatFlash * 0.04);
+        const ng1 = c.createRadialGradient(centerX, centerY, 0, centerX, centerY, neb1R);
+        ng1.addColorStop(0, `rgba(201, 54, 69, ${0.14 + voiceEnergy * 0.14 + tapImpulse * 0.08})`);
+        ng1.addColorStop(0.48, 'rgba(239, 160, 166, 0.12)');
+        ng1.addColorStop(1, 'rgba(252, 235, 236, 0)');
         c.fillStyle = ng1;
         c.fillRect(0, 0, w, h);
 
-        const neb2X = w * 0.5 + (reducedMotion ? 0 : Math.cos(time * 0.21) * w * 0.20);
-        const neb2Y = h * 0.78 + (reducedMotion ? 0 : Math.sin(time * 0.26) * h * 0.06);
-        const neb2R = Math.max(w, h) * (0.42 + voiceEnergy * 0.12);
-        const ng2 = c.createRadialGradient(neb2X, neb2Y, 0, neb2X, neb2Y, neb2R);
-        ng2.addColorStop(0, rgbStr(pal.dash, 0.11 + voiceEnergy * 0.12));
-        ng2.addColorStop(0.55, rgbStr(pal.coreDeep, 0.05));
-        ng2.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = ng2;
-        c.fillRect(0, 0, w, h);
-
-        // Unified cursor/touch magnetic spotlight across full backdrop
-        const curPx = engine.cursorX * w;
-        const curPy = engine.cursorY * h;
-        const goldCol = engine.idleMoodAccent || [255, 208, 96];
-        const breathGlow = cfg.id === 'idle' ? engine.breathLevel * 0.065 : 0;
-        if (!reducedMotion && engine.cursorActive > 0.01) {
-          const spotR = Math.min(w, h) * 0.36;
-          const spotG = c.createRadialGradient(curPx, curPy, 0, curPx, curPy, spotR);
-          spotG.addColorStop(0, rgbStr(goldCol, 0.12 * engine.cursorActive));
-          spotG.addColorStop(0.45, rgbStr(pal.dash, 0.05 * engine.cursorActive));
-          spotG.addColorStop(1, 'rgba(0,0,0,0)');
-          c.fillStyle = spotG;
-          c.fillRect(Math.max(0, curPx - spotR), Math.max(0, curPy - spotR), spotR * 2, spotR * 2);
-        }
-
-        // 2. Subtle breathing concentric perspective rings spanning full backdrop
-        const maxBgR = Math.hypot(w, h) * 0.62;
-        const ringShift = reducedMotion ? 0 : (time * (cfg.live ? 26 : 10) + engine.breathLevel * 14) % 88;
-        for (let r = ringShift; r < maxBgR; r += 88) {
+        // Subtle breathing concentric rose rings
+        const maxBgR = Math.hypot(w, h) * 0.58;
+        const ringShift = reducedMotion ? 0 : (time * (cfg.live ? 24 : 9) + engine.breathLevel * 12) % 92;
+        for (let r = ringShift; r < maxBgR; r += 92) {
           const fade = Math.max(0, 1 - r / maxBgR);
-          c.strokeStyle = rgbStr(cfg.id === 'idle' ? goldCol : pal.dash, (0.042 + voiceEnergy * 0.05 + breathGlow * 0.6) * fade);
-          c.lineWidth = 0.85;
+          c.strokeStyle = `rgba(201, 54, 69, ${(0.065 + voiceEnergy * 0.06) * fade})`;
+          c.lineWidth = 1;
           c.beginPath();
           c.arc(centerX, centerY, r, 0, Math.PI * 2);
           c.stroke();
         }
 
-        // Perspective curved horizon arcs at bottom and top
-        for (let g = -3; g <= 3; g++) {
-          const baseX = w * 0.5 + g * (w * 0.17) + px * 0.8;
-          c.strokeStyle = rgbStr(pal.petalMid, 0.075 + voiceEnergy * 0.05 + breathGlow * 0.4);
-          c.beginPath();
-          c.moveTo(centerX + g * 18, centerY);
-          c.quadraticCurveTo(baseX, h * 0.75, baseX + g * 48, h);
-          c.stroke();
-
-          c.beginPath();
-          c.moveTo(centerX + g * 18, centerY);
-          c.quadraticCurveTo(baseX, h * 0.22, baseX + g * 40, 0);
-          c.stroke();
-        }
-
         if (!reducedMotion && embersEnabled) {
-          // 3. Connected neural constellation network floating across full background + magnetic cursor/touch pull
-          const linkDist = w < 768 ? 96 : 128;
-          const speedMul = cfg.id === 'thinking' ? 2.4 : cfg.live ? 1.5 : 0.75;
-          const cursorPullRadius = 185;
+          const speedMul = cfg.id === 'thinking' ? 2.0 : cfg.live ? 1.3 : 0.7;
           for (let i = 0; i < activeNodesLimit; i++) {
             const n = engine.bgNodes[i];
-            let nx = ((n.x + n.vx * time * speedMul) % 1 + 1) % 1 * w + px * 0.5;
-            let ny = ((n.y + n.vy * time * speedMul) % 1 + 1) % 1 * h + py * 0.5;
-
-            if (engine.cursorActive > 0.01) {
-              const cdx = curPx - nx;
-              const cdy = curPy - ny;
-              const cd = Math.hypot(cdx, cdy);
-              if (cd > 1 && cd < cursorPullRadius) {
-                const pull = (1 - cd / cursorPullRadius) * 0.22 * engine.cursorActive;
-                nx += cdx * pull;
-                ny += cdy * pull;
-                c.strokeStyle = rgbStr(goldCol, (1 - cd / cursorPullRadius) * 0.22 * engine.cursorActive);
-                c.lineWidth = 0.75;
-                c.beginPath();
-                c.moveTo(nx, ny);
-                c.lineTo(curPx, curPy);
-                c.stroke();
-              }
-            }
-
-            n._px = nx;
-            n._py = ny;
-
-            const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.4 + n.phase), 2);
-            const isFirefly = i % 3 === 0;
-            c.fillStyle = rgbStr(isFirefly ? goldCol : pal.dash, (0.24 + voiceEnergy * 0.35 + breathGlow) * pulse);
+            const nx = ((n.x + n.vx * time * speedMul) % 1 + 1) % 1 * w + px * 0.4;
+            const ny = ((n.y + n.vy * time * speedMul) % 1 + 1) % 1 * h + py * 0.4;
+            const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.2 + n.phase), 2);
+            c.fillStyle = `rgba(201, 54, 69, ${(0.12 + voiceEnergy * 0.18) * pulse})`;
             c.beginPath();
-            c.arc(nx, ny, n.size * (1 + voiceEnergy * 0.4 + (isFirefly ? pulse * 0.35 : 0)), 0, Math.PI * 2);
+            c.arc(nx, ny, n.size * (1 + voiceEnergy * 0.35), 0, Math.PI * 2);
             c.fill();
           }
-
-          c.lineWidth = 0.75;
-          for (let i = 0; i < activeNodesLimit; i++) {
-            const a = engine.bgNodes[i];
-            for (let j = i + 1; j < activeNodesLimit; j++) {
-              const b = engine.bgNodes[j];
-              const dist = Math.hypot(a._px - b._px, a._py - b._py);
-              if (dist < linkDist) {
-                const alpha = (1 - dist / linkDist) * ((cfg.live ? 0.16 : 0.08) + voiceEnergy * 0.18);
-                c.strokeStyle = rgbStr(pal.dash, alpha);
-                c.beginPath();
-                c.moveTo(a._px, a._py);
-                c.lineTo(b._px, b._py);
-                c.stroke();
-              }
-            }
-          }
-
-          // 4. Vertical rising photon streams across backdrop
-          for (let s = 0; s < engine.bgStreams.length; s++) {
-            const st = engine.bgStreams[s];
-            const sx = st.x * w + px * 0.35;
-            const sy = (1 - ((st.y + time * st.speed * (cfg.live ? 1.55 : 0.85)) % 1)) * (h + st.len * 2) - st.len;
-            const sg = c.createLinearGradient(sx, sy, sx, sy + st.len);
-            sg.addColorStop(0, 'rgba(0,0,0,0)');
-            sg.addColorStop(0.45, rgbStr(pal.coreHot, st.alpha * (0.65 + voiceEnergy * 0.9)));
-            sg.addColorStop(1, 'rgba(0,0,0,0)');
-            c.strokeStyle = sg;
-            c.lineWidth = 1.1;
-            c.beginPath();
-            c.moveTo(sx, sy);
-            c.lineTo(sx, sy + st.len);
-            c.stroke();
-          }
-
-          // 5. Slow horizontal scanner sweep across full frame
-          const scanProg = ((time * (cfg.id === 'thinking' ? 0.36 : 0.14)) % 1.25) - 0.12;
-          const scanY = scanProg * h;
-          const scanG = c.createLinearGradient(0, scanY - 26, 0, scanY + 26);
-          scanG.addColorStop(0, 'rgba(0,0,0,0)');
-          scanG.addColorStop(0.5, rgbStr(pal.dash, 0.075 + voiceEnergy * 0.08 + beatFlash * 0.04));
-          scanG.addColorStop(1, 'rgba(0,0,0,0)');
-          c.fillStyle = scanG;
-          c.fillRect(0, scanY - 26, w, 52);
-        }
-
-        // 6. Full-screen perimeter energy border glow on voice peak / tap shockwave
-        const edgeGlow = Math.min(0.32, tapImpulse * 0.22 + voiceEnergy * 0.14 + beatFlash * 0.08);
-        if (edgeGlow > 0.01) {
-          const vig = c.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.38, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.55);
-          vig.addColorStop(0, 'rgba(0,0,0,0)');
-          vig.addColorStop(1, rgbStr(pal.dash, edgeGlow));
-          c.fillStyle = vig;
-          c.fillRect(0, 0, w, h);
         }
 
         c.restore();
@@ -6273,6 +6279,34 @@
         const cy = engine.cy + engine.parallaxY.value + microY;
         const R = engine.R;
 
+        // Crisp Ruby Jewel Sphere Backdrop so the 3D IRIS Reactor Orb pops beautifully on the Light Red stage
+        ctx.save();
+        const outerAura = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 1.24);
+        outerAura.addColorStop(0, 'rgba(201, 54, 69, 0.26)');
+        outerAura.addColorStop(0.65, 'rgba(239, 160, 166, 0.18)');
+        outerAura.addColorStop(1, 'rgba(252, 235, 236, 0)');
+        ctx.fillStyle = outerAura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sphereGrad = ctx.createRadialGradient(cx - R * 0.22, cy - R * 0.24, R * 0.08, cx, cy, R * 1.01);
+        sphereGrad.addColorStop(0, '#5B131C');
+        sphereGrad.addColorStop(0.58, '#380910');
+        sphereGrad.addColorStop(0.88, '#230509');
+        sphereGrad.addColorStop(1, '#1A0306');
+        ctx.fillStyle = sphereGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.01, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = cfg.live ? 'rgba(201, 54, 69, 0.88)' : 'rgba(239, 160, 166, 0.82)';
+        ctx.lineWidth = cfg.live ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.015, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
         // 0. Deep-field drifting starlight fireflies + Volumetric cones + Sacred Golden Geometry
         drawDeepField(ctx, cx, cy, R, pal, engine.time, cfg);
         drawVolumetricRays(ctx, cx, cy, R, pal, engine.time, cfg, engine.listenLevel, engine.speakLevel, engine.beatFlash, engine.tapImpulse);
@@ -6575,14 +6609,17 @@
           // Android WebView has no Web SpeechRecognition API: use the native Android SpeechRecognizer bridge.
           if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.startListeningWithLang || window.NAYRA_NATIVE.startListening)) {
             try {
+              this.startedFromVoice = true;
               this.setPhase('LISTENING');
               setState('listening');
               setTicker('ZOYA LISTENING · SPEAK NOW');
+              setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
               clearTimeout(this.nativeListenTimer);
               this.nativeListenTimer = window.setTimeout(() => {
                 if (this.active && currentState === 'listening') {
                   this.cancelAll();
-                  setTicker('VOICE TIMEOUT · TAP ORB OR TYPE IN LOG');
+                  setTicker('VOICE TIMEOUT · TAP ORB TO SPEAK');
+                  setOrbVoiceHud('ZOYA ORB VOICE', 'Awaaz nahi aayi — Orb dobara dabayein aur bolein.');
                 }
               }, 15000);
               const lang = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.language) || 'hinglish';
@@ -6644,11 +6681,14 @@
             this.active = false;
             this.setPhase('ERROR');
             setState('idle');
-            setTicker('MIC PERMISSION DENIED · TYPE IN CHAT');
+            setTicker('MIC PERMISSION NEEDED · CHECK PERMISSIONS');
+            setOrbVoiceHud('MIC PERMISSION', 'Mic allow karein taaki Orb se baat ho sake.');
             return;
           }
+          this.startedFromVoice = true;
           this.setPhase('LISTENING');
           setState('listening');
+          setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
 
           const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
           if (SpeechRec) {
@@ -6671,6 +6711,7 @@
                 if (shown) {
                   this.lastTranscript = shown;
                   setTicker('YOU: ' + shown.toUpperCase().slice(0, 48));
+                  setOrbVoiceHud('YOU SAID', shown);
                 }
                 if (finalTxt.trim()) {
                   const text = finalTxt.trim();
@@ -6849,6 +6890,7 @@
           showChatTyping(true);
           setState('thinking');
           setTicker('PARSING · ' + clean.toUpperCase().slice(0, 44));
+          setOrbVoiceHud('ZOYA THINKING', `“${clean}” — soch rahi hoon...`);
           syncPromptPendingState(true);
 
           try {
@@ -6897,10 +6939,12 @@
             this.setPhase('SPEAKING');
             setState('speaking');
             setTicker(reply.toUpperCase());
+            setOrbVoiceHud('ZOYA SPEAKING', reply);
 
-            // Prefer server Gemini TTS audio for true voice FFT animation; fallback to browser SpeechSynthesis
+            // Prefer server Gemini TTS audio for true voice FFT animation; fallback to Android native TTS / browser SpeechSynthesis
+            const shouldSpeak = soundEnabled || this.startedFromVoice;
             let played = false;
-            if (soundEnabled) {
+            if (shouldSpeak) {
               try {
                 const ttsRes = await cloudFetch('/api/assistant/speak', {
                   method: 'POST',
@@ -6919,14 +6963,16 @@
               }
             }
 
-            if (!played && this.active && currentState === 'speaking') {
+            if (!played && shouldSpeak && this.active && currentState === 'speaking') {
               await this.speakFallback(reply);
             }
 
             if (this.active && currentState === 'speaking') {
               this.active = false;
+              this.startedFromVoice = false;
               this.setPhase('IDLE');
               setState('idle');
+              setOrbVoiceHud('ZOYA ORB VOICE', reply);
             }
             this.inFlight = false;
             if (mayaCtrl.state.profile.wakeWordEnabled && !this.active) {
@@ -6962,7 +7008,7 @@
         },
         speakFallback(text) {
           return new Promise((resolve) => {
-            if (!soundEnabled) {
+            if (!soundEnabled && !this.startedFromVoice) {
               const hold = Math.min(3500, Math.max(1200, text.length * 40));
               window.setTimeout(resolve, hold);
               return;
@@ -7013,6 +7059,7 @@
           this.inFlight = false;
           syncPromptPendingState(false);
           this.active = false;
+          this.startedFromVoice = false;
           this.setPhase('ERROR');
           this.cleanupCapture();
           audioCtrl.stopPlayback();
@@ -7020,6 +7067,7 @@
           appendChatMessage('error', String(msg || 'Request failed'), false, null, null, Date.now(), retryPrompt);
           setState('anger');
           setTicker(String(msg).toUpperCase().slice(0, 64));
+          setOrbVoiceHud('ZOYA NOTICE', String(msg || 'Request failed'));
           window.setTimeout(() => {
             if (currentState === 'anger' && !this.active) {
               setState('idle');
@@ -7061,16 +7109,31 @@
 
       window.NAYRA_NATIVE_HOOKS = {
         onVoiceResult: function (text) { voiceCtrl.onNativeVoiceResult(text); },
-        onVoiceStatus: function (msg) { setTicker(String(msg || '').toUpperCase().slice(0, 64)); },
+        onVoiceLevel: function (lvl) {
+          const v = Math.max(0, Math.min(1, parseFloat(lvl) || 0));
+          engine.listenLevel = v;
+        },
+        onVoiceStatus: function (msg) {
+          const raw = String(msg || '').trim();
+          setTicker(raw.toUpperCase().slice(0, 64));
+          if (/^YOU:/i.test(raw)) {
+            setOrbVoiceHud('YOU SAID', raw.replace(/^YOU:\s*/i, ''));
+          } else if (raw) {
+            setOrbVoiceHud('ZOYA LISTENING', raw);
+          }
+        },
         onVoiceError: function (msg) {
           clearTimeout(voiceCtrl.nativeListenTimer);
           const clean = String(msg || 'Voice unavailable');
           setTicker('VOICE · ' + clean.toUpperCase().slice(0, 48));
           voiceCtrl.cancelAll();
           if (/permission|denied/i.test(clean)) {
-            openMayaDrawer('permissions');
-          } else if (/unavailable|recognizer|no match|busy/i.test(clean)) {
-            openChatDrawer();
+            setOrbVoiceHud('MIC PERMISSION', 'Microphone allow karein taaki Orb aapse baat kar sake.');
+            if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
+              try { window.NAYRA_NATIVE.speak('Microphone permission chahiye, please allow karein.'); } catch (_) {}
+            }
+          } else {
+            setOrbVoiceHud('TAP ORB TO SPEAK', 'Awaaz samajh nahi aayi — Orb dobara dabayein aur bolein.');
           }
         },
         onNativeVoiceTap: function () {
@@ -7615,7 +7678,7 @@
             if (blockedSocial) { setTicker('SOCIAL LINKS DISABLED'); return; }
             const safeUrl = /^https?:\/\//i.test(act.target) ? act.target : `https://${act.target}`;
             appendDeviceCard(`External Link: ${safeUrl}`, 'Open Link', safeUrl, true);
-            openChatDrawer();
+            setOrbVoiceHud('LINK READY', safeUrl, safeUrl, 'Open Link');
           } else if (a === 'copy_text' && (act.text || act.target)) {
             const txt = act.text || act.target || '';
             if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
@@ -8350,28 +8413,11 @@
       };
 
       micBtn.addEventListener('click', () => {
-        soundEngine.unlock();
-        if (!voiceAiEnabled) {
-          nextState();
-          return;
-        }
-        if (voiceCtrl.active) {
-          if (currentState === 'listening') {
-            voiceCtrl.finishListeningEarly();
-          } else {
-            voiceCtrl.cancelAll();
-          }
-        } else if (currentState === 'listening' || currentState === 'thinking' || currentState === 'speaking') {
-          setState('idle');
-        } else {
-          voiceCtrl.startListening();
-        }
+        triggerOrbVoiceTap();
       });
 
       statusPill.addEventListener('click', () => {
-        soundEngine.unlock();
-        voiceCtrl.cancelAll(true);
-        nextState();
+        triggerOrbVoiceTap();
       });
 
       voiceToggle.addEventListener('click', () => {
@@ -9594,7 +9640,7 @@
         const text = inp.value.trim();
         if (!text) return;
         inp.value = '';
-        openChatDrawer();
+        voiceCtrl.startedFromVoice = true;
         voiceCtrl.submitPrompt(text);
       });
 
@@ -9698,15 +9744,15 @@
         orbLongPressFired = false;
         clearTimeout(orbLongPressTimer);
         orbLongPressTimer = window.setTimeout(() => {
-          if (engine.isDragging && dragDistance < 7) {
+          if (engine.isDragging && dragDistance < 18) {
             orbLongPressFired = true;
             engine.isDragging = false;
             activePointerId = null;
             heroWrap.classList.remove('dragging');
             soundEngine.playTap(1.08);
-            openChatDrawer();
+            triggerOrbVoiceTap();
           }
-        }, 600);
+        }, 550);
         if (!reducedMotion) {
           engine.targetCursorX = e.clientX / (window.innerWidth || 1);
           engine.targetCursorY = e.clientY / (window.innerHeight || 1);
@@ -9723,7 +9769,7 @@
           if (delta < -Math.PI) delta += Math.PI * 2;
           lastAngle = nextA;
           dragDistance = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
-          if (dragDistance >= 7) {
+          if (dragDistance >= 18) {
             clearTimeout(orbLongPressTimer);
           }
 
@@ -9783,7 +9829,7 @@
           return;
         }
         if (engine.isDragging && e.pointerId === activePointerId) {
-          const wasTap = dragDistance < 7;
+          const wasTap = dragDistance < 18;
           if (wasTap && engine.R > 0) {
             const rect = heroWrap.getBoundingClientRect();
             const nx = (e.clientX - rect.left - engine.cx) / engine.R;

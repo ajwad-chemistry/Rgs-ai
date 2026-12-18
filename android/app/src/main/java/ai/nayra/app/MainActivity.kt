@@ -1165,7 +1165,10 @@ class MainActivity : AppCompatActivity() {
                                 }
 
                                 override fun onBeginningOfSpeech() {}
-                                override fun onRmsChanged(rmsdB: Float) {}
+                                override fun onRmsChanged(rmsdB: Float) {
+                                    val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                                    callJsHook("onVoiceLevel", norm.toString())
+                                }
                                 override fun onBufferReceived(buffer: ByteArray?) {}
                                 override fun onEndOfSpeech() {}
 
