@@ -26,17 +26,22 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -271,6 +276,7 @@ class MainActivity : AppCompatActivity() {
                 val popupWebView = WebView(this@MainActivity).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
                     settings.setSupportMultipleWindows(true)
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     val baseUa = (settings.userAgentString ?: "")
@@ -284,7 +290,38 @@ class MainActivity : AppCompatActivity() {
                     this@MainActivity,
                     android.R.style.Theme_DeviceDefault_Light_NoActionBar
                 )
-                dialog.setContentView(popupWebView)
+                val container = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(Color.parseColor("#FCEBEC"))
+                }
+                val header = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(24, 16, 24, 16)
+                    setBackgroundColor(Color.parseColor("#F5C8CB"))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "AURA AI · Google Sign-In"
+                        setTextColor(Color.parseColor("#292929"))
+                        textSize = 15f
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    addView(Button(this@MainActivity).apply {
+                        text = "Cancel"
+                        setTextColor(Color.WHITE)
+                        setBackgroundColor(Color.parseColor("#C93645"))
+                        setOnClickListener { dialog.dismiss() }
+                    })
+                }
+                container.addView(header)
+                container.addView(
+                    popupWebView,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                )
+                dialog.setContentView(container)
                 dialog.setOnDismissListener {
                     try {
                         popupWebView.destroy()
@@ -304,6 +341,20 @@ class MainActivity : AppCompatActivity() {
                             return true
                         }
                         return false
+                    }
+
+                    override fun onReceivedError(
+                        pView: WebView,
+                        request: WebResourceRequest,
+                        error: WebResourceError
+                    ) {
+                        if (request.isForMainFrame) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Google Sign-In connection issue: ${error.description}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
                 popupWebView.webChromeClient = object : WebChromeClient() {
@@ -332,6 +383,24 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshNativePermissionSnapshot()
         notifyPermissionsChanged()
+        if (intent?.action == AuraOverlayService.ACTION_AURA_VOICE_TAP) {
+            intent?.action = null
+            callJsHook("onNativeVoiceTap", "")
+        }
+    }
+
+    override fun onPause() {
+        stopListeningInternal()
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == AuraOverlayService.ACTION_AURA_VOICE_TAP) {
+            intent.action = null
+            callJsHook("onNativeVoiceTap", "")
+        }
     }
 
     private fun loadCurrentTarget() {
@@ -571,6 +640,7 @@ class MainActivity : AppCompatActivity() {
             put("isAndroidApp", true)
             put("mic", micGranted())
             put("overlay", overlayGranted())
+            put("overlayRunning", AuraOverlayService.isRunning)
             put("accessibility", accessibilityGranted())
             put("notifications", notificationsGranted())
             put("notificationListener", notificationListenerGranted())
@@ -886,6 +956,33 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestMicPermission() {
             runOnUiThread { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+
+        @JavascriptInterface
+        fun requestLocationPermission() {
+            runOnUiThread { locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        }
+
+        @JavascriptInterface
+        fun startFloatingOrb() {
+            if (!isAssetOrigin()) return
+            runOnUiThread {
+                if (!overlayGranted()) {
+                    openOverlaySettings()
+                    return@runOnUiThread
+                }
+                runCatching { startService(Intent(this@MainActivity, AuraOverlayService::class.java)) }
+                notifyPermissionsChanged()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopFloatingOrb() {
+            if (!isAssetOrigin()) return
+            runOnUiThread {
+                runCatching { stopService(Intent(this@MainActivity, AuraOverlayService::class.java)) }
+                notifyPermissionsChanged()
+            }
         }
 
         @JavascriptInterface

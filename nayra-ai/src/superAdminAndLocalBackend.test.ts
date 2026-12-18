@@ -514,3 +514,36 @@ test('Phase 3: Trusted AURA UID format, no fake client UID, privacy consent, pro
   assert.equal(disabledSel.status, 400);
 });
 
+test('Master Repair: Per-UID storage isolation & embedded AURA endpoint parity', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalEmbeddedBackend({ storage, fetchImpl: async () => new Response('{}', { status: 200 }) });
+
+  backend.setActiveUserScope('user_alpha');
+  await backend.handleRequest('/api/maya/memories', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Alpha secret', detail: 'Alpha private note' }),
+  });
+  const alphaState = await (await backend.handleRequest('/api/maya/state', { method: 'GET' })).json();
+  assert.equal(alphaState.memories.length, 1);
+
+  backend.setActiveUserScope('user_beta');
+  const betaState = await (await backend.handleRequest('/api/maya/state', { method: 'GET' })).json();
+  assert.equal(betaState.memories.length, 0);
+
+  // Embedded AURA endpoint parity
+  const adminRes = await backend.handleRequest('/api/aura/admin/overview', { method: 'GET' });
+  assert.equal(adminRes.status, 403);
+
+  const voiceCfg = await backend.handleRequest('/api/aura/voice/config', { method: 'GET' });
+  assert.equal(voiceCfg.status, 200);
+  const voiceJson = await voiceCfg.json();
+  assert.equal(voiceJson.verifiedOnDevice, false);
+
+  const memStatus = await backend.handleRequest('/api/aura/memory/status', { method: 'GET' });
+  assert.equal(memStatus.status, 200);
+
+  const taskStatus = await backend.handleRequest('/api/aura/tasks', { method: 'GET' });
+  assert.equal(taskStatus.status, 200);
+});
+
+

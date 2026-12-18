@@ -398,21 +398,56 @@ export class LocalEmbeddedBackend {
   private storage: StorageLike;
   private fetchImpl: typeof fetch;
   private onActivity?: () => void;
+  private activeUid: string | null = null;
 
   constructor(options?: {
     storage?: StorageLike;
     fetchImpl?: typeof fetch;
     onActivity?: () => void;
+    activeUid?: string | null;
   }) {
     this.storage = options?.storage || getBrowserStorage();
     this.fetchImpl = options?.fetchImpl || ((...args) => fetch(...args));
     this.onActivity = options?.onActivity;
+    this.activeUid = options?.activeUid ? String(options.activeUid).trim() : null;
+  }
+
+  private storeKey(): string {
+    return this.activeUid ? `${STORE_KEY}:${this.activeUid}` : `${STORE_KEY}:guest`;
+  }
+
+  /**
+   * Scope local storage per authenticated user UID so switching accounts
+   * on the same device never leaks chats, memories, API keys, or consent.
+   */
+  setActiveUserScope(uid: string | null): void {
+    const clean = uid ? String(uid).trim() : null;
+    this.activeUid = clean;
+    if (clean) {
+      try {
+        const scopedKey = this.storeKey();
+        const migratedMarker = `${STORE_KEY}:legacy_claimed`;
+        if (!this.storage.getItem(scopedKey) && !this.storage.getItem(migratedMarker)) {
+          const legacy = this.storage.getItem(STORE_KEY);
+          if (legacy) {
+            this.storage.setItem(scopedKey, legacy);
+            this.storage.setItem(migratedMarker, clean);
+          }
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }
+
+  getActiveUserScope(): string | null {
+    return this.activeUid;
   }
 
   loadStore(): LocalStoreState {
     const base = defaultStore();
     try {
-      const raw = this.storage.getItem(STORE_KEY);
+      const raw = this.storage.getItem(this.storeKey()) || (!this.activeUid ? this.storage.getItem(STORE_KEY) : null);
       if (!raw) return base;
       const parsed = JSON.parse(raw) as Partial<LocalStoreState>;
       const legacyChat = Array.isArray(parsed.chatHistory) ? parsed.chatHistory : [];
@@ -465,7 +500,7 @@ export class LocalEmbeddedBackend {
 
   saveStore(store: LocalStoreState) {
     try {
-      this.storage.setItem(STORE_KEY, JSON.stringify(store));
+      this.storage.setItem(this.storeKey(), JSON.stringify(store));
     } catch {
       // ignore storage quota errors cleanly
     }
@@ -1519,8 +1554,34 @@ export class LocalEmbeddedBackend {
       return jsonResponse({ usage: store.usage });
     }
 
-    if (urlPath === '/api/admin/overview' && method === 'GET') {
-      return jsonResponse({ error: 'Super Admin diagnostics run in the AURA Super Admin Panel.' }, 403);
+    if (urlPath === '/api/admin/overview' || urlPath === '/api/aura/admin/overview') {
+      return jsonResponse({ error: 'Super Admin diagnostics require a verified owner session on the server.' }, 403);
+    }
+
+    if (urlPath === '/api/aura/voice/config' && method === 'GET') {
+      return jsonResponse({
+        wakeWord: 'Hey Zoya',
+        wakeWordRequiresConsent: true,
+        manualMicAlwaysAvailable: true,
+        bargeIn: true,
+        ttsVoice: store.profile.voiceName || 'Kore',
+        language: store.profile.language || 'hinglish',
+        verifiedOnDevice: false,
+      });
+    }
+
+    if (urlPath === '/api/aura/memory/status' && method === 'GET') {
+      return jsonResponse({
+        total: store.memories.length,
+        autoMemory: store.profile.autoMemory !== false,
+      });
+    }
+
+    if (urlPath === '/api/aura/tasks' && method === 'GET') {
+      return jsonResponse({
+        tasks: store.tasks,
+        pending: store.tasks.filter((t) => t.status === 'pending').length,
+      });
     }
 
     if (urlPath === '/api/assistant/speak' && method === 'POST') {

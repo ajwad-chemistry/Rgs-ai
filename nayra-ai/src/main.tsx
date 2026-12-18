@@ -50,6 +50,9 @@ export interface NayraCloudBridge {
   applyMutations: (mutations?: SyncMutation[]) => Promise<void>;
   refreshCloudState: () => Promise<void>;
   onAuthChange: (cb: (info: ReturnType<NayraCloudBridge['getUserInfo']>) => void) => () => void;
+  onUidProvisioningChange: (cb: (state: UidProvisioningSnapshot) => void) => () => void;
+  getUidProvisioningState: () => UidProvisioningSnapshot;
+  retryUidProvisioning: () => Promise<UidProvisioningSnapshot>;
   onCloudStatePatch: (cb: (patch: Record<string, unknown>) => void) => () => void;
   onBridgeEvent: (cb: (event: Record<string, unknown>) => void) => () => void;
   getModerationState: () => ModerationState;
@@ -157,6 +160,116 @@ async function loadSupabaseState() {
 
 const authListeners = new Set<(info: ReturnType<NayraCloudBridge['getUserInfo']>) => void>();
 const bridgeListeners = new Set<(event: Record<string, unknown>) => void>();
+
+export interface UidProvisioningSnapshot {
+  status: 'idle' | 'provisioning' | 'verified' | 'failed' | 'local';
+  stage: number;
+  message: string;
+  auraUid: string | null;
+  error: string | null;
+}
+
+let uidProvisioningState: UidProvisioningSnapshot = {
+  status: 'idle',
+  stage: 1,
+  message: 'Waiting for Google verification…',
+  auraUid: null,
+  error: null,
+};
+const uidListeners = new Set<(state: UidProvisioningSnapshot) => void>();
+
+function emitUidState(next: UidProvisioningSnapshot) {
+  uidProvisioningState = next;
+  for (const cb of uidListeners) {
+    try {
+      cb(next);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function runTrustedUidSync(displayName: string | null, photoURL: string | null): Promise<UidProvisioningSnapshot> {
+  if (!hasRemoteApiBase()) {
+    const localState = localBackend.loadStore();
+    const snap: UidProvisioningSnapshot = {
+      status: 'local',
+      stage: 5,
+      message: 'Embedded local mode active (no remote UID server configured).',
+      auraUid: localState.profile.auraUid || null,
+      error: null,
+    };
+    emitUidState(snap);
+    return snap;
+  }
+
+  emitUidState({
+    status: 'provisioning',
+    stage: 1,
+    message: 'Stage 1/5: Verifying Google session…',
+    auraUid: null,
+    error: null,
+  });
+  try {
+    emitUidState({
+      status: 'provisioning',
+      stage: 2,
+      message: 'Stage 2/5: Validating Firebase ID token…',
+      auraUid: null,
+      error: null,
+    });
+    const token = await getPreferredToken();
+    if (!token) {
+      throw new Error('Verified Firebase token unavailable. Please sign in again.');
+    }
+    emitUidState({
+      status: 'provisioning',
+      stage: 3,
+      message: 'Stage 3/5: Contacting AURA backend authority…',
+      auraUid: null,
+      error: null,
+    });
+    const res = await apiFetch('/api/account/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName, photoURL, touchLogin: true }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      auraUid?: string | null;
+      uidProvisioningStatus?: string;
+      error?: string;
+    };
+    emitUidState({
+      status: 'provisioning',
+      stage: 4,
+      message: 'Stage 4/5: Confirming immutable AURA UID…',
+      auraUid: data.auraUid || null,
+      error: null,
+    });
+    if (!res.ok || data.uidProvisioningStatus !== 'verified' || !data.auraUid) {
+      throw new Error(data.error || 'Trusted backend failed to issue AURA UID.');
+    }
+    const verified: UidProvisioningSnapshot = {
+      status: 'verified',
+      stage: 5,
+      message: `Stage 5/5: AURA UID verified (${data.auraUid})`,
+      auraUid: data.auraUid,
+      error: null,
+    };
+    emitUidState(verified);
+    return verified;
+  } catch (err) {
+    const failed: UidProvisioningSnapshot = {
+      status: 'failed',
+      stage: 3,
+      message: 'Trusted UID provisioning failed.',
+      auraUid: null,
+      error: err instanceof Error ? err.message : 'Unable to reach backend UID authority.',
+    };
+    emitUidState(failed);
+    return failed;
+  }
+}
 
 let currentUser: User | null = auth.currentUser;
 let currentSupabaseUser: SupabaseUser | null = null;
@@ -266,6 +379,14 @@ const cloudBridge: NayraCloudBridge = {
     syncManager.stop();
     await Promise.all([logOut().catch(() => {}), supabase?.auth.signOut().catch(() => {})]);
     currentSupabaseUser = null;
+    localBackend.setActiveUserScope(null);
+    emitUidState({
+      status: 'idle',
+      stage: 1,
+      message: 'Signed out.',
+      auraUid: null,
+      error: null,
+    });
   },
   async refreshCloudState() {
     if (currentSupabaseUser) await loadSupabaseState();
@@ -279,6 +400,18 @@ const cloudBridge: NayraCloudBridge = {
     authListeners.add(cb);
     cb(snapshotUser(currentUser));
     return () => authListeners.delete(cb);
+  },
+  onUidProvisioningChange(cb) {
+    uidListeners.add(cb);
+    cb(uidProvisioningState);
+    return () => uidListeners.delete(cb);
+  },
+  getUidProvisioningState() {
+    return uidProvisioningState;
+  },
+  async retryUidProvisioning() {
+    const info = snapshotUser(currentUser);
+    return runTrustedUidSync(info.displayName, info.photoURL);
   },
   onCloudStatePatch(cb) {
     const unsub = syncManager.onStatePatch(cb);
@@ -369,6 +502,7 @@ superAdminSync.startAnnouncementsListener();
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
+  localBackend.setActiveUserScope(user && user.emailVerified ? user.uid : null);
   const info = snapshotUser(user);
   for (const cb of authListeners) {
     try {
@@ -391,19 +525,18 @@ onAuthStateChanged(auth, async (user) => {
     }
     if (hasRemoteApiBase()) {
       bridgeSocket.reconnect();
-      void apiFetch('/api/account/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          displayName: user.displayName || null,
-          photoURL: user.photoURL || null,
-          touchLogin: true,
-        }),
-      }).catch(() => {});
     }
+    void runTrustedUidSync(user.displayName || null, user.photoURL || null);
   } else {
     superAdminSync.stopUserSession();
     syncManager.stop();
+    emitUidState({
+      status: 'idle',
+      stage: 1,
+      message: 'Sign in required.',
+      auraUid: null,
+      error: null,
+    });
   }
 });
 
@@ -426,7 +559,11 @@ if (supabase) {
     .getSession()
     .then(({ data }) => {
       currentSupabaseUser = data.session?.user || null;
-      if (currentSupabaseUser) void loadSupabaseState();
+      if (currentSupabaseUser) {
+        localBackend.setActiveUserScope(currentSupabaseUser.id);
+        void loadSupabaseState();
+        void runTrustedUidSync(currentSupabaseUser.user_metadata?.full_name || null, null);
+      }
       for (const cb of authListeners) {
         try {
           cb(snapshotUser(currentUser));
@@ -439,9 +576,13 @@ if (supabase) {
   supabase.auth.onAuthStateChange((_event, session) => {
     currentSupabaseUser = session?.user || null;
     if (currentSupabaseUser) {
+      localBackend.setActiveUserScope(currentSupabaseUser.id);
       syncManager.stop();
       if (hasRemoteApiBase()) bridgeSocket.reconnect();
       void loadSupabaseState();
+      void runTrustedUidSync(currentSupabaseUser.user_metadata?.full_name || null, null);
+    } else if (!currentUser) {
+      localBackend.setActiveUserScope(null);
     }
     for (const cb of authListeners) {
       try {

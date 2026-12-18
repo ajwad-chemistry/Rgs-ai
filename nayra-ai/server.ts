@@ -2747,7 +2747,7 @@ async function startServer() {
       if (activeConv.messages.length > 60) {
         activeConv.messages = activeConv.messages.slice(-60);
       }
-      if (activeConv.title === 'Zoya Chat' && rawMessage.trim()) {
+      if ((activeConv.title === 'Zoya Chat' || activeConv.title === 'New Chat with Zoya') && rawMessage.trim()) {
         activeConv.title = rawMessage.trim().slice(0, 42);
       }
       activeConv.updatedAt = Date.now();
