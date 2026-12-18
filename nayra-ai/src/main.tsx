@@ -18,7 +18,7 @@ import {
   type InboxMessageItem,
   type ModerationState,
 } from './superAdminContract';
-import { SuperAdminSyncManager } from './superAdminSync';
+import { SuperAdminSyncManager, type ProfileStatsSnapshot } from './superAdminSync';
 import {
   BridgeSocketClient,
   GeminiLiveVoiceClient,
@@ -54,6 +54,8 @@ export interface NayraCloudBridge {
   onBridgeEvent: (cb: (event: Record<string, unknown>) => void) => () => void;
   getModerationState: () => ModerationState;
   onModerationChange: (cb: (state: ModerationState) => void) => () => void;
+  getProfileStats: () => ProfileStatsSnapshot;
+  onProfileStatsChange: (cb: (stats: ProfileStatsSnapshot) => void) => () => void;
   getInboxMessages: () => InboxMessageItem[];
   onInboxChange: (cb: (messages: InboxMessageItem[]) => void) => () => void;
   markInboxMessageRead: (messageId: string) => Promise<void>;
@@ -311,6 +313,12 @@ const cloudBridge: NayraCloudBridge = {
   onAnnouncementsChange(cb) {
     return superAdminSync.onAnnouncementsChange(cb);
   },
+  getProfileStats() {
+    return superAdminSync.getProfileStats();
+  },
+  onProfileStatsChange(cb) {
+    return superAdminSync.onProfileStatsChange(cb);
+  },
   reconnectBridge() {
     if (hasRemoteApiBase()) bridgeSocket.reconnect();
   },
@@ -381,7 +389,18 @@ onAuthStateChanged(auth, async (user) => {
     } catch {
       // ignore if offline
     }
-    if (hasRemoteApiBase()) bridgeSocket.reconnect();
+    if (hasRemoteApiBase()) {
+      bridgeSocket.reconnect();
+      void apiFetch('/api/account/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: user.displayName || null,
+          photoURL: user.photoURL || null,
+          touchLogin: true,
+        }),
+      }).catch(() => {});
+    }
   } else {
     superAdminSync.stopUserSession();
     syncManager.stop();

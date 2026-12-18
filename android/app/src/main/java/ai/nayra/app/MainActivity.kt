@@ -13,6 +13,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -73,6 +76,10 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var lastRecognizedText: String = ""
+    private var lastRecognizedAtMs: Long = 0L
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -116,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         currentAppUrl = prefs.getString(KEY_APP_URL, BuildConfig.DEFAULT_APP_URL) ?: ""
         currentApiBase = prefs.getString(KEY_API_BASE, "") ?: ""
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -128,15 +136,18 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun onDone(utteranceId: String?) {
+                        abandonVoiceAudioFocus()
                         callJsHook("onTtsDone", "")
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
+                        abandonVoiceAudioFocus()
                         callJsHook("onTtsDone", "")
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
+                        abandonVoiceAudioFocus()
                         callJsHook("onTtsDone", "")
                     }
                 })
@@ -382,6 +393,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestVoiceAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .build().also { audioFocusRequest = it }
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonVoiceAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun stopListeningInternal() {
         try {
             speechRecognizer?.cancel()
@@ -389,6 +434,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         speechRecognizer = null
+        abandonVoiceAudioFocus()
     }
 
     private fun handleNavigation(uri: Uri): Boolean {
@@ -572,6 +618,7 @@ class MainActivity : AppCompatActivity() {
         oauthPopupDialog?.dismiss()
         oauthPopupDialog = null
         stopListeningInternal()
+        abandonVoiceAudioFocus()
         try {
             tts?.stop()
             tts?.shutdown()
@@ -685,6 +732,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             runOnUiThread {
+                requestVoiceAudioFocus()
                 try {
                     tts?.language = resolveSpeechLocale(langCode)
                 } catch (_: Exception) {
@@ -699,6 +747,7 @@ class MainActivity : AppCompatActivity() {
             if (!isAssetOrigin()) return
             runOnUiThread {
                 tts?.stop()
+                abandonVoiceAudioFocus()
                 callJsHook("onTtsDone", "")
             }
         }
@@ -712,6 +761,8 @@ class MainActivity : AppCompatActivity() {
         fun startListeningWithLang(langCode: String) {
             if (!isAssetOrigin()) return
             runOnUiThread {
+                // Barge-in: halt any active TTS playback before opening microphone recognition.
+                try { tts?.stop() } catch (_: Exception) {}
                 if (!micGranted()) {
                     callJsHook("onVoiceError", "Microphone permission needed")
                     explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -722,6 +773,7 @@ class MainActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 stopListeningInternal()
+                requestVoiceAudioFocus()
                 try {
                     val locale = resolveSpeechLocale(langCode)
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -746,6 +798,7 @@ class MainActivity : AppCompatActivity() {
                                 override fun onEndOfSpeech() {}
 
                                 override fun onError(error: Int) {
+                                    abandonVoiceAudioFocus()
                                     val reason = when (error) {
                                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
                                         SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap orb or type"
@@ -759,12 +812,22 @@ class MainActivity : AppCompatActivity() {
                                 }
 
                                 override fun onResults(results: Bundle?) {
+                                    abandonVoiceAudioFocus()
                                     val matches = results?.getStringArrayList(
                                         SpeechRecognizer.RESULTS_RECOGNITION
                                     )
-                                    val text = matches?.firstOrNull().orEmpty()
-                                    if (text.isNotBlank()) callJsHook("onVoiceResult", text)
-                                    else callJsHook("onVoiceError", "No speech heard")
+                                    val text = matches?.firstOrNull().orEmpty().trim()
+                                    val nowMs = System.currentTimeMillis()
+                                    if (text.isNotBlank()) {
+                                        if (text.equals(lastRecognizedText, ignoreCase = true) && (nowMs - lastRecognizedAtMs) < 1800L) {
+                                            return
+                                        }
+                                        lastRecognizedText = text
+                                        lastRecognizedAtMs = nowMs
+                                        callJsHook("onVoiceResult", text)
+                                    } else {
+                                        callJsHook("onVoiceError", "No speech heard")
+                                    }
                                 }
 
                                 override fun onPartialResults(partialResults: Bundle?) {

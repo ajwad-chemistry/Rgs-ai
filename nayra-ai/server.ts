@@ -59,10 +59,12 @@ import {
   AURA_LIMITS,
   ZOYA_PERSONA_META,
   buildZoyaInstruction,
+  checkCombinedServerModeration,
   detectLanguage,
   incrementUserUsageCounter,
   isAuraMode,
   normalizeAuraMode,
+  recordSupabaseUsageAndLog,
   type AuraTask,
 } from './server/lib/aura/index';
 import { registerAuraRoutes } from './server/lib/aura/http';
@@ -1187,6 +1189,22 @@ async function startServer() {
     try {
       const actor = await resolveActorFromRequest(req, FIREBASE_PROJECT_ID);
       res.locals.actor = actor;
+      const allowModBypass =
+        req.path === '/account/sync' ||
+        (req.method === 'GET' && req.path === '/maya/state');
+      if (!allowModBypass && actor.uid && actor.authMode !== 'local_preview') {
+        const mod = await checkCombinedServerModeration(actor.uid);
+        if (mod.blocked) {
+          res.status(403).json({
+            error: mod.reason || 'Account access restricted by Super Admin.',
+            code: mod.status === 'banned' ? 'ACCOUNT_BANNED' : 'ACCOUNT_SUSPENDED',
+            status: mod.status,
+            reason: mod.reason,
+            expiresAt: mod.expiresAt,
+          });
+          return;
+        }
+      }
       requestUid.run(actor.uid, next);
     } catch (error) {
       res.status(401).json({ error: error instanceof Error ? error.message : 'Unauthorized' });
@@ -2416,8 +2434,24 @@ async function startServer() {
     });
 
     void incrementUserUsageCounter(actor.uid, 'aiUsageCount', 1);
+    void recordSupabaseUsageAndLog({
+      firebaseUid: actor.uid,
+      kind: 'ai',
+      providerId: usedProviderId,
+      modelId: usedModel,
+      estimatedTokens: Math.max(1, Math.ceil((rawMessage.length + reply.length) / 4)),
+      outcome: 'ok',
+    });
     if (toolEvents.length > 0) {
       void incrementUserUsageCounter(actor.uid, 'toolExecutionCount', toolEvents.length);
+      for (const evt of toolEvents) {
+        void recordSupabaseUsageAndLog({
+          firebaseUid: actor.uid,
+          kind: 'tool',
+          toolId: evt.name,
+          outcome: (evt.result as { ok?: boolean })?.ok === false ? 'error' : 'ok',
+        });
+      }
     }
 
     res.json({
@@ -2606,10 +2640,19 @@ async function startServer() {
     toolExecutor: async (toolId, args, uid) => {
       const queuedActions: DeviceAction[] = [];
       const syncMutations: SyncMutation[] = [];
+      const started = Date.now();
       const outcome = await requestUid.run(uid, () => executeUnifiedTool(toolId, args, uid, queuedActions, syncMutations));
-      if ((outcome as { ok?: boolean })?.ok) {
+      const ok = Boolean((outcome as { ok?: boolean })?.ok);
+      if (ok) {
         void incrementUserUsageCounter(uid, 'toolExecutionCount', 1);
       }
+      void recordSupabaseUsageAndLog({
+        firebaseUid: uid,
+        kind: 'tool',
+        toolId,
+        outcome: ok ? 'ok' : 'error',
+        durationMs: Date.now() - started,
+      });
       return outcome as { ok: boolean; [k: string]: unknown };
     },
   });

@@ -1376,6 +1376,172 @@
       flex-shrink: 0;
     }
 
+    .home-quick-chat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: min(352px, calc(100vw - 28px));
+      padding: 4px 5px 4px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 45, 26, .28);
+      background: rgba(10, 4, 6, .84);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+    }
+
+    .home-quick-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #f8fafc;
+      font-size: 12.5px;
+      line-height: 1.3;
+    }
+
+    .home-quick-input::placeholder {
+      color: rgba(248, 250, 252, .48);
+    }
+
+    .home-quick-send,
+    .home-stop-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #ff1e42, #c8102e);
+      flex-shrink: 0;
+    }
+
+    .home-stop-btn {
+      display: none;
+      background: #334155;
+      border: 1px solid rgba(255, 255, 255, .2);
+    }
+
+    .home-stop-btn.show {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .conv-panel {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(10, 4, 6, .96);
+      border-bottom: 1px solid rgba(255, 45, 26, .22);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .conv-panel.open {
+      display: flex;
+    }
+
+    .conv-search {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 45, 26, .28);
+      background: rgba(255, 255, 255, .06);
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .conv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .08);
+      background: rgba(255, 255, 255, .03);
+      color: #e2e8f0;
+      font-size: 11.5px;
+    }
+
+    .conv-item.active {
+      border-color: rgba(255, 45, 26, .55);
+      background: rgba(255, 30, 66, .14);
+    }
+
+    .conv-title-btn {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      background: none;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .conv-title-text {
+      display: block;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conv-sub-text {
+      display: block;
+      font-size: 10px;
+      color: rgba(226, 232, 240, .6);
+    }
+
+    .profile-stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .profile-stat-card {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+
+    .profile-stat-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .profile-stat-lbl {
+      font-size: 10.5px;
+      color: #64748b;
+    }
+
+    .uid-copy-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #334155;
+    }
+
     /* Quick Command Palette (Cmd/Ctrl + K) */
     .palette-backdrop {
       position: fixed;
@@ -2450,16 +2616,36 @@
 
       <div class="waveform" id="waveform" aria-hidden="true"></div>
 
+      <form class="home-quick-chat" id="home-chat-form" aria-label="Quick message Zoya">
+        <input type="text" class="home-quick-input" id="home-chat-input" placeholder="Ask Zoya anything..." maxlength="800" autocomplete="off">
+        <button type="button" class="home-stop-btn" id="home-stop-btn">Stop</button>
+        <button type="submit" class="home-quick-send" id="home-chat-send">Send</button>
+      </form>
+
       <div class="bottom-actions-row">
         <button
           type="button"
           class="icon-btn bottom-settings-btn"
           id="open-chat-btn"
-          aria-label="Type message to Zoya"
-          title="Type message"
+          aria-label="Open conversations and chat log"
+          title="Conversations &amp; Log"
         >
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn bottom-settings-btn"
+          id="open-aura-hub-btn"
+          aria-label="Open Aura Memories, Tasks, Tools and Diagnostics"
+          title="Aura Hub"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff3b28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
           </svg>
         </button>
         <button
@@ -2483,12 +2669,18 @@
       <div class="chat-head">
         <div class="chat-head-left">
           <span class="chat-live-dot" aria-hidden="true"></span>
-          <span class="chat-title">Neural Log</span>
+          <span class="chat-title" id="chat-drawer-title">Neural Log</span>
         </div>
         <div class="chat-head-actions">
+          <button type="button" class="chat-mini-btn" id="chat-history-toggle-btn">Chats</button>
+          <button type="button" class="chat-mini-btn" id="chat-new-btn">+ New</button>
           <button type="button" class="chat-mini-btn" id="chat-clear-btn">Clear</button>
           <button type="button" class="chat-mini-btn" id="chat-close-btn" aria-label="Close neural log">Close</button>
         </div>
+      </div>
+      <div class="conv-panel" id="conv-panel" aria-label="Conversation history">
+        <input type="search" class="conv-search" id="conv-search-input" placeholder="Search conversations..." autocomplete="off">
+        <div id="conv-list"></div>
       </div>
       <div class="chat-scroll" id="chat-scroll">
         <div class="chat-empty" id="chat-empty">
@@ -2499,6 +2691,7 @@
       </div>
       <form class="chat-composer" id="chat-form">
         <input type="text" class="quick-prompt-input" id="chat-input" placeholder="Message Zoya..." maxlength="800" autocomplete="off">
+        <button type="button" class="home-stop-btn" id="chat-stop-btn">Stop</button>
         <button type="submit" class="quick-prompt-send">Send</button>
       </form>
     </section>
@@ -2517,6 +2710,7 @@
 
       <div class="maya-tabs" role="tablist" aria-label="Settings sections">
         <button type="button" class="maya-tab active" data-maya-tab="config" role="tab" aria-selected="true">API &amp; AI</button>
+        <button type="button" class="maya-tab" data-maya-tab="aura" role="tab" aria-selected="false">Aura Hub</button>
         <button type="button" class="maya-tab" data-maya-tab="permissions" role="tab" aria-selected="false">Permissions</button>
         <button type="button" class="maya-tab" data-maya-tab="account" role="tab" aria-selected="false">
           <span>Account</span>
@@ -2577,6 +2771,52 @@
           </div>
         </div>
 
+        <div class="maya-pane" data-maya-pane="aura">
+          <div class="maya-card">
+            <div class="maya-card-title">Yaaddasht Memory Vault</div>
+            <div class="provider-key-row">
+              <input class="maya-input" id="aura-mem-input" type="text" placeholder="Save a memory for Zoya..." maxlength="360">
+              <button type="button" class="maya-btn" id="aura-mem-add">Remember</button>
+            </div>
+            <div id="aura-mem-list" class="provider-list" style="margin-top:8px">
+              <div class="privacy-note">No saved memories yet.</div>
+            </div>
+          </div>
+
+          <div class="maya-card">
+            <div class="maya-card-title">Tasks &amp; Reminders</div>
+            <div class="provider-key-row">
+              <input class="maya-input" id="aura-task-input" type="text" placeholder="Add a reminder or task..." maxlength="140">
+              <button type="button" class="maya-btn" id="aura-task-add">Add Task</button>
+            </div>
+            <div id="aura-task-list" class="provider-list" style="margin-top:8px">
+              <div class="privacy-note">No pending tasks yet.</div>
+            </div>
+          </div>
+
+          <div class="maya-card">
+            <div class="sync-row">
+              <div>
+                <div class="maya-card-title">Capabilities &amp; Tools</div>
+                <div class="privacy-note" id="aura-tools-count">Loading registered tools…</div>
+              </div>
+              <button type="button" class="maya-btn ghost" id="aura-tools-refresh">Refresh</button>
+            </div>
+            <div id="aura-tools-list" class="provider-list" style="margin-top:8px"></div>
+          </div>
+
+          <div class="maya-card">
+            <div class="sync-row">
+              <div>
+                <div class="maya-card-title">System Diagnostics</div>
+                <div class="privacy-note">Live engine, cloud, permissions &amp; voice bridge status.</div>
+              </div>
+              <button type="button" class="maya-btn ghost" id="aura-diag-refresh">Check</button>
+            </div>
+            <pre class="privacy-note" id="aura-diag-summary" style="white-space:pre-wrap;margin-top:6px"></pre>
+          </div>
+        </div>
+
         <div class="maya-pane" data-maya-pane="permissions">
           <div class="maya-card">
             <div class="sync-row">
@@ -2592,7 +2832,7 @@
 
         <div class="maya-pane" data-maya-pane="account">
           <div class="maya-card" id="cloud-sync-card">
-            <div class="maya-card-title">Google Account &amp; AURA Status</div>
+            <div class="maya-card-title">Google Account &amp; AURA Profile</div>
             <div class="sync-row">
               <div class="account-avatar" id="account-avatar">A</div>
               <div class="sync-meta">
@@ -2601,10 +2841,41 @@
               </div>
               <span class="status-badge ok" id="account-status-pill">FREE</span>
             </div>
+            <div class="uid-copy-row">
+              <span id="account-uid-value" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">UID: Not signed in</span>
+              <button type="button" class="maya-btn ghost" id="copy-uid-btn" style="padding:4px 8px;font-size:10px">Copy UID</button>
+            </div>
+            <div class="privacy-note" id="account-dates-note">Created: — · Last Login: —</div>
             <div class="privacy-note" id="account-uid-note">Firebase Project: imagined-vertex-m9brs</div>
+            <div class="profile-stat-grid">
+              <div class="profile-stat-card">
+                <div class="profile-stat-val" id="stat-ai-count">0</div>
+                <div class="profile-stat-lbl">AI Replies</div>
+              </div>
+              <div class="profile-stat-card">
+                <div class="profile-stat-val" id="stat-tool-count">0</div>
+                <div class="profile-stat-lbl">Tool Executions</div>
+              </div>
+            </div>
             <div class="maya-row-2">
               <button type="button" class="maya-btn" id="cloud-auth-btn">Google Sign In</button>
               <button type="button" class="maya-btn ghost" id="account-refresh-btn">Sync Now</button>
+            </div>
+          </div>
+
+          <div class="maya-card">
+            <div class="maya-card-title">Privacy &amp; Notification Settings</div>
+            <div class="sheet-row">
+              <span class="sheet-label">Auto-Learn Yaaddasht Memory</span>
+              <button type="button" class="toggle-btn" id="pref-automem-toggle" aria-pressed="true">On</button>
+            </div>
+            <div class="sheet-row">
+              <span class="sheet-label">Announcement &amp; Task Alerts</span>
+              <button type="button" class="toggle-btn" id="pref-notifications-toggle" aria-pressed="true">On</button>
+            </div>
+            <div class="maya-row-2" style="margin-top:6px">
+              <button type="button" class="maya-btn ghost" id="export-my-data-btn">Export My Data</button>
+              <button type="button" class="maya-btn ghost" id="account-clear-chat-btn">Clear Local Chats</button>
             </div>
           </div>
 
@@ -6438,6 +6709,7 @@
           showChatTyping(true);
           setState('thinking');
           setTicker('PARSING · ' + clean.toUpperCase().slice(0, 44));
+          syncPromptPendingState(true);
 
           try {
             this.abortCtrl = new AbortController();
@@ -6472,8 +6744,10 @@
               await deviceActionCtrl.executeAll(data.actions);
             }
 
+            syncPromptPendingState(false);
             showChatTyping(false);
-            appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName);
+            appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName, Date.now());
+            if (typeof convCtrl !== 'undefined') convCtrl.refresh();
 
             if (!this.active) return;
             setState('speaking');
@@ -6512,13 +6786,18 @@
               wakeCtrl.scheduleRestart(500);
             }
           } catch (err) {
+            syncPromptPendingState(false);
             showChatTyping(false);
-            if (err && err.name === 'AbortError') return;
+            if (err && err.name === 'AbortError') {
+              setTicker('GENERATION STOPPED');
+              setState('idle');
+              return;
+            }
             const offline = window.NAYRA_BACKEND_READY === false;
             const msg = offline
               ? 'Backend connect nahi hai. ⚙ Settings mein HTTPS API URL daalein, phir mic dabayein.'
               : (err && err.message ? err.message : 'Assistant error');
-            this.handleError(msg);
+            this.handleError(msg, clean);
             if (offline && soundEnabled && window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
               try { window.NAYRA_NATIVE.speak(msg); } catch (_) {}
             }
@@ -6580,12 +6859,13 @@
             }
           });
         },
-        handleError(msg) {
+        handleError(msg, retryPrompt) {
+          syncPromptPendingState(false);
           this.active = false;
           this.cleanupCapture();
           audioCtrl.stopPlayback();
           showChatTyping(false);
-          appendChatMessage('error', String(msg || 'Request failed'), false);
+          appendChatMessage('error', String(msg || 'Request failed'), false, null, null, Date.now(), retryPrompt);
           setState('anger');
           setTicker(String(msg).toUpperCase().slice(0, 64));
           window.setTimeout(() => {
@@ -6595,6 +6875,7 @@
           }, 2600);
         },
         cancelAll(keepState) {
+          syncPromptPendingState(false);
           this.active = false;
           showChatTyping(false);
           if (this.abortCtrl) {
@@ -6611,6 +6892,13 @@
           }
         }
       };
+
+      function syncPromptPendingState(pending) {
+        const homeStop = document.getElementById('home-stop-btn');
+        const chatStop = document.getElementById('chat-stop-btn');
+        if (homeStop) homeStop.classList.toggle('show', Boolean(pending));
+        if (chatStop) chatStop.classList.toggle('show', Boolean(pending));
+      }
 
       window.NAYRA_NATIVE_HOOKS = {
         onVoiceResult: function (text) { voiceCtrl.onNativeVoiceResult(text); },
@@ -6732,7 +7020,7 @@
         }
       }
 
-      function appendChatMessage(role, text, animateStream, sources, providerName) {
+      function appendChatMessage(role, text, animateStream, sources, providerName, createdAtMs, retryPrompt) {
         chatEmpty.style.display = 'none';
         logCount++;
         tickerCountEl.textContent = String(logCount);
@@ -6747,13 +7035,15 @@
         const brandLbl = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.assistantName)
           ? mayaCtrl.state.profile.assistantName.toUpperCase() + ' AI'
           : 'ZOYA · AURA AI';
-        meta.textContent = role === 'user'
+        const timeStr = new Date(createdAtMs || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const roleLabel = role === 'user'
           ? 'YOU'
           : role === 'error'
             ? 'FAULT'
             : providerName
               ? `${brandLbl} · ${providerName.toUpperCase()}`
               : brandLbl;
+        meta.textContent = `${roleLabel} · ${timeStr}`;
         wrap.appendChild(meta);
 
         const bubble = document.createElement('div');
@@ -6809,6 +7099,20 @@
         });
         actions.appendChild(copyMsg);
 
+        const shareMsg = document.createElement('button');
+        shareMsg.type = 'button';
+        shareMsg.className = 'chat-act-btn';
+        shareMsg.textContent = 'Share';
+        shareMsg.addEventListener('click', async () => {
+          if (navigator.share) {
+            try { await navigator.share({ title: 'AURA AI · Zoya', text }); return; } catch (_) {}
+          }
+          if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+          shareMsg.textContent = 'Shared ✓';
+          window.setTimeout(() => { shareMsg.textContent = 'Share'; }, 1400);
+        });
+        actions.appendChild(shareMsg);
+
         if (role === 'model') {
           const speakMsg = document.createElement('button');
           speakMsg.type = 'button';
@@ -6836,6 +7140,49 @@
             if (currentState === 'speaking' && !voiceCtrl.active) setState('idle');
           });
           actions.appendChild(speakMsg);
+
+          const regenMsg = document.createElement('button');
+          regenMsg.type = 'button';
+          regenMsg.className = 'chat-act-btn';
+          regenMsg.textContent = 'Regenerate';
+          regenMsg.addEventListener('click', async () => {
+            soundEngine.unlock();
+            showChatTyping(true);
+            syncPromptPendingState(true);
+            setState('thinking');
+            try {
+              const r = await cloudFetch('/api/assistant/regenerate', { method: 'POST' });
+              const d = await r.json();
+              syncPromptPendingState(false);
+              showChatTyping(false);
+              if (!r.ok) throw new Error(d.error || 'Could not regenerate');
+              if (d.state) mayaCtrl.applyServerState(d.state);
+              if (typeof convCtrl !== 'undefined' && d.activeConversationId) {
+                await convCtrl.activate(d.activeConversationId, true);
+              } else {
+                appendChatMessage('model', d.reply, !reducedMotion, d.sources, d.providerName, Date.now());
+              }
+              setState('idle');
+            } catch (err) {
+              syncPromptPendingState(false);
+              showChatTyping(false);
+              setTicker((err && err.message ? err.message : 'REGENERATE FAILED').toUpperCase().slice(0, 48));
+              setState('idle');
+            }
+          });
+          actions.appendChild(regenMsg);
+        }
+
+        if (role === 'error' && retryPrompt) {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'chat-act-btn';
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', () => {
+            wrap.remove();
+            voiceCtrl.submitPrompt(retryPrompt);
+          });
+          actions.appendChild(retryBtn);
         }
 
         wrap.appendChild(actions);
@@ -6892,6 +7239,9 @@
         });
         if (target === 'permissions' && typeof renderPermissionsHub === 'function') {
           renderPermissionsHub();
+        }
+        if (target === 'aura' && typeof renderAuraHub === 'function') {
+          renderAuraHub();
         }
       }
 
@@ -7159,7 +7509,10 @@
           journal: [],
           leads: [],
           relay: [],
-          chatHistory: []
+          chatHistory: [],
+          conversations: [],
+          activeConversationId: '',
+          usage: { requests: 0, toolExecutions: 0 }
         },
         notifiedIds: new Set(),
         chatHydrated: false,
@@ -7184,6 +7537,11 @@
               syncAuthGateAndAccountUI(info);
             }
           });
+          if (cloud.onProfileStatsChange) {
+            cloud.onProfileStatsChange((stats) => {
+              if (typeof syncProfileStatsUI === 'function') syncProfileStatsUI(stats);
+            });
+          }
           if (cloud.onModerationChange) {
             cloud.onModerationChange((mod) => {
               if (typeof syncModerationGateUI === 'function') syncModerationGateUI(mod);
@@ -7252,15 +7610,27 @@
           if (Array.isArray(next.journal)) this.state.journal = next.journal;
           if (Array.isArray(next.leads)) this.state.leads = next.leads;
           if (Array.isArray(next.relay)) this.state.relay = next.relay;
+          if (Array.isArray(next.conversations)) this.state.conversations = next.conversations;
+          if (typeof next.activeConversationId === 'string') this.state.activeConversationId = next.activeConversationId;
+          if (next.usage && typeof next.usage === 'object') this.state.usage = { ...this.state.usage, ...next.usage };
           if (Array.isArray(next.chatHistory)) {
             this.state.chatHistory = next.chatHistory;
             if (!this.chatHydrated && logCount === 0 && next.chatHistory.length > 0) {
               this.chatHydrated = true;
               voiceCtrl.history = next.chatHistory.slice(-16).map((h) => ({ role: h.role, text: h.text }));
               next.chatHistory.slice(-20).forEach((h) => {
-                appendChatMessage(h.role, h.text, false, h.sources, h.provider);
+                appendChatMessage(h.role, h.text, false, h.sources, h.provider, h.createdAt);
               });
             }
+          }
+          if (typeof renderAuraHub === 'function' && mayaDrawer.classList.contains('open')) {
+            renderAuraHub();
+          }
+          if (typeof convCtrl !== 'undefined' && Array.isArray(this.state.conversations)) {
+            convCtrl.renderList(this.state.conversations, this.state.activeConversationId);
+          }
+          if (typeof syncProfileStatsUI === 'function' && window.NAYRA_CLOUD && window.NAYRA_CLOUD.getProfileStats) {
+            syncProfileStatsUI(window.NAYRA_CLOUD.getProfileStats());
           }
           this.renderAll();
         },
@@ -7745,6 +8115,7 @@
         const st = document.getElementById('cloud-sync-status');
         const btn = document.getElementById('cloud-auth-btn');
         const uidNote = document.getElementById('account-uid-note');
+        const uidVal = document.getElementById('account-uid-value');
         const avatar = document.getElementById('account-avatar');
         const topLbl = document.getElementById('top-account-label');
         const authGate = document.getElementById('aura-auth-gate');
@@ -7757,7 +8128,8 @@
             lbl.textContent = info.displayName || 'AURA User';
             st.textContent = `${info.email || ''} · Verified`;
             btn.textContent = 'Sign Out';
-            if (uidNote) uidNote.textContent = `UID: ${info.uid} · DB: ai-studio-auraaisuperadmin-d275b47a-65f1-4866-b9a9-88b3fa7c6303`;
+            if (uidVal) uidVal.textContent = `UID: ${info.uid}`;
+            if (uidNote) uidNote.textContent = `DB: ai-studio-auraaisuperadmin-d275b47a-65f1-4866-b9a9-88b3fa7c6303 · Free Policy`;
             if (avatar) {
               avatar.innerHTML = info.photoURL
                 ? `<img src="${escapeHtml(info.photoURL)}" alt="Avatar">`
@@ -7769,6 +8141,7 @@
             lbl.textContent = 'Google Sign-In Required';
             st.textContent = 'Verified Google email required';
             btn.textContent = 'Google Sign In';
+            if (uidVal) uidVal.textContent = 'UID: Not signed in';
             if (uidNote) uidNote.textContent = 'Project: imagined-vertex-m9brs · Free Product Policy';
             if (avatar) avatar.textContent = 'A';
             if (topLbl) topLbl.textContent = 'Sign In';
@@ -7781,6 +8154,35 @@
           const shouldShow = !signedIn && !modBlocked && !userBypassedGateForSetup;
           authGate.classList.toggle('open', shouldShow);
           if (signedIn && authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
+        }
+      }
+
+      function syncProfileStatsUI(stats) {
+        const aiEl = document.getElementById('stat-ai-count');
+        const toolEl = document.getElementById('stat-tool-count');
+        const datesEl = document.getElementById('account-dates-note');
+        const localReq = Number(mayaCtrl?.state?.usage?.requests || 0);
+        const localTools = Number(mayaCtrl?.state?.usage?.toolExecutions || 0);
+        const aiCount = Math.max(Number(stats?.aiUsageCount || 0), localReq);
+        const toolCount = Math.max(Number(stats?.toolExecutionCount || 0), localTools);
+        if (aiEl) aiEl.textContent = String(aiCount);
+        if (toolEl) toolEl.textContent = String(toolCount);
+        if (datesEl) {
+          const created = stats?.createdAtMs ? new Date(stats.createdAtMs).toLocaleDateString() : '—';
+          const lastLogin = stats?.lastLoginAtMs ? new Date(stats.lastLoginAtMs).toLocaleString() : '—';
+          datesEl.textContent = `Created: ${created} · Last Login: ${lastLogin}`;
+        }
+        const autoMemBtn = document.getElementById('pref-automem-toggle');
+        if (autoMemBtn) {
+          const on = Boolean(mayaCtrl?.state?.profile?.autoMemory !== false);
+          autoMemBtn.setAttribute('aria-pressed', String(on));
+          autoMemBtn.textContent = on ? 'On' : 'Off';
+        }
+        const notifBtn = document.getElementById('pref-notifications-toggle');
+        if (notifBtn) {
+          const on = localStorage.getItem('aura_alerts_enabled') !== 'false';
+          notifBtn.setAttribute('aria-pressed', String(on));
+          notifBtn.textContent = on ? 'On' : 'Off';
         }
       }
 
@@ -8135,6 +8537,227 @@
         soundEngine.unlock();
         openChatDrawer();
       });
+      document.getElementById('open-aura-hub-btn').addEventListener('click', () => {
+        soundEngine.unlock();
+        openMayaDrawer('aura');
+      });
+
+      document.getElementById('copy-uid-btn').addEventListener('click', async () => {
+        const info = window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUserInfo ? window.NAYRA_CLOUD.getUserInfo() : null;
+        const uid = info && info.uid ? info.uid : '';
+        if (!uid) {
+          setTicker('SIGN IN TO COPY UID');
+          return;
+        }
+        try {
+          if (navigator.clipboard) await navigator.clipboard.writeText(uid);
+          const btn = document.getElementById('copy-uid-btn');
+          btn.textContent = 'Copied ✓';
+          window.setTimeout(() => { btn.textContent = 'Copy UID'; }, 1500);
+        } catch (_) {}
+      });
+
+      document.getElementById('pref-automem-toggle').addEventListener('click', () => {
+        mayaCtrl.saveProfile({ autoMemory: !(mayaCtrl.state.profile.autoMemory !== false) });
+      });
+
+      document.getElementById('pref-notifications-toggle').addEventListener('click', () => {
+        const next = localStorage.getItem('aura_alerts_enabled') === 'false';
+        localStorage.setItem('aura_alerts_enabled', String(next));
+        if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.getProfileStats) {
+          syncProfileStatsUI(window.NAYRA_CLOUD.getProfileStats());
+        } else {
+          syncProfileStatsUI(null);
+        }
+      });
+
+      document.getElementById('account-clear-chat-btn').addEventListener('click', () => {
+        document.getElementById('chat-clear-btn').click();
+        setTicker('LOCAL CHATS CLEARED');
+      });
+
+      document.getElementById('export-my-data-btn').addEventListener('click', async () => {
+        try {
+          const r = await cloudFetch('/api/maya/export');
+          const data = r.ok ? await r.json() : mayaCtrl.state;
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `aura-ai-export-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          setTicker('DATA EXPORTED');
+        } catch (_) {
+          setTicker('EXPORT FAILED');
+        }
+      });
+
+      async function renderAuraHub() {
+        const memList = document.getElementById('aura-mem-list');
+        if (memList) {
+          memList.replaceChildren();
+          const mems = mayaCtrl.state.memories || [];
+          if (!mems.length) {
+            const p = document.createElement('div');
+            p.className = 'privacy-note';
+            p.textContent = 'No saved memories yet. Say "remember ..." or add one above.';
+            memList.appendChild(p);
+          } else {
+            mems.slice(0, 20).forEach((m) => {
+              const row = document.createElement('div');
+              row.className = 'perm-row';
+              const meta = document.createElement('div');
+              meta.className = 'perm-meta';
+              const t = document.createElement('div');
+              t.className = 'perm-title';
+              t.textContent = m.title || 'Memory';
+              const d = document.createElement('div');
+              d.className = 'perm-desc';
+              d.textContent = m.detail || '';
+              meta.appendChild(t);
+              meta.appendChild(d);
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'maya-btn ghost';
+              del.textContent = 'Delete';
+              del.addEventListener('click', () => mayaCtrl.deleteMemory(m.id));
+              row.appendChild(meta);
+              row.appendChild(del);
+              memList.appendChild(row);
+            });
+          }
+        }
+
+        const taskList = document.getElementById('aura-task-list');
+        if (taskList) {
+          taskList.replaceChildren();
+          const tasks = mayaCtrl.state.tasks || [];
+          if (!tasks.length) {
+            const p = document.createElement('div');
+            p.className = 'privacy-note';
+            p.textContent = 'No tasks yet. Say "remind me ..." or add one above.';
+            taskList.appendChild(p);
+          } else {
+            tasks.slice(0, 20).forEach((tk) => {
+              const row = document.createElement('div');
+              row.className = 'perm-row';
+              const meta = document.createElement('div');
+              meta.className = 'perm-meta';
+              const t = document.createElement('div');
+              t.className = 'perm-title';
+              t.textContent = tk.title || 'Task';
+              const badge = document.createElement('span');
+              badge.className = 'status-badge ' + (tk.status === 'done' ? 'ok' : 'warn');
+              badge.textContent = tk.status === 'done' ? 'DONE' : 'PENDING';
+              t.appendChild(badge);
+              const d = document.createElement('div');
+              d.className = 'perm-desc';
+              d.textContent = tk.dueAt ? `Due: ${new Date(tk.dueAt).toLocaleString()}` : '';
+              meta.appendChild(t);
+              meta.appendChild(d);
+              const actWrap = document.createElement('div');
+              actWrap.style.display = 'flex';
+              actWrap.style.gap = '6px';
+              const tog = document.createElement('button');
+              tog.type = 'button';
+              tog.className = 'maya-btn ghost';
+              tog.textContent = tk.status === 'done' ? 'Reopen' : 'Done';
+              tog.addEventListener('click', () => mayaCtrl.toggleTask(tk.id, tk.status === 'done' ? 'pending' : 'done'));
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'maya-btn ghost';
+              del.textContent = 'Del';
+              del.addEventListener('click', () => mayaCtrl.deleteTask(tk.id));
+              actWrap.appendChild(tog);
+              actWrap.appendChild(del);
+              row.appendChild(meta);
+              row.appendChild(actWrap);
+              taskList.appendChild(row);
+            });
+          }
+        }
+
+        const toolsList = document.getElementById('aura-tools-list');
+        const toolsCount = document.getElementById('aura-tools-count');
+        if (toolsList && toolsCount) {
+          try {
+            const r = await cloudFetch('/api/aura/tools');
+            if (r.ok) {
+              const td = await r.json();
+              const list = Array.isArray(td.tools) ? td.tools : [];
+              toolsCount.textContent = `${td.total || list.length} capabilities available`;
+              toolsList.replaceChildren();
+              list.slice(0, 12).forEach((tool) => {
+                const row = document.createElement('div');
+                row.className = 'perm-row';
+                const meta = document.createElement('div');
+                meta.className = 'perm-meta';
+                const t = document.createElement('div');
+                t.className = 'perm-title';
+                t.textContent = tool.name || tool.id;
+                const d = document.createElement('div');
+                d.className = 'perm-desc';
+                d.textContent = tool.description || tool.category || '';
+                meta.appendChild(t);
+                meta.appendChild(d);
+                row.appendChild(meta);
+                toolsList.appendChild(row);
+              });
+            }
+          } catch (_) {
+            toolsCount.textContent = 'Tools catalog offline.';
+          }
+        }
+
+        const diagEl = document.getElementById('aura-diag-summary');
+        if (diagEl) {
+          const info = window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUserInfo ? window.NAYRA_CLOUD.getUserInfo() : {};
+          const embedded = window.NAYRA_CLOUD && window.NAYRA_CLOUD.isEmbeddedBackend ? window.NAYRA_CLOUD.isEmbeddedBackend() : true;
+          const activeProv = mayaCtrl.state.profile.primaryProviderId || 'gemini';
+          const readyProviders = (mayaCtrl.state.providers || []).filter((p) => p.hasKey).map((p) => p.name);
+          diagEl.textContent = [
+            `App: AURA AI · Assistant: Zoya (${mayaCtrl.state.profile.auraMode || 'normal'})`,
+            `Backend: ${embedded ? 'Embedded In-App Engine' : window.NAYRA_API_BASE || 'Remote Server'}`,
+            `Auth: ${info.signedIn ? `Verified (${info.email})` : 'Signed out'}`,
+            `Primary AI: ${activeProv} · Keys Ready: ${readyProviders.length ? readyProviders.join(', ') : 'None (add in API & AI)'}`,
+            `Online: ${navigator.onLine ? 'Yes' : 'Offline'} · Memories: ${(mayaCtrl.state.memories || []).length} · Tasks: ${(mayaCtrl.state.tasks || []).length}`
+          ].join('\n');
+        }
+      }
+
+      document.getElementById('aura-mem-add').addEventListener('click', async () => {
+        const inp = document.getElementById('aura-mem-input');
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        await cloudFetch('/api/maya/memories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: val.slice(0, 48), detail: val, category: 'note' })
+        });
+        await mayaCtrl.refresh();
+        renderAuraHub();
+      });
+
+      document.getElementById('aura-task-add').addEventListener('click', async () => {
+        const inp = document.getElementById('aura-task-input');
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        await cloudFetch('/api/maya/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: val, dueAt: Date.now() + 1800000 })
+        });
+        await mayaCtrl.refresh();
+        renderAuraHub();
+      });
+
+      document.getElementById('aura-tools-refresh').addEventListener('click', renderAuraHub);
+      document.getElementById('aura-diag-refresh').addEventListener('click', renderAuraHub);
 
       async function refreshGeminiSlots() {
         const out = document.getElementById('gemini-slot-status');
@@ -8311,6 +8934,128 @@
         }
       });
 
+      const convCtrl = {
+        async refresh(searchQuery) {
+          try {
+            const q = searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : '';
+            const r = await cloudFetch(`/api/conversations${q}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            this.renderList(d.conversations || [], d.activeConversationId);
+          } catch (_) {}
+        },
+        renderList(list, activeId) {
+          const el = document.getElementById('conv-list');
+          if (!el) return;
+          el.replaceChildren();
+          if (!list.length) {
+            const empty = document.createElement('div');
+            empty.className = 'conv-sub-text';
+            empty.textContent = 'No matching conversations.';
+            el.appendChild(empty);
+            return;
+          }
+          list.forEach((c) => {
+            const item = document.createElement('div');
+            item.className = 'conv-item' + (c.id === activeId ? ' active' : '');
+
+            const titleBtn = document.createElement('button');
+            titleBtn.type = 'button';
+            titleBtn.className = 'conv-title-btn';
+            const t = document.createElement('span');
+            t.className = 'conv-title-text';
+            t.textContent = c.title || 'New Chat';
+            const sub = document.createElement('span');
+            sub.className = 'conv-sub-text';
+            sub.textContent = `${c.messageCount || 0} msgs · ${new Date(c.updatedAt || Date.now()).toLocaleDateString()}`;
+            titleBtn.appendChild(t);
+            titleBtn.appendChild(sub);
+            titleBtn.addEventListener('click', () => this.activate(c.id));
+
+            const renBtn = document.createElement('button');
+            renBtn.type = 'button';
+            renBtn.className = 'chat-mini-btn';
+            renBtn.textContent = 'Rename';
+            renBtn.addEventListener('click', async () => {
+              const next = window.prompt('Rename conversation:', c.title || '');
+              if (next && next.trim()) {
+                await cloudFetch(`/api/conversations/${encodeURIComponent(c.id)}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ title: next.trim() })
+                });
+                this.refresh(document.getElementById('conv-search-input')?.value || '');
+              }
+            });
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'chat-mini-btn';
+            delBtn.textContent = 'Del';
+            delBtn.addEventListener('click', async () => {
+              const r = await cloudFetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+              if (r.ok) {
+                const d = await r.json();
+                this.applyMessages(d.chatHistory || []);
+                this.refresh(document.getElementById('conv-search-input')?.value || '');
+              }
+            });
+
+            item.appendChild(titleBtn);
+            item.appendChild(renBtn);
+            item.appendChild(delBtn);
+            el.appendChild(item);
+          });
+        },
+        applyMessages(messages) {
+          voiceCtrl.history = (messages || []).slice(-16).map((h) => ({ role: h.role, text: h.text }));
+          logCount = 0;
+          tickerCountEl.textContent = '0';
+          delete tickerEl.dataset.hasLog;
+          Array.from(chatScroll.querySelectorAll('.chat-msg, .chat-typing, .chat-device-card')).forEach((el) => el.remove());
+          chatEmpty.style.display = '';
+          (messages || []).forEach((h) => {
+            appendChatMessage(h.role, h.text, false, h.sources, h.provider, h.createdAt);
+          });
+        },
+        async activate(id, silentPanelClose) {
+          const r = await cloudFetch(`/api/conversations/${encodeURIComponent(id)}/activate`, { method: 'POST' });
+          if (!r.ok) return;
+          const d = await r.json();
+          this.applyMessages(d.chatHistory || []);
+          const titleEl = document.getElementById('chat-drawer-title');
+          if (titleEl && d.conversation?.title) titleEl.textContent = d.conversation.title.slice(0, 26);
+          if (!silentPanelClose) document.getElementById('conv-panel')?.classList.remove('open');
+          this.refresh(document.getElementById('conv-search-input')?.value || '');
+        },
+        async createNew() {
+          const r = await cloudFetch('/api/conversations', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: 'New Chat with Zoya' })
+          });
+          if (!r.ok) return;
+          const d = await r.json();
+          this.applyMessages([]);
+          const titleEl = document.getElementById('chat-drawer-title');
+          if (titleEl) titleEl.textContent = 'New Chat';
+          document.getElementById('conv-panel')?.classList.remove('open');
+          this.refresh();
+        }
+      };
+
+      document.getElementById('chat-history-toggle-btn').addEventListener('click', () => {
+        const panel = document.getElementById('conv-panel');
+        if (!panel) return;
+        const willOpen = !panel.classList.contains('open');
+        panel.classList.toggle('open', willOpen);
+        if (willOpen) convCtrl.refresh(document.getElementById('conv-search-input')?.value || '');
+      });
+      document.getElementById('chat-new-btn').addEventListener('click', () => convCtrl.createNew());
+      document.getElementById('conv-search-input').addEventListener('input', (e) => {
+        convCtrl.refresh(e.target.value);
+      });
+
       chatCloseBtn.addEventListener('click', closeChatDrawer);
       chatClearBtn.addEventListener('click', () => {
         voiceCtrl.history = [];
@@ -8327,6 +9072,20 @@
         if (isNearBottom()) chatJumpBtn.classList.remove('visible');
       }, { passive: true });
       chatJumpBtn.addEventListener('click', () => scrollChatToBottom(true));
+
+      document.getElementById('home-stop-btn').addEventListener('click', () => voiceCtrl.cancelAll());
+      document.getElementById('chat-stop-btn').addEventListener('click', () => voiceCtrl.cancelAll());
+
+      document.getElementById('home-chat-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        soundEngine.unlock();
+        const inp = document.getElementById('home-chat-input');
+        const text = inp.value.trim();
+        if (!text) return;
+        inp.value = '';
+        openChatDrawer();
+        voiceCtrl.submitPrompt(text);
+      });
 
       chatForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -8470,13 +9229,19 @@
           nextState();
           return;
         }
+        // Barge-in: tapping the orb while Zoya is speaking interrupts TTS and starts listening cleanly.
+        if (currentState === 'speaking') {
+          voiceCtrl.cancelAll(true);
+          voiceCtrl.startListening();
+          return;
+        }
         if (voiceCtrl.active) {
           if (currentState === 'listening') {
             voiceCtrl.finishListeningEarly();
           } else {
             voiceCtrl.cancelAll();
           }
-        } else if (currentState === 'listening' || currentState === 'thinking' || currentState === 'speaking') {
+        } else if (currentState === 'listening' || currentState === 'thinking') {
           setState('idle');
         } else {
           voiceCtrl.startListening();

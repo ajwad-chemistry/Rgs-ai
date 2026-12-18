@@ -161,6 +161,22 @@ const STORE_KEY = 'aura_embedded_store_v1';
 const SECRET_PATTERN =
   /\b(password|passcode|otp|pin|cvv|secret\s*key|api\s*key|bearer|sk-[a-z0-9]{12,}|aiza[0-9a-z_-]{16,})\b/i;
 
+export interface LocalChatEntry {
+  id: string;
+  role: 'user' | 'model';
+  text: string;
+  provider?: string;
+  createdAt: number;
+}
+
+export interface LocalConversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: LocalChatEntry[];
+}
+
 export interface LocalStoreState {
   profile: {
     assistantName: string;
@@ -204,13 +220,9 @@ export interface LocalStoreState {
     createdAt: number;
     updatedAt: number;
   }>;
-  chatHistory: Array<{
-    id: string;
-    role: 'user' | 'model';
-    text: string;
-    provider?: string;
-    createdAt: number;
-  }>;
+  chatHistory: LocalChatEntry[];
+  conversations: LocalConversation[];
+  activeConversationId: string;
   agentJobs: Array<{
     id: string;
     goal: string;
@@ -224,6 +236,7 @@ export interface LocalStoreState {
   usage: {
     date: string;
     requests: number;
+    toolExecutions: number;
     estimatedTokens: number;
     dailyRequestLimit: number;
     dailyTokenLimit: number;
@@ -236,6 +249,8 @@ function defaultStore(): LocalStoreState {
   for (const p of LOCAL_PROVIDERS) {
     providerPrefs[p.id] = { enabled: p.id === 'gemini' || p.id === 'groq', model: p.defaultModel };
   }
+  const initialConvId = 'conv-default';
+  const now = Date.now();
   return {
     profile: {
       assistantName: 'Zoya',
@@ -267,10 +282,21 @@ function defaultStore(): LocalStoreState {
     memories: [],
     tasks: [],
     chatHistory: [],
+    conversations: [
+      {
+        id: initialConvId,
+        title: 'New Chat with Zoya',
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      },
+    ],
+    activeConversationId: initialConvId,
     agentJobs: [],
     usage: {
       date: new Date().toISOString().slice(0, 10),
       requests: 0,
+      toolExecutions: 0,
       estimatedTokens: 0,
       dailyRequestLimit: 500,
       dailyTokenLimit: 500000,
@@ -341,6 +367,23 @@ export class LocalEmbeddedBackend {
       const raw = this.storage.getItem(STORE_KEY);
       if (!raw) return base;
       const parsed = JSON.parse(raw) as Partial<LocalStoreState>;
+      const legacyChat = Array.isArray(parsed.chatHistory) ? parsed.chatHistory : [];
+      let conversations: LocalConversation[] = Array.isArray(parsed.conversations) && parsed.conversations.length
+        ? parsed.conversations
+        : [
+            {
+              id: 'conv-default',
+              title: legacyChat.find((m) => m.role === 'user')?.text.slice(0, 40) || 'New Chat with Zoya',
+              createdAt: legacyChat[0]?.createdAt || Date.now(),
+              updatedAt: legacyChat[legacyChat.length - 1]?.createdAt || Date.now(),
+              messages: legacyChat,
+            },
+          ];
+      const activeConversationId =
+        parsed.activeConversationId && conversations.some((c) => c.id === parsed.activeConversationId)
+          ? parsed.activeConversationId
+          : conversations[0].id;
+      const activeConv = conversations.find((c) => c.id === activeConversationId) || conversations[0];
       return {
         ...base,
         ...parsed,
@@ -350,7 +393,9 @@ export class LocalEmbeddedBackend {
         providerPrefs: { ...base.providerPrefs, ...(parsed.providerPrefs || {}) },
         memories: Array.isArray(parsed.memories) ? parsed.memories : [],
         tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
-        chatHistory: Array.isArray(parsed.chatHistory) ? parsed.chatHistory : [],
+        conversations,
+        activeConversationId,
+        chatHistory: activeConv.messages,
         agentJobs: Array.isArray(parsed.agentJobs) ? parsed.agentJobs : [],
         usage: { ...base.usage, ...(parsed.usage || {}) },
       };
@@ -673,18 +718,73 @@ export class LocalEmbeddedBackend {
 
     // State & Profile
     if (urlPath === '/api/maya/state' && method === 'GET') {
+      const activeConv =
+        store.conversations.find((c) => c.id === store.activeConversationId) || store.conversations[0];
       return jsonResponse({
         profile: store.profile,
         providers: this.getProviderPublicList(store),
         memories: store.memories,
         tasks: store.tasks,
-        chatHistory: store.chatHistory,
+        chatHistory: activeConv ? activeConv.messages : store.chatHistory,
+        conversations: store.conversations.map((c) => ({
+          id: c.id,
+          title: c.title,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+          messageCount: c.messages.length,
+          preview: c.messages[c.messages.length - 1]?.text.slice(0, 80) || '',
+        })),
+        activeConversationId: activeConv ? activeConv.id : store.activeConversationId,
+        usage: store.usage,
         devices: [],
         macros: [],
         missions: [],
         journal: [],
         leads: [],
         relay: [],
+      });
+    }
+
+    if (urlPath === '/api/account/sync' && method === 'POST') {
+      return jsonResponse({
+        synced: true,
+        freeProductPolicy: true,
+        profile: {
+          status: 'active',
+          aiUsageCount: store.usage.requests,
+          toolExecutionCount: store.usage.toolExecutions,
+          source: 'local',
+        },
+      });
+    }
+
+    if (urlPath === '/api/aura/tools' && method === 'GET') {
+      return jsonResponse({
+        total: 10,
+        tools: [
+          { id: 'remember', name: 'Yaaddasht Memory', category: 'memory', description: 'Save personal notes & preferences safely' },
+          { id: 'remind', name: 'Tasks & Reminders', category: 'tasks', description: 'Schedule local reminders & follow-ups' },
+          { id: 'flashlight', name: 'Flashlight Beacon', category: 'device', description: 'Toggle camera torch on Android' },
+          { id: 'battery', name: 'Battery Telemetry', category: 'device', description: 'Check live device power status' },
+          { id: 'open_settings', name: 'Settings & Permissions', category: 'system', description: 'Open app configuration & permissions' },
+          { id: 'time_date', name: 'Clock & Date', category: 'system', description: 'Instant local time and calendar info' },
+          { id: 'voice_stt', name: 'Multilingual Voice STT', category: 'voice', description: 'Urdu, Hinglish & English speech recognition' },
+          { id: 'voice_tts', name: 'Zoya Neural TTS', category: 'voice', description: 'Expressive spoken replies with barge-in' },
+          { id: 'provider_router', name: '12-Provider AI Failover', category: 'brain', description: 'Gemini 5 slots + Groq, Cerebras, OpenRouter & more' },
+          { id: 'cloud_sync', name: 'Super Admin & Cloud Sync', category: 'cloud', description: 'Verified Google Auth, Inbox & Announcements' },
+        ],
+      });
+    }
+
+    if (urlPath === '/api/maya/export' && method === 'GET') {
+      return jsonResponse({
+        exportedAt: new Date().toISOString(),
+        app: 'AURA AI',
+        profile: store.profile,
+        memories: store.memories,
+        tasks: store.tasks,
+        conversations: store.conversations,
+        usage: store.usage,
       });
     }
 
@@ -713,9 +813,115 @@ export class LocalEmbeddedBackend {
     }
 
     if (urlPath === '/api/maya/history' && method === 'DELETE') {
+      const activeConv =
+        store.conversations.find((c) => c.id === store.activeConversationId) || store.conversations[0];
+      if (activeConv) {
+        activeConv.messages = [];
+        activeConv.updatedAt = Date.now();
+      }
       store.chatHistory = [];
       this.saveStore(store);
-      return jsonResponse({ ok: true });
+      return jsonResponse({ ok: true, conversations: store.conversations, activeConversationId: store.activeConversationId });
+    }
+
+    // Multi-conversation management
+    if (urlPath === '/api/conversations' && method === 'GET') {
+      const qParam = rawUrl.includes('?') ? new URLSearchParams(rawUrl.split('?')[1]).get('q') || '' : '';
+      const q = qParam.trim().toLowerCase();
+      const filtered = q
+        ? store.conversations.filter(
+            (c) =>
+              c.title.toLowerCase().includes(q) ||
+              c.messages.some((m) => m.text.toLowerCase().includes(q)),
+          )
+        : store.conversations;
+      return jsonResponse({
+        activeConversationId: store.activeConversationId,
+        conversations: filtered.map((c) => ({
+          id: c.id,
+          title: c.title,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+          messageCount: c.messages.length,
+          preview: c.messages[c.messages.length - 1]?.text.slice(0, 80) || '',
+        })),
+      });
+    }
+
+    if (urlPath === '/api/conversations' && method === 'POST') {
+      const title = String(body.title || '').trim().slice(0, 80) || 'New Chat with Zoya';
+      const now = Date.now();
+      const created: LocalConversation = {
+        id: makeId('conv'),
+        title,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      };
+      store.conversations.unshift(created);
+      store.conversations = store.conversations.slice(0, 40);
+      store.activeConversationId = created.id;
+      store.chatHistory = created.messages;
+      this.saveStore(store);
+      return jsonResponse({
+        conversation: created,
+        activeConversationId: store.activeConversationId,
+        chatHistory: created.messages,
+      }, 201);
+    }
+
+    const convActivateMatch = /^\/api\/conversations\/([^/]+)\/activate$/.exec(urlPath);
+    if (convActivateMatch && method === 'POST') {
+      const cid = decodeURIComponent(convActivateMatch[1]);
+      const found = store.conversations.find((c) => c.id === cid);
+      if (!found) return jsonResponse({ error: 'Conversation not found.' }, 404);
+      store.activeConversationId = found.id;
+      store.chatHistory = found.messages;
+      this.saveStore(store);
+      return jsonResponse({
+        conversation: found,
+        activeConversationId: found.id,
+        chatHistory: found.messages,
+      });
+    }
+
+    const convMatch = /^\/api\/conversations\/([^/]+)$/.exec(urlPath);
+    if (convMatch) {
+      const cid = decodeURIComponent(convMatch[1]);
+      const found = store.conversations.find((c) => c.id === cid);
+      if (!found) return jsonResponse({ error: 'Conversation not found.' }, 404);
+      if (method === 'PATCH') {
+        const nextTitle = String(body.title || '').trim().slice(0, 80);
+        if (!nextTitle) return jsonResponse({ error: 'Title required.' }, 400);
+        found.title = nextTitle;
+        found.updatedAt = Date.now();
+        this.saveStore(store);
+        return jsonResponse({ conversation: found });
+      }
+      if (method === 'DELETE') {
+        store.conversations = store.conversations.filter((c) => c.id !== cid);
+        if (store.conversations.length === 0) {
+          const now = Date.now();
+          store.conversations.push({
+            id: makeId('conv'),
+            title: 'New Chat with Zoya',
+            createdAt: now,
+            updatedAt: now,
+            messages: [],
+          });
+        }
+        if (store.activeConversationId === cid) {
+          store.activeConversationId = store.conversations[0].id;
+        }
+        const activeConv = store.conversations.find((c) => c.id === store.activeConversationId) || store.conversations[0];
+        store.chatHistory = activeConv.messages;
+        this.saveStore(store);
+        return jsonResponse({
+          ok: true,
+          activeConversationId: store.activeConversationId,
+          chatHistory: activeConv.messages,
+        });
+      }
     }
 
     // Memories
@@ -969,9 +1175,23 @@ export class LocalEmbeddedBackend {
       const message = String(body.message || '').trim();
       if (!message) return jsonResponse({ error: 'Message is empty.' }, 400);
 
+      let activeConv =
+        store.conversations.find((c) => c.id === store.activeConversationId) || store.conversations[0];
+      if (!activeConv) {
+        activeConv = {
+          id: makeId('conv'),
+          title: 'New Chat with Zoya',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          messages: [],
+        };
+        store.conversations.unshift(activeConv);
+        store.activeConversationId = activeConv.id;
+      }
+
       const history = Array.isArray(body.history)
         ? (body.history as Array<{ role: 'user' | 'model'; text: string }>).slice(-8)
-        : [];
+        : activeConv.messages.slice(-8).map((m) => ({ role: m.role, text: m.text }));
       const conversation = [...history, { role: 'user' as const, text: message }];
 
       const localSkill = this.handleOfflineLocalSkill(store, message);
@@ -984,6 +1204,9 @@ export class LocalEmbeddedBackend {
         reply = localSkill.reply;
         actions = localSkill.actions;
         autoLearned = localSkill.autoLearned;
+        if (actions.length > 0 || autoLearned.length > 0) {
+          store.usage.toolExecutions = (store.usage.toolExecutions || 0) + 1;
+        }
       } else {
         const orderedIds = [
           store.profile.primaryProviderId,
@@ -1023,15 +1246,24 @@ export class LocalEmbeddedBackend {
         }
       }
 
-      store.chatHistory.push({ id: makeId('msg'), role: 'user', text: message, createdAt: Date.now() });
-      store.chatHistory.push({
+      const nowTs = Date.now();
+      const userEntry: LocalChatEntry = { id: makeId('msg'), role: 'user', text: message, createdAt: nowTs };
+      const modelEntry: LocalChatEntry = {
         id: makeId('msg'),
         role: 'model',
         text: reply,
         provider: providerName,
-        createdAt: Date.now(),
-      });
-      store.chatHistory = store.chatHistory.slice(-60);
+        createdAt: nowTs + 1,
+      };
+      if (activeConv.messages.length === 0 && activeConv.title === 'New Chat with Zoya') {
+        activeConv.title = message.slice(0, 42);
+      }
+      activeConv.messages.push(userEntry, modelEntry);
+      if (activeConv.messages.length > 60) {
+        activeConv.messages = activeConv.messages.slice(-60);
+      }
+      activeConv.updatedAt = nowTs + 1;
+      store.chatHistory = activeConv.messages;
       store.usage.requests += 1;
       store.usage.estimatedTokens += Math.ceil((message.length + reply.length) / 3);
       this.saveStore(store);
@@ -1042,11 +1274,50 @@ export class LocalEmbeddedBackend {
         providerName,
         actions,
         autoLearned,
+        activeConversationId: activeConv.id,
         state: {
           profile: store.profile,
           memories: store.memories,
           tasks: store.tasks,
+          usage: store.usage,
+          activeConversationId: activeConv.id,
+          conversations: store.conversations.map((c) => ({
+            id: c.id,
+            title: c.title,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            messageCount: c.messages.length,
+            preview: c.messages[c.messages.length - 1]?.text.slice(0, 80) || '',
+          })),
         },
+      });
+    }
+
+    if (urlPath === '/api/assistant/regenerate' && method === 'POST') {
+      const activeConv =
+        store.conversations.find((c) => c.id === store.activeConversationId) || store.conversations[0];
+      if (!activeConv || activeConv.messages.length === 0) {
+        return jsonResponse({ error: 'No message to regenerate.' }, 400);
+      }
+      // Drop trailing model reply if present so we regenerate from the last user prompt
+      if (activeConv.messages[activeConv.messages.length - 1]?.role === 'model') {
+        activeConv.messages.pop();
+      }
+      const lastUser = [...activeConv.messages].reverse().find((m) => m.role === 'user');
+      if (!lastUser) {
+        return jsonResponse({ error: 'No user prompt found to regenerate.' }, 400);
+      }
+      const historyBefore = activeConv.messages
+        .slice(0, -1)
+        .slice(-8)
+        .map((m) => ({ role: m.role, text: m.text }));
+      activeConv.messages.pop();
+      store.chatHistory = activeConv.messages;
+      this.saveStore(store);
+
+      return this.handleRequest('/api/assistant/chat', {
+        method: 'POST',
+        body: JSON.stringify({ message: lastUser.text, history: historyBefore }),
       });
     }
 

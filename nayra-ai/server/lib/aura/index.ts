@@ -15,3 +15,4 @@ export * from './admin';
 export * from './performance';
 export * from './droidpod';
 export * from './superAdminRoutes';
+export * from './supabaseBridge';

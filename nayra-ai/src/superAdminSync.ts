@@ -24,6 +24,24 @@ import {
   type ModerationState,
 } from './superAdminContract';
 
+export interface ProfileStatsSnapshot {
+  status: 'active' | 'banned' | 'suspended';
+  aiUsageCount: number;
+  toolExecutionCount: number;
+  createdAtMs: number | null;
+  lastLoginAtMs: number | null;
+  lastActivityAtMs: number | null;
+}
+
+const DEFAULT_PROFILE_STATS: ProfileStatsSnapshot = {
+  status: 'active',
+  aiUsageCount: 0,
+  toolExecutionCount: 0,
+  createdAtMs: null,
+  lastLoginAtMs: null,
+  lastActivityAtMs: null,
+};
+
 const DEFAULT_MODERATION: ModerationState = {
   status: 'active',
   blocked: false,
@@ -43,15 +61,21 @@ export class SuperAdminSyncManager {
   private userProfileSynced = false;
 
   private moderation: ModerationState = { ...DEFAULT_MODERATION };
+  private profileStats: ProfileStatsSnapshot = { ...DEFAULT_PROFILE_STATS };
   private messages: InboxMessageItem[] = [];
   private announcements: AnnouncementItem[] = [];
 
   private moderationListeners = new Set<(state: ModerationState) => void>();
+  private profileStatsListeners = new Set<(stats: ProfileStatsSnapshot) => void>();
   private inboxListeners = new Set<(messages: InboxMessageItem[]) => void>();
   private announcementListeners = new Set<(items: AnnouncementItem[]) => void>();
 
   getModerationState(): ModerationState {
     return this.moderation;
+  }
+
+  getProfileStats(): ProfileStatsSnapshot {
+    return this.profileStats;
   }
 
   getInboxMessages(): InboxMessageItem[] {
@@ -66,6 +90,12 @@ export class SuperAdminSyncManager {
     this.moderationListeners.add(cb);
     cb(this.moderation);
     return () => this.moderationListeners.delete(cb);
+  }
+
+  onProfileStatsChange(cb: (stats: ProfileStatsSnapshot) => void): () => void {
+    this.profileStatsListeners.add(cb);
+    cb(this.profileStats);
+    return () => this.profileStatsListeners.delete(cb);
   }
 
   onInboxChange(cb: (messages: InboxMessageItem[]) => void): () => void {
@@ -83,6 +113,17 @@ export class SuperAdminSyncManager {
   private emitModeration(next: ModerationState) {
     this.moderation = next;
     for (const cb of this.moderationListeners) {
+      try {
+        cb(next);
+      } catch {
+        // isolate subscriber errors
+      }
+    }
+  }
+
+  private emitProfileStats(next: ProfileStatsSnapshot) {
+    this.profileStats = next;
+    for (const cb of this.profileStatsListeners) {
       try {
         cb(next);
       } catch {
@@ -125,6 +166,14 @@ export class SuperAdminSyncManager {
     this.clearSuspendTimer();
     const evaluated = evaluateModerationAccess(data, Date.now());
     this.emitModeration(evaluated);
+    this.emitProfileStats({
+      status: evaluated.status,
+      aiUsageCount: Number(data?.aiUsageCount || 0),
+      toolExecutionCount: Number(data?.toolExecutionCount || 0),
+      createdAtMs: extractTimestampMs(data?.createdAt),
+      lastLoginAtMs: extractTimestampMs(data?.lastLoginAt),
+      lastActivityAtMs: extractTimestampMs(data?.lastActivityAt),
+    });
     if (
       evaluated.status === 'suspended' &&
       evaluated.blocked &&
@@ -151,6 +200,7 @@ export class SuperAdminSyncManager {
     this.lastDocData = null;
     this.userProfileSynced = false;
     this.emitModeration({ ...DEFAULT_MODERATION });
+    this.emitProfileStats({ ...DEFAULT_PROFILE_STATS });
     this.emitInbox([]);
   }
 

@@ -13,6 +13,12 @@ import {
 } from './superAdminContract';
 import { LocalEmbeddedBackend, type StorageLike } from './localBackend';
 import { registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
+import {
+  checkSupabaseModeration,
+  evaluateEffectiveModerationRow,
+  recordSupabaseUsageAndLog,
+  syncFirebaseActorToSupabase,
+} from '../server/lib/aura/supabaseBridge';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -213,4 +219,180 @@ test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and re
     if (prevToken === undefined) delete process.env.AURA_BACKEND_ADMIN_TOKEN;
     else process.env.AURA_BACKEND_ADMIN_TOKEN = prevToken;
   }
+});
+
+test('Supabase bridge maps Firebase UID, enforces moderation, auto-restores expired suspensions, and logs usage', async () => {
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+
+  const patchCalls: Array<{ url: string; body: any }> = [];
+  const postCalls: Array<{ url: string; body: any }> = [];
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method || 'GET').toUpperCase();
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+
+    if (url.includes('/rest/v1/profiles?firebase_uid=eq.fb_expired') && method === 'GET') {
+      return new Response(
+        JSON.stringify([
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            firebase_uid: 'fb_expired',
+            email: 'user@gmail.com',
+            status: 'suspended',
+            suspend_reason: 'Temp hold',
+            suspend_expires_at: new Date(Date.now() - 10_000).toISOString(),
+            ai_usage_count: 4,
+            tool_execution_count: 1,
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/rest/v1/profiles?firebase_uid=eq.fb_banned') && method === 'GET') {
+      return new Response(
+        JSON.stringify([
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            firebase_uid: 'fb_banned',
+            status: 'banned',
+            ban_reason: 'Abuse',
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (method === 'PATCH' && url.includes('/rest/v1/profiles')) {
+      patchCalls.push({ url, body });
+      return new Response(
+        JSON.stringify([
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            firebase_uid: 'fb_expired',
+            email: 'user@gmail.com',
+            status: 'active',
+            ai_usage_count: 5,
+            tool_execution_count: 1,
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (method === 'POST') {
+      postCalls.push({ url, body });
+      return new Response(JSON.stringify([{ id: 'log-1' }]), { status: 201 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+
+  try {
+    const modExpired = await checkSupabaseModeration('fb_expired', mockFetch);
+    assert.equal(modExpired.blocked, false);
+    assert.equal(modExpired.status, 'active');
+    assert.equal(modExpired.autoRestored, true);
+    assert.equal(patchCalls.some((c) => c.body.status === 'active'), true);
+
+    const modBanned = await checkSupabaseModeration('fb_banned', mockFetch);
+    assert.equal(modBanned.blocked, true);
+    assert.equal(modBanned.status, 'banned');
+    assert.equal(modBanned.reason, 'Abuse');
+
+    const synced = await syncFirebaseActorToSupabase(
+      { uid: 'fb_expired', email: 'user@gmail.com', authMode: 'firebase' },
+      { displayName: 'Abdurrehman', touchLogin: true },
+      mockFetch,
+    );
+    assert.equal(synced.source, 'supabase');
+    assert.equal(synced.supabaseUid, '11111111-1111-1111-1111-111111111111');
+    assert.equal(synced.status, 'active');
+
+    const logged = await recordSupabaseUsageAndLog(
+      { firebaseUid: 'fb_expired', kind: 'ai', providerId: 'gemini', modelId: 'gemini-2.5-flash', estimatedTokens: 42 },
+      mockFetch,
+    );
+    assert.equal(logged, true);
+    assert.equal(postCalls.some((c) => c.url.includes('/rest/v1/aura_ai_usage_logs')), true);
+
+    const rowEval = evaluateEffectiveModerationRow({ status: 'banned', ban_reason: 'TOS' });
+    assert.equal(rowEval.blocked, true);
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+test('LocalEmbeddedBackend supports multi-conversation lifecycle, search, regenerate, tools catalog, and data export', async () => {
+  const storage = createMemoryStorage();
+  let callCount = 0;
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      callCount++;
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: `Zoya reply #${callCount}` }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({}), { status: 404 });
+  };
+
+  const backend = new LocalEmbeddedBackend({ storage, fetchImpl: mockFetch });
+  await backend.handleRequest('/api/providers/gemini/keys/1', {
+    method: 'PUT',
+    body: JSON.stringify({ key: 'AIzaTestKeyForConv123456' }),
+  });
+
+  // Chat in default conversation
+  await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Salam Zoya, project status batao' }),
+  });
+
+  // Regenerate last reply
+  const regenRes = await backend.handleRequest('/api/assistant/regenerate', { method: 'POST' });
+  assert.equal(regenRes.status, 200);
+  const regenJson = await regenRes.json();
+  assert.equal(regenJson.reply, 'Zoya reply #2');
+
+  // Create second conversation & rename
+  const createRes = await backend.handleRequest('/api/conversations', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Study Physics' }),
+  });
+  assert.equal(createRes.status, 201);
+  const created = await createRes.json();
+  const secondId = created.conversation.id;
+
+  const renameRes = await backend.handleRequest(`/api/conversations/${encodeURIComponent(secondId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title: 'Physics Notes' }),
+  });
+  assert.equal(renameRes.status, 200);
+
+  // Search conversations
+  const searchRes = await backend.handleRequest('/api/conversations?q=physics', { method: 'GET' });
+  const searchJson = await searchRes.json();
+  assert.equal(searchJson.conversations.length, 1);
+  assert.equal(searchJson.conversations[0].title, 'Physics Notes');
+
+  // Tools catalog & export (must not leak API keys)
+  const toolsRes = await backend.handleRequest('/api/aura/tools', { method: 'GET' });
+  const toolsJson = await toolsRes.json();
+  assert.ok(toolsJson.total >= 10);
+
+  const exportRes = await backend.handleRequest('/api/maya/export', { method: 'GET' });
+  const exportJson = await exportRes.json();
+  assert.equal(exportJson.app, 'AURA AI');
+  assert.equal(JSON.stringify(exportJson).includes('AIzaTestKeyForConv123456'), false);
+
+  // Delete conversation
+  const delRes = await backend.handleRequest(`/api/conversations/${encodeURIComponent(secondId)}`, { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
 });

@@ -4,6 +4,16 @@ import { AURA_CONFIG } from './config';
 import { AURA_TOOL_CATALOG } from './tools';
 import { DROIDPOD_TOOL_COUNT } from './droidpod';
 import { auraAudit } from './audit';
+import type { VerifiedActor } from '../authAndBridge';
+import {
+  checkSupabaseModeration,
+  evaluateEffectiveModerationRow,
+  persistSupabaseAnnouncement,
+  persistSupabaseMessage,
+  persistSupabaseModeration,
+  syncFirebaseActorToSupabase,
+  type ServerModerationDecision,
+} from './supabaseBridge';
 
 export const SUPER_ADMIN_FIREBASE_PROJECT_ID = 'imagined-vertex-m9brs';
 export const SUPER_ADMIN_FIRESTORE_DATABASE_ID =
@@ -89,6 +99,78 @@ async function getGoogleAccessToken(creds: ServiceAccountCreds): Promise<string>
 
 function firestoreDocPath(collectionPath: string): string {
   return `projects/${SUPER_ADMIN_FIREBASE_PROJECT_ID}/databases/${SUPER_ADMIN_FIRESTORE_DATABASE_ID}/documents/${collectionPath}`;
+}
+
+export async function checkFirestoreModeration(
+  uid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServerModerationDecision> {
+  if (!uid || uid === 'local-preview') {
+    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  }
+  const creds = loadServiceAccount();
+  if (!creds) {
+    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  }
+  try {
+    const token = await getGoogleAccessToken(creds);
+    const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}`;
+    const resp = await fetchImpl(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!resp.ok) {
+      return { blocked: false, status: 'active', reason: null, expiresAt: null };
+    }
+    const docData = (await resp.json()) as {
+      fields?: Record<string, { stringValue?: string; timestampValue?: string; nullValue?: unknown }>;
+    };
+    const fields = docData.fields || {};
+    const decision = evaluateEffectiveModerationRow({
+      status: fields.status?.stringValue || 'active',
+      ban_reason: fields.banReason?.stringValue || null,
+      suspend_reason: fields.suspendReason?.stringValue || null,
+      suspend_expires_at: fields.suspendExpiresAt?.timestampValue || null,
+    });
+    if (decision.autoRestored) {
+      await fetchImpl(
+        `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}?updateMask.fieldPaths=status&updateMask.fieldPaths=suspendReason&updateMask.fieldPaths=suspendExpiresAt`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            fields: {
+              status: { stringValue: 'active' },
+              suspendReason: { nullValue: null },
+              suspendExpiresAt: { nullValue: null },
+            },
+          }),
+        },
+      ).catch(() => {});
+    }
+    return decision;
+  } catch {
+    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  }
+}
+
+export async function checkCombinedServerModeration(uid: string): Promise<ServerModerationDecision> {
+  if (!uid || uid === 'local-preview') {
+    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  }
+  const [fbDecision, sbDecision] = await Promise.all([
+    checkFirestoreModeration(uid),
+    checkSupabaseModeration(uid),
+  ]);
+  if (fbDecision.status === 'banned') return fbDecision;
+  if (sbDecision.status === 'banned') return sbDecision;
+  if (fbDecision.blocked) return fbDecision;
+  if (sbDecision.blocked) return sbDecision;
+  return { blocked: false, status: 'active', reason: null, expiresAt: null };
 }
 
 export async function incrementUserUsageCounter(
@@ -207,6 +289,12 @@ export function registerSuperAdminRoutes(
       }
     }
 
+    const supabasePersisted = await persistSupabaseModeration(uid, {
+      status: nextStatus,
+      reason: reason || null,
+      expiresAt,
+    });
+
     auraAudit.record({
       actor: 'super-admin',
       action: `admin.moderate.${action.toLowerCase()}`,
@@ -223,6 +311,7 @@ export function registerSuperAdminRoutes(
       reason: reason || null,
       expiresAt,
       mode,
+      supabasePersisted,
     });
   });
 
@@ -232,14 +321,22 @@ export function registerSuperAdminRoutes(
     const targetUid = String(body.targetUid || '').trim();
     const title = String(body.title || '').trim().slice(0, 120);
     const msgBody = String(body.body || '').trim().slice(0, 2000);
-    const severity = String(body.severity || 'info').toLowerCase();
+    const severityRaw = String(body.severity || 'info').toLowerCase();
+    const severity: 'info' | 'warning' | 'critical' =
+      severityRaw === 'warning' || severityRaw === 'critical' ? severityRaw : 'info';
 
     if (!targetUid || !title || !msgBody) {
       res.status(400).json({ error: 'targetUid, title, and body are required.' });
       return;
     }
 
-    const id = `msg_${Date.now().toString(36)}`;
+    const sbRow = await persistSupabaseMessage({
+      firebaseUid: targetUid,
+      title,
+      body: msgBody,
+      severity,
+    });
+    const id = sbRow?.id ? String(sbRow.id) : `msg_${Date.now().toString(36)}`;
     auraAudit.record({
       actor: 'super-admin',
       action: 'admin.message.send',
@@ -254,8 +351,9 @@ export function registerSuperAdminRoutes(
       targetUid,
       title,
       body: msgBody,
-      severity: ['info', 'warning', 'critical'].includes(severity) ? severity : 'info',
+      severity,
       deliveryStatus: 'sent',
+      supabasePersisted: Boolean(sbRow),
     });
   });
 
@@ -264,14 +362,22 @@ export function registerSuperAdminRoutes(
     const body = (req.body || {}) as Record<string, unknown>;
     const title = String(body.title || '').trim().slice(0, 120);
     const annBody = String(body.body || '').trim().slice(0, 2000);
-    const severity = String(body.severity || 'info').toLowerCase();
+    const severityRaw = String(body.severity || 'info').toLowerCase();
+    const severity: 'info' | 'warning' | 'critical' =
+      severityRaw === 'warning' || severityRaw === 'critical' ? severityRaw : 'info';
 
     if (!title || !annBody) {
       res.status(400).json({ error: 'title and body are required.' });
       return;
     }
 
-    const id = `ann_${Date.now().toString(36)}`;
+    const sbRow = await persistSupabaseAnnouncement({
+      title,
+      body: annBody,
+      severity,
+      active: true,
+    });
+    const id = sbRow?.id ? String(sbRow.id) : `ann_${Date.now().toString(36)}`;
     auraAudit.record({
       actor: 'super-admin',
       action: 'admin.announcement.publish',
@@ -285,8 +391,40 @@ export function registerSuperAdminRoutes(
       id,
       title,
       body: annBody,
-      severity: ['info', 'warning', 'critical'].includes(severity) ? severity : 'info',
+      severity,
       active: true,
+      supabasePersisted: Boolean(sbRow),
+    });
+  });
+
+  app.post('/api/account/sync', async (req: Request, res: Response) => {
+    const actor = (res.locals.actor || null) as VerifiedActor | null;
+    if (!actor || !actor.uid || actor.authMode === 'local_preview') {
+      res.json({
+        synced: false,
+        freeProductPolicy: true,
+        profile: {
+          firebaseUid: actor?.uid || 'local-preview',
+          status: 'active',
+          source: 'local',
+        },
+      });
+      return;
+    }
+    const body = (req.body || {}) as { displayName?: string; photoURL?: string; touchLogin?: boolean };
+    const [syncedProfile, moderation] = await Promise.all([
+      syncFirebaseActorToSupabase(actor, {
+        displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
+        photoURL: typeof body.photoURL === 'string' ? body.photoURL : undefined,
+        touchLogin: Boolean(body.touchLogin),
+      }),
+      checkCombinedServerModeration(actor.uid),
+    ]);
+    res.json({
+      synced: true,
+      freeProductPolicy: true,
+      profile: syncedProfile,
+      moderation,
     });
   });
 
