@@ -285,11 +285,11 @@
     /* Live Orb Voice Bubble directly on the Orb screen (no chat redirect!) */
     .orb-voice-hud {
       width: min(344px, 100%);
-      padding: 10px 14px;
-      border-radius: 16px;
-      border: 1px solid #EFA0A6;
-      background: rgba(245, 200, 203, .92);
-      box-shadow: 0 8px 24px rgba(201, 54, 69, .12);
+      padding: 12px 16px;
+      border-radius: 20px;
+      border: 1px solid #F7D4DA;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 12px 30px rgba(225, 29, 72, .09);
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -299,9 +299,9 @@
     }
 
     .app-frame[data-live="true"] .orb-voice-hud {
-      border-color: #C93645;
-      background: #FFF6F7;
-      box-shadow: 0 10px 26px rgba(201, 54, 69, .18);
+      border-color: #FF3B5C;
+      background: #FFFFFF;
+      box-shadow: 0 14px 34px rgba(225, 29, 72, .16);
     }
 
     .orb-voice-tag {
@@ -310,7 +310,7 @@
       font-weight: 800;
       letter-spacing: .12em;
       text-transform: uppercase;
-      color: #C93645;
+      color: #E11D48;
     }
 
     .orb-voice-text {
@@ -404,7 +404,7 @@
       transform: translateX(-50%) translateY(4px);
     }
 
-    /* Bottom Stack with Safe-Area Light Red Fade */
+    /* Bottom Stack with Safe-Area Light Red + White Fade */
     .bottom-stack {
       position: relative;
       padding: 6px 18px calc(16px + env(safe-area-inset-bottom, 0px));
@@ -414,20 +414,21 @@
       gap: 10px;
       flex-shrink: 0;
       z-index: 10;
-      background: linear-gradient(180deg, rgba(252, 235, 236, 0) 0%, rgba(252, 235, 236, .84) 30%, #FCEBEC 100%);
+      background: linear-gradient(180deg, rgba(255, 249, 250, 0) 0%, rgba(255, 246, 247, .88) 32%, #FFF5F6 100%);
     }
 
     .bottom-settings-btn {
       position: relative;
       z-index: 12;
-      border: 1px solid #EFA0A6;
-      background: #F5C8CB;
-      color: #C93645;
-      box-shadow: 0 6px 16px rgba(201, 54, 69, .14);
+      border: 1px solid #F7D4DA;
+      background: #FFFFFF;
+      color: #E11D48;
+      box-shadow: 0 8px 20px rgba(225, 29, 72, .10);
     }
 
     .bottom-settings-btn:hover {
-      background: #EFA0A6;
+      background: #FCEBEC;
+      border-color: #EFA0A6;
     }
 
     /* Monospace Transcript Ticker */
@@ -1116,13 +1117,13 @@
       transform: scale(.93);
     }
 
-    /* Light Red Conversation & Voice Log Drawer */
+    /* Light Red + White Conversation & Voice Log Drawer */
     .chat-drawer {
       position: absolute;
       inset: calc(56px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px));
-      background: #FCEBEC;
-      border: 1px solid #EFA0A6;
-      border-radius: 24px;
+      background: #FFF8F9;
+      border: 1px solid #F7D4DA;
+      border-radius: 26px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1131,7 +1132,7 @@
       pointer-events: none;
       transition: transform 320ms var(--ease-expo), opacity 240ms var(--ease-std);
       z-index: 33;
-      box-shadow: 0 24px 60px rgba(41, 41, 41, .28);
+      box-shadow: 0 24px 60px rgba(41, 41, 41, .16);
       color: #292929;
     }
 
@@ -1145,9 +1146,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 14px;
-      background: #FCEBEC;
-      border-bottom: 1px solid #EFA0A6;
+      padding: 13px 15px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #F7D4DA;
       flex-shrink: 0;
     }
 
@@ -1161,8 +1162,8 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #C93645;
-      box-shadow: 0 0 0 4px rgba(201, 54, 69, .18);
+      background: #E11D48;
+      box-shadow: 0 0 0 4px rgba(225, 29, 72, .14);
     }
 
     .chat-title {
@@ -1182,10 +1183,10 @@
 
     .chat-mini-btn {
       height: 30px;
-      padding: 0 10px;
+      padding: 0 11px;
       border-radius: 999px;
-      border: 1px solid #EFA0A6;
-      background: #F5C8CB;
+      border: 1px solid #F7D4DA;
+      background: #FFF5F6;
       color: #292929;
       font-family: var(--font-mono);
       font-size: 8.5px;
@@ -1198,8 +1199,8 @@
 
     .chat-mini-btn:hover {
       color: #ffffff;
-      background: #C93645;
-      border-color: #C93645;
+      background: #E11D48;
+      border-color: #E11D48;
     }
 
     .chat-mini-btn:active {
@@ -1215,9 +1216,9 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      background: #FCEBEC;
+      background: #FFF8F9;
       scrollbar-width: thin;
-      scrollbar-color: #EFA0A6 transparent;
+      scrollbar-color: #F7D4DA transparent;
       user-select: text;
       -webkit-user-select: text;
     }
@@ -1226,10 +1227,11 @@
       margin: auto;
       text-align: center;
       max-width: 256px;
-      padding: 18px 16px;
-      border-radius: 18px;
-      background: #F5C8CB;
-      border: 1px solid #EFA0A6;
+      padding: 20px 18px;
+      border-radius: 20px;
+      background: #FFFFFF;
+      border: 1px solid #F7D4DA;
+      box-shadow: 0 10px 26px rgba(225, 29, 72, .07);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1241,7 +1243,7 @@
       font-size: 10.5px;
       letter-spacing: .12em;
       text-transform: uppercase;
-      color: #C93645;
+      color: #E11D48;
     }
 
     .chat-empty span {
@@ -1301,16 +1303,18 @@
     }
 
     .chat-msg.user .chat-bubble {
-      border-color: #C93645;
-      background: #C93645;
+      border-color: #E11D48;
+      background: linear-gradient(135deg, #FF3B5C, #E11D48);
       color: #ffffff;
+      box-shadow: 0 6px 18px rgba(225, 29, 72, .20);
       border-bottom-right-radius: 5px;
     }
 
     .chat-msg.model .chat-bubble {
-      border-color: #EFA0A6;
-      background: #F5C8CB;
+      border-color: #F7D4DA;
+      background: #FFFFFF;
       color: #292929;
+      box-shadow: 0 4px 14px rgba(41, 41, 41, .05);
       border-bottom-left-radius: 5px;
     }
 
@@ -1775,18 +1779,18 @@
       transform: scaleY(.7);
     }
 
-    /* Light, Clean, High-Contrast Settings Drawer + Auth / Moderation / Announcements UI */
+    /* Light Red + White Futuristic Settings Drawer */
     #maya-drawer {
-      background: #FCEBEC;
-      border: 1px solid #EFA0A6;
-      box-shadow: 0 24px 60px rgba(41, 41, 41, .35);
+      background: #FFF8F9;
+      border: 1px solid #F7D4DA;
+      box-shadow: 0 24px 60px rgba(41, 41, 41, .18);
       color: #292929;
     }
 
     #maya-drawer .chat-head {
-      background: #FCEBEC;
-      border-bottom: 1px solid #EFA0A6;
-      padding: 12px 14px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #F7D4DA;
+      padding: 13px 15px;
     }
 
     #maya-drawer .chat-title {
@@ -1802,8 +1806,8 @@
     }
 
     #maya-drawer .chat-mini-btn {
-      background: #F5C8CB;
-      border: 1px solid #EFA0A6;
+      background: #FFF5F6;
+      border: 1px solid #F7D4DA;
       color: #292929;
       font-weight: 700;
     }
@@ -1813,17 +1817,17 @@
       grid-template-columns: repeat(5, 1fr);
       gap: 6px;
       padding: 8px 10px;
-      border-bottom: 1px solid #EFA0A6;
-      background: #FCEBEC;
+      border-bottom: 1px solid #F7D4DA;
+      background: #FFFFFF;
       flex-shrink: 0;
     }
 
     .maya-tab {
       min-height: 36px;
       padding: 0 4px;
-      border-radius: 10px;
-      border: 1px solid #EFA0A6;
-      background: #F5C8CB;
+      border-radius: 12px;
+      border: 1px solid #F7D4DA;
+      background: #FFF5F6;
       color: #292929;
       font-family: var(--font-mono);
       font-size: 9px;
@@ -1839,8 +1843,8 @@
     }
 
     .maya-tab.active {
-      background: #C93645;
-      border-color: #C93645;
+      background: linear-gradient(135deg, #FF3B5C, #E11D48);
+      border-color: #E11D48;
       color: #ffffff;
     }
 
@@ -1891,9 +1895,9 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      background: #FCEBEC;
+      background: #FFF8F9;
       scrollbar-width: thin;
-      scrollbar-color: #EFA0A6 transparent;
+      scrollbar-color: #F7D4DA transparent;
       user-select: text;
       -webkit-user-select: text;
     }
@@ -1909,11 +1913,11 @@
     }
 
     .maya-card {
-      padding: 13px;
-      border-radius: 14px;
-      border: 1px solid #EFA0A6;
-      background: #F5C8CB;
-      box-shadow: 0 2px 10px rgba(41, 41, 41, .06);
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px solid #F7D4DA;
+      background: #FFFFFF;
+      box-shadow: 0 6px 20px rgba(225, 29, 72, .06);
       display: flex;
       flex-direction: column;
       gap: 9px;
@@ -1926,7 +1930,7 @@
       font-weight: 800;
       letter-spacing: .1em;
       text-transform: uppercase;
-      color: #C93645;
+      color: #E11D48;
     }
 
     .maya-row-2 {
@@ -1955,9 +1959,9 @@
       width: 100%;
       min-height: 40px;
       padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid #EFA0A6;
-      background: #FCEBEC;
+      border-radius: 12px;
+      border: 1px solid #F7D4DA;
+      background: #FFF8F9;
       color: #292929;
       font-family: var(--font-ui);
       font-size: 13px;
@@ -1966,17 +1970,17 @@
 
     .maya-input:focus,
     .maya-select:focus {
-      border-color: #C93645;
+      border-color: #E11D48;
       background: #ffffff;
-      box-shadow: 0 0 0 3px rgba(201, 54, 69, .16);
+      box-shadow: 0 0 0 3px rgba(225, 29, 72, .14);
     }
 
     .maya-btn {
       min-height: 40px;
-      padding: 0 13px;
-      border-radius: 10px;
-      border: 1px solid #C93645;
-      background: #C93645;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid #E11D48;
+      background: linear-gradient(135deg, #FF3B5C, #E11D48);
       color: #ffffff;
       font-family: var(--font-mono);
       font-size: 10px;
@@ -1992,7 +1996,7 @@
     }
 
     .maya-btn:hover {
-      background: #a82835;
+      background: #C93645;
     }
 
     .maya-btn:active {
@@ -2000,20 +2004,20 @@
     }
 
     .maya-btn.ghost {
-      border-color: #EFA0A6;
-      background: #FCEBEC;
+      border-color: #F7D4DA;
+      background: #FFF5F6;
       color: #292929;
     }
 
     .maya-btn.ghost:hover {
-      background: #EFA0A6;
+      background: #FCEBEC;
     }
 
     #maya-drawer .sheet-row {
-      border-color: #EFA0A6;
-      background: #FCEBEC;
+      border-color: #F7D4DA;
+      background: #FFF8F9;
       padding: 9px 11px;
-      border-radius: 10px;
+      border-radius: 12px;
     }
 
     #maya-drawer .sheet-label {
@@ -2364,11 +2368,12 @@
 
     .top-pill-btn {
       height: 32px;
-      padding: 0 11px;
+      padding: 0 12px;
       border-radius: 999px;
-      border: 1px solid #EFA0A6;
-      background: #F5C8CB;
+      border: 1px solid #F7D4DA;
+      background: #FFFFFF;
       color: #292929;
+      box-shadow: 0 4px 14px rgba(225, 29, 72, .07);
       font-family: var(--font-mono);
       font-size: 9px;
       font-weight: 700;
@@ -3390,21 +3395,21 @@
           waveTop: '#EFA0A6',
           waveBot: '#C93645',
           palette: {
-            floorGlow: [235, 28, 18],
-            petalBase: [10, 2, 2],
-            petalLower: [24, 5, 5],
-            petalMid: [64, 10, 9],
-            petalUpper: [158, 22, 16],
-            petalTip: [242, 46, 30],
-            petalEdge: [4, 1, 1],
-            coreHot: [255, 214, 206],
-            coreUpper: [255, 76, 56],
-            coreMid: [224, 26, 18],
-            coreDeep: [112, 9, 6],
-            coreRim: [22, 2, 2],
-            dash: [255, 48, 30],
-            ringGold: [198, 34, 24],
-            ember: [255, 52, 34]
+            floorGlow: [244, 63, 94],
+            petalBase: [255, 214, 224],
+            petalLower: [255, 162, 182],
+            petalMid: [244, 72, 104],
+            petalUpper: [255, 128, 152],
+            petalTip: [255, 242, 245],
+            petalEdge: [201, 54, 69],
+            coreHot: [255, 255, 255],
+            coreUpper: [255, 168, 186],
+            coreMid: [244, 63, 94],
+            coreDeep: [190, 24, 60],
+            coreRim: [255, 228, 234],
+            dash: [255, 92, 120],
+            ringGold: [255, 212, 222],
+            ember: [255, 255, 255]
           }
         },
         listening: {
@@ -3445,21 +3450,21 @@
           waveTop: '#F5C8CB',
           waveBot: '#C93645',
           palette: {
-            floorGlow: [255, 42, 26],
-            petalBase: [12, 3, 3],
-            petalLower: [34, 6, 6],
-            petalMid: [88, 14, 12],
-            petalUpper: [192, 28, 20],
-            petalTip: [255, 68, 46],
-            petalEdge: [5, 1, 1],
-            coreHot: [255, 224, 216],
-            coreUpper: [255, 98, 74],
-            coreMid: [248, 36, 22],
-            coreDeep: [138, 12, 8],
-            coreRim: [28, 2, 2],
-            dash: [255, 62, 42],
-            ringGold: [224, 42, 28],
-            ember: [255, 66, 44]
+            floorGlow: [255, 59, 92],
+            petalBase: [255, 224, 232],
+            petalLower: [255, 168, 188],
+            petalMid: [255, 68, 102],
+            petalUpper: [255, 138, 162],
+            petalTip: [255, 248, 250],
+            petalEdge: [225, 29, 72],
+            coreHot: [255, 255, 255],
+            coreUpper: [255, 182, 198],
+            coreMid: [255, 59, 92],
+            coreDeep: [201, 32, 68],
+            coreRim: [255, 234, 238],
+            dash: [255, 108, 136],
+            ringGold: [255, 224, 232],
+            ember: [255, 255, 255]
           }
         },
         thinking: {
@@ -3500,21 +3505,21 @@
           waveTop: '#EFA0A6',
           waveBot: '#C93645',
           palette: {
-            floorGlow: [255, 52, 32],
-            petalBase: [14, 3, 3],
-            petalLower: [42, 7, 7],
-            petalMid: [104, 16, 13],
-            petalUpper: [212, 34, 24],
-            petalTip: [255, 84, 58],
-            petalEdge: [6, 1, 1],
-            coreHot: [255, 228, 220],
-            coreUpper: [255, 114, 86],
-            coreMid: [255, 44, 26],
-            coreDeep: [148, 14, 9],
-            coreRim: [30, 3, 3],
-            dash: [255, 78, 52],
-            ringGold: [236, 48, 34],
-            ember: [255, 76, 52]
+            floorGlow: [255, 72, 104],
+            petalBase: [255, 230, 236],
+            petalLower: [255, 178, 196],
+            petalMid: [255, 78, 112],
+            petalUpper: [255, 152, 174],
+            petalTip: [255, 250, 252],
+            petalEdge: [225, 29, 72],
+            coreHot: [255, 255, 255],
+            coreUpper: [255, 192, 206],
+            coreMid: [255, 72, 104],
+            coreDeep: [201, 32, 68],
+            coreRim: [255, 238, 242],
+            dash: [255, 122, 148],
+            ringGold: [255, 232, 238],
+            ember: [255, 255, 255]
           }
         },
         speaking: {
@@ -3555,21 +3560,21 @@
           waveTop: '#F5C8CB',
           waveBot: '#C93645',
           palette: {
-            floorGlow: [255, 45, 26],
-            petalBase: [12, 3, 3],
-            petalLower: [38, 7, 6],
-            petalMid: [96, 15, 12],
-            petalUpper: [204, 30, 20],
-            petalTip: [255, 76, 52],
-            petalEdge: [5, 1, 1],
-            coreHot: [255, 226, 218],
-            coreUpper: [255, 108, 80],
-            coreMid: [255, 40, 24],
-            coreDeep: [144, 13, 8],
-            coreRim: [26, 2, 2],
-            dash: [255, 72, 48],
-            ringGold: [232, 46, 32],
-            ember: [255, 70, 46]
+            floorGlow: [255, 59, 92],
+            petalBase: [255, 224, 232],
+            petalLower: [255, 168, 188],
+            petalMid: [255, 62, 98],
+            petalUpper: [255, 140, 164],
+            petalTip: [255, 248, 250],
+            petalEdge: [225, 29, 72],
+            coreHot: [255, 255, 255],
+            coreUpper: [255, 186, 202],
+            coreMid: [255, 59, 92],
+            coreDeep: [195, 28, 64],
+            coreRim: [255, 234, 238],
+            dash: [255, 112, 140],
+            ringGold: [255, 228, 236],
+            ember: [255, 255, 255]
           }
         },
         success: {
@@ -4404,13 +4409,13 @@
         rebuildRingSprites();
       }
 
-      // Full-Viewport Light Red Ambient Background Animation
+      // Full-Viewport Futuristic Light Red + Pearl White Ambient Background Animation
       function drawBackgroundScene(c, w, h, pal, time, cfg, listenLevel, speakLevel, beatFlash, tapImpulse) {
         c.setTransform(engine.dpr, 0, 0, engine.dpr, 0, 0);
         const bgGrad = c.createLinearGradient(0, 0, 0, h);
-        bgGrad.addColorStop(0, '#FCEBEC');
-        bgGrad.addColorStop(0.46, '#FAD8DC');
-        bgGrad.addColorStop(1, '#FCEBEC');
+        bgGrad.addColorStop(0, '#FFFFFF');
+        bgGrad.addColorStop(0.42, '#FCEBEC');
+        bgGrad.addColorStop(1, '#FFF6F7');
         c.fillStyle = bgGrad;
         c.fillRect(0, 0, w, h);
 
@@ -4419,16 +4424,16 @@
         const py = engine.parallaxY.value * 2.0;
         const centerX = w * 0.5 + px;
         const centerY = h * 0.36 + py;
-        const activeNodesLimit = w < 768 ? 14 : engine.bgNodes.length;
+        const activeNodesLimit = w < 768 ? 18 : engine.bgNodes.length;
 
         c.save();
 
-        // Soft warm crimson halo behind the central Orb
-        const neb1R = Math.max(w, h) * (0.44 + voiceEnergy * 0.10 + beatFlash * 0.04);
+        // Soft warm rose-pink halo behind the central Pearlescent Orb
+        const neb1R = Math.max(w, h) * (0.46 + voiceEnergy * 0.12 + beatFlash * 0.04);
         const ng1 = c.createRadialGradient(centerX, centerY, 0, centerX, centerY, neb1R);
-        ng1.addColorStop(0, `rgba(201, 54, 69, ${0.14 + voiceEnergy * 0.14 + tapImpulse * 0.08})`);
-        ng1.addColorStop(0.48, 'rgba(239, 160, 166, 0.12)');
-        ng1.addColorStop(1, 'rgba(252, 235, 236, 0)');
+        ng1.addColorStop(0, `rgba(255, 59, 92, ${0.13 + voiceEnergy * 0.14 + tapImpulse * 0.08})`);
+        ng1.addColorStop(0.48, 'rgba(255, 196, 208, 0.18)');
+        ng1.addColorStop(1, 'rgba(255, 255, 255, 0)');
         c.fillStyle = ng1;
         c.fillRect(0, 0, w, h);
 
@@ -4437,7 +4442,7 @@
         const ringShift = reducedMotion ? 0 : (time * (cfg.live ? 24 : 9) + engine.breathLevel * 12) % 92;
         for (let r = ringShift; r < maxBgR; r += 92) {
           const fade = Math.max(0, 1 - r / maxBgR);
-          c.strokeStyle = `rgba(201, 54, 69, ${(0.065 + voiceEnergy * 0.06) * fade})`;
+          c.strokeStyle = `rgba(225, 29, 72, ${(0.055 + voiceEnergy * 0.06) * fade})`;
           c.lineWidth = 1;
           c.beginPath();
           c.arc(centerX, centerY, r, 0, Math.PI * 2);
@@ -4445,15 +4450,18 @@
         }
 
         if (!reducedMotion && embersEnabled) {
-          const speedMul = cfg.id === 'thinking' ? 2.0 : cfg.live ? 1.3 : 0.7;
+          const speedMul = cfg.id === 'thinking' ? 2.1 : cfg.live ? 1.4 : 0.75;
           for (let i = 0; i < activeNodesLimit; i++) {
             const n = engine.bgNodes[i];
             const nx = ((n.x + n.vx * time * speedMul) % 1 + 1) % 1 * w + px * 0.4;
             const ny = ((n.y + n.vy * time * speedMul) % 1 + 1) % 1 * h + py * 0.4;
-            const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.2 + n.phase), 2);
-            c.fillStyle = `rgba(201, 54, 69, ${(0.12 + voiceEnergy * 0.18) * pulse})`;
+            const pulse = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.4 + n.phase), 2);
+            const isPearl = i % 3 === 0;
+            c.fillStyle = isPearl
+              ? `rgba(255, 255, 255, ${(0.55 + voiceEnergy * 0.25) * pulse})`
+              : `rgba(255, 59, 92, ${(0.18 + voiceEnergy * 0.22) * pulse})`;
             c.beginPath();
-            c.arc(nx, ny, n.size * (1 + voiceEnergy * 0.35), 0, Math.PI * 2);
+            c.arc(nx, ny, n.size * (1.1 + voiceEnergy * 0.45), 0, Math.PI * 2);
             c.fill();
           }
         }
@@ -6279,28 +6287,38 @@
         const cy = engine.cy + engine.parallaxY.value + microY;
         const R = engine.R;
 
-        // Crisp Ruby Jewel Sphere Backdrop so the 3D IRIS Reactor Orb pops beautifully on the Light Red stage
+        // Luminous Pearlescent Light-Red + White Glass Sphere Backdrop (matches futuristic reference orb)
         ctx.save();
-        const outerAura = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 1.24);
-        outerAura.addColorStop(0, 'rgba(201, 54, 69, 0.26)');
-        outerAura.addColorStop(0.65, 'rgba(239, 160, 166, 0.18)');
-        outerAura.addColorStop(1, 'rgba(252, 235, 236, 0)');
+        const outerAura = ctx.createRadialGradient(cx, cy, R * 0.65, cx, cy, R * 1.34);
+        outerAura.addColorStop(0, 'rgba(255, 59, 92, 0.26)');
+        outerAura.addColorStop(0.55, 'rgba(255, 190, 204, 0.24)');
+        outerAura.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = outerAura;
         ctx.beginPath();
-        ctx.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
+        ctx.arc(cx, cy, R * 1.34, 0, Math.PI * 2);
         ctx.fill();
 
-        const sphereGrad = ctx.createRadialGradient(cx - R * 0.22, cy - R * 0.24, R * 0.08, cx, cy, R * 1.01);
-        sphereGrad.addColorStop(0, '#5B131C');
-        sphereGrad.addColorStop(0.58, '#380910');
-        sphereGrad.addColorStop(0.88, '#230509');
-        sphereGrad.addColorStop(1, '#1A0306');
+        const sphereGrad = ctx.createRadialGradient(cx - R * 0.26, cy - R * 0.28, R * 0.06, cx, cy, R * 1.01);
+        sphereGrad.addColorStop(0, '#FFFFFF');
+        sphereGrad.addColorStop(0.32, '#FFDCE4');
+        sphereGrad.addColorStop(0.68, '#FF6884');
+        sphereGrad.addColorStop(0.92, '#D92648');
+        sphereGrad.addColorStop(1, '#A81834');
         ctx.fillStyle = sphereGrad;
         ctx.beginPath();
         ctx.arc(cx, cy, R * 1.01, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = cfg.live ? 'rgba(201, 54, 69, 0.88)' : 'rgba(239, 160, 166, 0.82)';
+        // Top-left glossy pearl specular highlight
+        const specGrad = ctx.createRadialGradient(cx - R * 0.32, cy - R * 0.34, 0, cx - R * 0.32, cy - R * 0.34, R * 0.55);
+        specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = specGrad;
+        ctx.beginPath();
+        ctx.arc(cx - R * 0.26, cy - R * 0.28, R * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = cfg.live ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.78)';
         ctx.lineWidth = cfg.live ? 2.4 : 1.8;
         ctx.beginPath();
         ctx.arc(cx, cy, R * 1.015, 0, Math.PI * 2);
