@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -262,7 +264,7 @@ private fun PrivacyPolicyStep(
     state: AuraNativeUiState,
     callbacks: AuraNativeUiCallbacks,
 ) {
-    var checked by remember { mutableStateOf(state.privacyAccepted) }
+    var checked by remember(state.privacyAccepted) { mutableStateOf(state.privacyAccepted) }
     var showError by remember { mutableStateOf(false) }
 
     AuraLightCard(title = "Step 3 of 5 · Privacy Policy (${state.privacyPolicyVersion})") {
@@ -312,6 +314,7 @@ private fun PrivacyPolicyStep(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileSetupStep(
     state: AuraNativeUiState,
@@ -336,7 +339,11 @@ private fun ProfileSetupStep(
         AuraTextField(value = aboutMe, onValueChange = { aboutMe = it }, label = "About Me (optional)")
 
         Text("Role", fontWeight = FontWeight.Bold, color = AuraLightRedTokens.Text, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             listOf("student", "developer", "creator", "other").forEach { item ->
                 val selected = role == item
                 OutlinedButton(
@@ -366,7 +373,10 @@ private fun ProfileSetupStep(
         }
 
         Text("Location Policy (Optional)", fontWeight = FontWeight.Bold, color = AuraLightRedTokens.Text, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             listOf("none", "approximate", "precise").forEach { mode ->
                 val selected = locationMode == mode
                 OutlinedButton(
@@ -414,7 +424,7 @@ private fun PermissionOnboardingStep(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AuraSettings15Screen(
     state: AuraNativeUiState,
@@ -525,13 +535,11 @@ private fun AuraSettings15Screen(
             // 5. Zoya 7 Conversation Modes
             AuraLightCard(title = "5. Zoya 7 Conversation Modes") {
                 Text("Active mode: ${state.zoyaMode.uppercase()}", color = AuraLightRedTokens.Text, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("normal", "dost", "professional", "study").forEach { m ->
-                        SecondaryAuraButton(m.uppercase()) { callbacks.onSelectZoyaMode(m) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("technical", "serious", "funny").forEach { m ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("normal", "dost", "professional", "study", "technical", "serious", "funny").forEach { m ->
                         SecondaryAuraButton(m.uppercase()) { callbacks.onSelectZoyaMode(m) }
                     }
                 }
@@ -540,7 +548,10 @@ private fun AuraSettings15Screen(
             // 6. Voice & Language
             AuraLightCard(title = "6. Voice & Language") {
                 Text("Voice: ${state.voiceName} · Language: ${state.language}", color = AuraLightRedTokens.Text, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     SecondaryAuraButton("Hinglish / Kore") { callbacks.onUpdateVoiceAndLang("Kore", "hinglish") }
                     SecondaryAuraButton("Urdu / Puck") { callbacks.onUpdateVoiceAndLang("Puck", "ur") }
                     SecondaryAuraButton("English / Charon") { callbacks.onUpdateVoiceAndLang("Charon", "en") }

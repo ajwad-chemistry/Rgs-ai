@@ -11,6 +11,29 @@ import { detectLanguage, type AuraLanguage } from './persona';
 
 export type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
 
+export type CanonicalVoiceState =
+  | 'IDLE'
+  | 'INITIALIZING'
+  | 'LISTENING'
+  | 'PROCESSING'
+  | 'RESPONDING'
+  | 'SPEAKING'
+  | 'INTERRUPTED'
+  | 'ERROR';
+
+export function toCanonicalVoiceState(state: VoiceState, opts: { interrupted?: boolean; initializing?: boolean; responding?: boolean } = {}): CanonicalVoiceState {
+  if (opts.interrupted) return 'INTERRUPTED';
+  if (opts.initializing) return 'INITIALIZING';
+  if (opts.responding) return 'RESPONDING';
+  switch (state) {
+    case 'listening': return 'LISTENING';
+    case 'thinking': return 'PROCESSING';
+    case 'speaking': return 'SPEAKING';
+    case 'error': return 'ERROR';
+    default: return 'IDLE';
+  }
+}
+
 export interface VoiceConfig {
   wakeWord: string;
   wakeWordRequiresConsent: boolean;

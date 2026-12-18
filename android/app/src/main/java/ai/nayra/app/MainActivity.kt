@@ -74,6 +74,8 @@ class MainActivity : AppCompatActivity() {
     private var oauthPopupDialog: Dialog? = null
     private var currentAppUrl: String = ""
     private var currentApiBase: String = ""
+    @Volatile
+    private var currentPageIsAssetOrigin: Boolean = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
@@ -220,6 +222,16 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(NativeBridge(), "NAYRA_NATIVE")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                currentPageIsAssetOrigin = url?.startsWith("https://$ASSET_HOST") == true
+                super.onPageStarted(view, url, favicon)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                currentPageIsAssetOrigin = url?.startsWith("https://$ASSET_HOST") == true
+                super.onPageFinished(view, url)
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest
@@ -383,9 +395,15 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshNativePermissionSnapshot()
         notifyPermissionsChanged()
-        if (intent?.action == AuraOverlayService.ACTION_AURA_VOICE_TAP) {
-            intent?.action = null
-            callJsHook("onNativeVoiceTap", "")
+        when (intent?.action) {
+            AuraOverlayService.ACTION_AURA_VOICE_TAP -> {
+                intent?.action = null
+                callJsHook("onNativeVoiceTap", "")
+            }
+            AuraOverlayService.ACTION_AURA_OPEN_CHAT -> {
+                intent?.action = null
+                callJsHook("onNativeOpenChat", "")
+            }
         }
     }
 
@@ -397,16 +415,24 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == AuraOverlayService.ACTION_AURA_VOICE_TAP) {
-            intent.action = null
-            callJsHook("onNativeVoiceTap", "")
+        when (intent.action) {
+            AuraOverlayService.ACTION_AURA_VOICE_TAP -> {
+                intent.action = null
+                callJsHook("onNativeVoiceTap", "")
+            }
+            AuraOverlayService.ACTION_AURA_OPEN_CHAT -> {
+                intent.action = null
+                callJsHook("onNativeOpenChat", "")
+            }
         }
     }
 
     private fun loadCurrentTarget() {
         if (isValidHttpsUrl(currentAppUrl)) {
+            currentPageIsAssetOrigin = currentAppUrl.startsWith("https://$ASSET_HOST")
             webView.loadUrl(currentAppUrl)
         } else {
+            currentPageIsAssetOrigin = true
             webView.loadUrl(LOCAL_URL)
         }
     }
@@ -456,8 +482,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun isAssetOrigin(): Boolean =
-        webView.url?.startsWith("https://$ASSET_HOST") == true
+    private fun isAssetOrigin(): Boolean = currentPageIsAssetOrigin
 
     private fun callJsHook(method: String, arg: String) {
         val safe = JSONObject.quote(arg)
@@ -971,6 +996,7 @@ class MainActivity : AppCompatActivity() {
                     openOverlaySettings()
                     return@runOnUiThread
                 }
+                prefs.edit().putBoolean("orb_enabled", true).apply()
                 runCatching { startService(Intent(this@MainActivity, AuraOverlayService::class.java)) }
                 notifyPermissionsChanged()
             }
@@ -980,6 +1006,7 @@ class MainActivity : AppCompatActivity() {
         fun stopFloatingOrb() {
             if (!isAssetOrigin()) return
             runOnUiThread {
+                prefs.edit().putBoolean("orb_enabled", false).apply()
                 runCatching { stopService(Intent(this@MainActivity, AuraOverlayService::class.java)) }
                 notifyPermissionsChanged()
             }
@@ -1074,7 +1101,12 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 requestVoiceAudioFocus()
                 try {
-                    tts?.language = resolveSpeechLocale(langCode)
+                    val requested = resolveSpeechLocale(langCode)
+                    val res = tts?.setLanguage(requested)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.setLanguage(Locale("en", "IN"))
+                        callJsHook("onVoiceStatus", "TTS FALLBACK · ${requested.toLanguageTag()} PACK MISSING")
+                    }
                 } catch (_: Exception) {
                 }
                 val id = "aura_${System.currentTimeMillis()}"
@@ -1138,7 +1170,7 @@ class MainActivity : AppCompatActivity() {
                                 override fun onEndOfSpeech() {}
 
                                 override fun onError(error: Int) {
-                                    abandonVoiceAudioFocus()
+                                    stopListeningInternal()
                                     val reason = when (error) {
                                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
                                         SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap orb or type"
@@ -1152,11 +1184,11 @@ class MainActivity : AppCompatActivity() {
                                 }
 
                                 override fun onResults(results: Bundle?) {
-                                    abandonVoiceAudioFocus()
                                     val matches = results?.getStringArrayList(
                                         SpeechRecognizer.RESULTS_RECOGNITION
                                     )
                                     val text = matches?.firstOrNull().orEmpty().trim()
+                                    stopListeningInternal()
                                     val nowMs = System.currentTimeMillis()
                                     if (text.isNotBlank()) {
                                         if (text.equals(lastRecognizedText, ignoreCase = true) && (nowMs - lastRecognizedAtMs) < 1800L) {

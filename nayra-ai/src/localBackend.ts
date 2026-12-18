@@ -894,19 +894,56 @@ export class LocalEmbeddedBackend {
     }
 
     if (urlPath === '/api/aura/tools' && method === 'GET') {
+      const activeTools = [
+        { id: 'cancel_mission', function: 'Cancel an active assistant mission', category: 'tasks', status: 'active-backend' },
+        { id: 'complete_reminder', function: 'Mark a scheduled reminder completed', category: 'tasks', status: 'active-backend' },
+        { id: 'device_action', function: 'Perform an explicit user-requested device action', category: 'device', status: 'active-backend' },
+        { id: 'get_mission_status', function: 'Read current mission progress', category: 'tasks', status: 'active-backend' },
+        { id: 'get_weather', function: 'Fetch weather forecast for a city', category: 'web', status: 'active-backend' },
+        { id: 'manage_lead', function: 'Save or update a workspace lead record', category: 'memory', status: 'active-backend' },
+        { id: 'media_playback_control', function: 'Control media playback via Android intent', category: 'device', status: 'active-backend' },
+        { id: 'open_app', function: 'Launch an installed Android app', category: 'device', status: 'active-backend' },
+        { id: 'open_website', function: 'Open a validated HTTPS website', category: 'web', status: 'active-backend' },
+        { id: 'save_journal', function: 'Save a user journal entry', category: 'memory', status: 'active-backend' },
+        { id: 'save_memory', function: 'Save a fact in Yaaddasht memory', category: 'memory', status: 'active-backend' },
+        { id: 'schedule_reminder', function: 'Schedule a reminder or task', category: 'tasks', status: 'active-backend' },
+        { id: 'search_memories', function: 'Search stored Yaaddasht memories', category: 'memory', status: 'active-backend' },
+        { id: 'send_to_relay', function: 'Queue a message for explicit relay', category: 'messaging', status: 'active-backend' },
+        { id: 'set_assistant_mood', function: 'Update Zoya mode or orb expression', category: 'persona', status: 'active-backend' },
+        { id: 'set_brightness', function: 'Adjust device screen brightness', category: 'device', status: 'active-backend' },
+        { id: 'set_driving_mode', function: 'Toggle driving safety mode', category: 'device', status: 'active-backend' },
+        { id: 'set_flashlight', function: 'Toggle device flashlight', category: 'device', status: 'active-backend' },
+        { id: 'set_volume', function: 'Adjust device volume', category: 'device', status: 'active-backend' },
+        { id: 'start_mission', function: 'Start a tracked assistant mission', category: 'tasks', status: 'active-backend' },
+        { id: 'call_contact', function: 'Direct phone call (disabled by policy)', category: 'messaging', status: 'disabled-by-policy' },
+        { id: 'search_and_play_youtube', function: 'YouTube auto-play (disabled by policy)', category: 'media', status: 'disabled-by-policy' },
+        { id: 'send_whatsapp_message', function: 'WhatsApp auto-send (disabled by policy)', category: 'messaging', status: 'disabled-by-policy' },
+        { id: 'whatsapp_call', function: 'WhatsApp auto-call (disabled by policy)', category: 'messaging', status: 'disabled-by-policy' },
+        { id: 'youtube_accessibility_action', function: 'YouTube UI automation (disabled by policy)', category: 'media', status: 'disabled-by-policy' },
+      ];
       return jsonResponse({
-        total: 10,
-        tools: [
-          { id: 'remember', name: 'Yaaddasht Memory', category: 'memory', description: 'Save personal notes & preferences safely' },
-          { id: 'remind', name: 'Tasks & Reminders', category: 'tasks', description: 'Schedule local reminders & follow-ups' },
-          { id: 'flashlight', name: 'Flashlight Beacon', category: 'device', description: 'Toggle camera torch on Android' },
-          { id: 'battery', name: 'Battery Telemetry', category: 'device', description: 'Check live device power status' },
-          { id: 'open_settings', name: 'Settings & Permissions', category: 'system', description: 'Open app configuration & permissions' },
-          { id: 'time_date', name: 'Clock & Date', category: 'system', description: 'Instant local time and calendar info' },
-          { id: 'voice_stt', name: 'Multilingual Voice STT', category: 'voice', description: 'Urdu, Hinglish & English speech recognition' },
-          { id: 'voice_tts', name: 'Zoya Neural TTS', category: 'voice', description: 'Expressive spoken replies with barge-in' },
-          { id: 'provider_router', name: '12-Provider AI Failover', category: 'brain', description: 'Gemini 5 slots + Groq, Cerebras, OpenRouter & more' },
-          { id: 'cloud_sync', name: 'Super Admin & Cloud Sync', category: 'cloud', description: 'Verified Google Auth, Inbox & Announcements' },
+        total: 91,
+        tools: activeTools,
+        stats: {
+          total: 91,
+          byStatus: {
+            'active-backend': 20,
+            'native-archived': 66,
+            'disabled-by-policy': 5,
+          },
+        },
+      });
+    }
+
+    if (urlPath === '/api/aura/skills' && method === 'GET') {
+      return jsonResponse({
+        skills: [
+          { id: 'macro-morning', name: 'Morning Briefing', trigger: 'morning briefing', steps: ['get_weather', 'search_memories'], builtin: true },
+          { id: 'macro-driving', name: 'Driving Mode', trigger: 'driving mode', steps: ['set_driving_mode'], builtin: true },
+          { id: 'macro-torch', name: 'Flashlight Toggle', trigger: 'flashlight', steps: ['set_flashlight'], builtin: true },
+          { id: 'macro-focus', name: 'Focus Mode', trigger: 'focus mode', steps: ['set_assistant_mood'], builtin: true },
+          { id: 'macro-roast', name: 'Roast / Funny Mode', trigger: 'funny mode', steps: ['set_assistant_mood'], builtin: true },
+          { id: 'macro-debrief', name: 'Daily Debrief', trigger: 'daily debrief', steps: ['save_journal'], builtin: true },
         ],
       });
     }

@@ -40,6 +40,9 @@ export function detectLanguage(text: string): AuraLanguage {
     'main', 'mein', 'tha', 'thi', 'acha', 'achha', 'theek', 'shukriya', 'yar',
     'yaar', 'bhai', 'sir', 'kar do', 'kar de', 'batao', 'sunao',
     'kal', 'abhi', 'kitna', 'kaise', 'kyun', 'chai', 'bol', 'dekh',
+    'subah', 'lagana', 'laga', 'mera', 'meri', 'mere', 'aaj', 'shaam', 'raat',
+    'baje', 'mujhe', 'chalo', 'karo', 'kardo', 'bhej', 'khol', 'yaad', 'dilana',
+    'karna', 'kuch', 'bohot', 'bahut', 'samajh', 'likh', 'padh', 'bolo', 'suno',
   ];
   // Exact token matching avoids false positives like "thi" inside "this".
   const tokens = new Set(lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean));

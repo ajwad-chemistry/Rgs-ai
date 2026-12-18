@@ -12,6 +12,22 @@ import {
   evaluateModerationAccess,
 } from './superAdminContract';
 import { LocalEmbeddedBackend, type StorageLike } from './localBackend';
+import {
+  createVoiceSession,
+  detectVoiceLanguage,
+  normalizeTranscript,
+  toCanonicalVoiceState,
+  transitionVoice,
+} from '../server/lib/aura/voice';
+import { auraBrain } from '../server/lib/aura/brain';
+import { auraToolRegistry } from '../server/lib/aura/tools';
+import {
+  cancelTask,
+  expireOverdueTasks,
+  scheduleTask,
+  toCanonicalTaskState,
+  updateTask,
+} from '../server/lib/aura/tasks';
 import { registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
 import {
   checkSupabaseModeration,
@@ -545,5 +561,79 @@ test('Master Repair: Per-UID storage isolation & embedded AURA endpoint parity',
   const taskStatus = await backend.handleRequest('/api/aura/tasks', { method: 'GET' });
   assert.equal(taskStatus.status, 200);
 });
+
+test('Phase 5: Canonical 8-state voice model & multilingual transcript preservation', () => {
+  assert.equal(toCanonicalVoiceState('idle'), 'IDLE');
+  assert.equal(toCanonicalVoiceState('idle', { initializing: true }), 'INITIALIZING');
+  assert.equal(toCanonicalVoiceState('listening'), 'LISTENING');
+  assert.equal(toCanonicalVoiceState('thinking'), 'PROCESSING');
+  assert.equal(toCanonicalVoiceState('thinking', { responding: true }), 'RESPONDING');
+  assert.equal(toCanonicalVoiceState('speaking'), 'SPEAKING');
+  assert.equal(toCanonicalVoiceState('speaking', { interrupted: true }), 'INTERRUPTED');
+  assert.equal(toCanonicalVoiceState('error'), 'ERROR');
+
+  // Multilingual detection without destructive transliteration
+  assert.equal(detectVoiceLanguage('میرا ٹاسک یاد دلانا').locale, 'ur-PK');
+  assert.equal(detectVoiceLanguage('kal subah alarm lagana please').locale, 'en-PK');
+  assert.equal(detectVoiceLanguage('Open the schedule dashboard').locale, 'en-US');
+  assert.equal(normalizeTranscript('میرا   ٹاسک  123!'), 'میرا ٹاسک 123');
+
+  let session = createVoiceSession(1000);
+  session = transitionVoice(session, 'start_listening', { now: 1010 });
+  assert.equal(toCanonicalVoiceState(session.state), 'LISTENING');
+  session = transitionVoice(session, 'start_speaking', { now: 1020 });
+  assert.equal(toCanonicalVoiceState(session.state), 'SPEAKING');
+  session = transitionVoice(session, 'barge_in', { transcript: 'Zoya stop', confidence: 0.9, now: 1030 });
+  assert.equal(session.interruptions, 1);
+  assert.equal(toCanonicalVoiceState(session.state), 'LISTENING');
+});
+
+test('Phase 6: Brain scoring, partial completion, missing params, 12-state tasks & honest local tools', async () => {
+  auraToolRegistry.clearExecutors();
+  auraToolRegistry.registerExecutor('open_website', () => ({ ok: true, result: 'opened' }));
+  auraToolRegistry.registerExecutor('get_weather', () => ({ ok: false, error: 'network unavailable' }));
+  auraToolRegistry.registerExecutor('send_to_relay', () => ({ ok: true, result: 'sent' }));
+  auraBrain.reset();
+
+  // Weighted tool selection picks open_website over open_app for URLs
+  const webPlan = auraBrain.create('open https://example.com', 'p6-web', 2000);
+  assert.equal(webPlan.steps[0].toolId, 'open_website');
+
+  // Missing parameter detection refuses to guess
+  const missingPlan = auraBrain.create('send relay', 'p6-missing', 2000);
+  assert.equal(missingPlan.state, 'awaiting_input');
+  const blocked = await auraBrain.run(missingPlan.id, { actor: 'u1' });
+  assert.match(blocked.error || '', /Missing required parameter/);
+
+  // Multi-step partial completion reports partially_completed instead of success
+  const partialPlan = auraBrain.create('open https://example.com then weather in Lahore', 'p6-partial', 2000);
+  const partialDone = await auraBrain.run(partialPlan.id, { actor: 'u1' });
+  assert.equal(partialDone.state, 'partially_completed');
+  assert.equal(partialDone.steps[0].status, 'completed');
+  assert.equal(partialDone.steps[1].status, 'failed');
+  assert.ok(typeof partialDone.steps[0].durationMs === 'number');
+
+  // 12-state task model + expiry + terminal transition guard
+  const tRes = scheduleTask([], { id: 'tk-1', title: 'Old task', runAt: 1000 }, 1000);
+  assert.equal(toCanonicalTaskState(tRes.task!), 'SCHEDULED');
+  const expired = expireOverdueTasks(tRes.tasks, 1000 + 8 * 86_400_000);
+  assert.equal(toCanonicalTaskState(expired[0]), 'EXPIRED');
+  assert.ok(cancelTask(expired, 'tk-1').error);
+  assert.ok(updateTask(expired, 'tk-1', { title: 'Edit' }).error);
+
+  // LocalEmbeddedBackend /api/aura/tools reports accurate 91 catalog stats (20 active / 66 archived / 5 disabled)
+  const storage = createMemoryStorage();
+  const backend = new LocalEmbeddedBackend({ storage, fetchImpl: async () => new Response('{}', { status: 200 }) });
+  const toolsResp = await backend.handleRequest('/api/aura/tools', { method: 'GET' });
+  const toolsJson = await toolsResp.json();
+  assert.equal(toolsJson.stats.total, 91);
+  assert.equal(toolsJson.stats.byStatus['active-backend'], 20);
+  assert.equal(toolsJson.stats.byStatus['native-archived'], 66);
+  assert.equal(toolsJson.stats.byStatus['disabled-by-policy'], 5);
+  const skillsResp = await backend.handleRequest('/api/aura/skills', { method: 'GET' });
+  assert.equal(skillsResp.status, 200);
+});
+
+
 
 

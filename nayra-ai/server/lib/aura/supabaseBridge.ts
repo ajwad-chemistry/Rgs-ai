@@ -223,7 +223,10 @@ export async function syncFirebaseActorToSupabase(
 
   let profile = await findProfileByFirebaseUid(cfg, actor.uid, fetchImpl);
   if (!profile && actor.email) {
-    profile = await findProfileByEmail(cfg, actor.email, fetchImpl);
+    const byEmail = await findProfileByEmail(cfg, actor.email, fetchImpl);
+    if (byEmail && (!byEmail.firebase_uid || String(byEmail.firebase_uid) === actor.uid)) {
+      profile = byEmail;
+    }
   }
   if (!profile && actor.email) {
     const newSupabaseUid = await createSupabaseAuthUserForFirebase(

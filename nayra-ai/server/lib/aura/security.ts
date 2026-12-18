@@ -85,11 +85,18 @@ export function validateExternalUrl(raw: string): { allowed: boolean; reason: st
   let parsed: URL;
   try { parsed = new URL(String(raw || '')); } catch { return { allowed: false, reason: 'Invalid URL.' }; }
   if (parsed.protocol !== 'https:') return { allowed: false, reason: 'Only HTTPS URLs are allowed.' };
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '127.0.0.1' || host === '::1') {
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '0.0.0.0' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '0:0:0:0:0:0:0:1'
+  ) {
     return { allowed: false, reason: 'Loopback hosts are not allowed for external calls.' };
   }
-  if (/^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\./.test(host)) {
+  if (/^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe[89ab][0-9a-f]:|^::ffff:/i.test(host)) {
     return { allowed: false, reason: 'Private network hosts are not allowed for external calls.' };
   }
   return { allowed: true, reason: 'HTTPS external URL accepted.', url: parsed.toString() };
@@ -100,10 +107,21 @@ export interface RateLimitDecision { allowed: boolean; remaining: number; retryA
 /** Simple, bounded, in-memory sliding-window limiter. */
 export class AuraRateLimiter {
   private readonly hits = new Map<string, number[]>();
+  private readonly maxKeys = 5000;
   constructor(private readonly limit = AURA_CONFIG.security.rateLimitPerMinute, private readonly windowMs = 60_000) {}
 
   check(key: string, now = Date.now()): RateLimitDecision {
     const clean = key.trim().slice(0, 120) || 'anonymous';
+    if (!this.hits.has(clean) && this.hits.size >= this.maxKeys) {
+      for (const [k, stamps] of this.hits.entries()) {
+        if (!stamps.some((t) => now - t < this.windowMs)) this.hits.delete(k);
+        if (this.hits.size < this.maxKeys) break;
+      }
+      if (this.hits.size >= this.maxKeys) {
+        const oldestKey = this.hits.keys().next().value;
+        if (oldestKey !== undefined) this.hits.delete(oldestKey);
+      }
+    }
     const recent = (this.hits.get(clean) ?? []).filter((t) => now - t < this.windowMs);
     if (recent.length >= this.limit) {
       this.hits.set(clean, recent);

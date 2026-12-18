@@ -6526,6 +6526,8 @@
 
       const voiceCtrl = {
         active: false,
+        phase: 'IDLE',
+        inFlight: false,
         recognition: null,
         mediaRecorder: null,
         audioChunks: [],
@@ -6535,11 +6537,16 @@
         recordTimer: 0,
         nativeListenTimer: 0,
         pendingTtsTimer: 0,
+        setPhase(nextPhase) {
+          this.phase = nextPhase;
+        },
         onNativeVoiceResult(text) {
           clearTimeout(this.nativeListenTimer);
+          if (!this.active && currentState !== 'listening') return;
           const clean = String(text || '').trim();
           if (!clean) {
             this.active = false;
+            this.setPhase('IDLE');
             setState('idle');
             return;
           }
@@ -6553,6 +6560,7 @@
             if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.isLiveVoiceActive && window.NAYRA_CLOUD.isLiveVoiceActive()) {
               window.NAYRA_CLOUD.stopLiveVoice();
               this.active = false;
+              this.setPhase('IDLE');
               setState('idle');
               return;
             }
@@ -6561,12 +6569,14 @@
           }
           this.cancelAll(true);
           this.active = true;
+          this.setPhase('INITIALIZING');
           this.lastTranscript = '';
-          setState('listening');
 
           // Android WebView has no Web SpeechRecognition API: use the native Android SpeechRecognizer bridge.
           if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.startListeningWithLang || window.NAYRA_NATIVE.startListening)) {
             try {
+              this.setPhase('LISTENING');
+              setState('listening');
               setTicker('ZOYA LISTENING · SPEAK NOW');
               clearTimeout(this.nativeListenTimer);
               this.nativeListenTimer = window.setTimeout(() => {
@@ -6626,10 +6636,19 @@
           }
 
           const stream = await audioCtrl.startMic();
-          if (!this.active || currentState !== 'listening') {
+          if (!this.active || (this.phase !== 'INITIALIZING' && currentState !== 'listening')) {
             audioCtrl.stopMic();
             return;
           }
+          if (!stream) {
+            this.active = false;
+            this.setPhase('ERROR');
+            setState('idle');
+            setTicker('MIC PERMISSION DENIED · TYPE IN CHAT');
+            return;
+          }
+          this.setPhase('LISTENING');
+          setState('listening');
 
           const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
           if (SpeechRec) {
@@ -6696,9 +6715,11 @@
           if (stream && typeof MediaRecorder !== 'undefined') {
             this.startRecorderFallback(stream);
           } else {
-            setTicker(stream
-              ? 'MIC REACTIVE · TYPE PROMPT IN LOG'
-              : 'MIC BLOCKED · TYPE PROMPT IN LOG');
+            audioCtrl.stopMic();
+            this.active = false;
+            this.setPhase('ERROR');
+            setState('idle');
+            setTicker('NO SPEECH ENGINE IN BROWSER · TYPE IN CHAT');
           }
         },
         startRecorderFallback(stream) {
@@ -6811,10 +6832,18 @@
           const clean = (userText || '').trim();
           if (!clean) {
             this.active = false;
+            this.setPhase('IDLE');
             setState('idle');
             return;
           }
+          if (this.inFlight) {
+            if (this.abortCtrl) {
+              try { this.abortCtrl.abort(); } catch (_) {}
+            }
+          }
+          this.inFlight = true;
           this.active = true;
+          this.setPhase('PROCESSING');
           this.cleanupCapture();
           appendChatMessage('user', clean, false);
           showChatTyping(true);
@@ -6857,10 +6886,15 @@
 
             syncPromptPendingState(false);
             showChatTyping(false);
+            this.setPhase('RESPONDING');
             appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName, Date.now());
             if (typeof convCtrl !== 'undefined') convCtrl.refresh();
 
-            if (!this.active) return;
+            if (!this.active) {
+              this.inFlight = false;
+              return;
+            }
+            this.setPhase('SPEAKING');
             setState('speaking');
             setTicker(reply.toUpperCase());
 
@@ -6891,12 +6925,15 @@
 
             if (this.active && currentState === 'speaking') {
               this.active = false;
+              this.setPhase('IDLE');
               setState('idle');
             }
+            this.inFlight = false;
             if (mayaCtrl.state.profile.wakeWordEnabled && !this.active) {
               wakeCtrl.scheduleRestart(500);
             }
           } catch (err) {
+            this.inFlight = false;
             syncPromptPendingState(false);
             showChatTyping(false);
             if (err && err.name === 'AbortError') {
@@ -6973,8 +7010,10 @@
           });
         },
         handleError(msg, retryPrompt) {
+          this.inFlight = false;
           syncPromptPendingState(false);
           this.active = false;
+          this.setPhase('ERROR');
           this.cleanupCapture();
           audioCtrl.stopPlayback();
           showChatTyping(false);
@@ -6991,7 +7030,9 @@
           clearTimeout(this.nativeListenTimer);
           this.resolvePendingTts();
           syncPromptPendingState(false);
+          this.inFlight = false;
           this.active = false;
+          this.setPhase(keepState ? 'INTERRUPTED' : 'IDLE');
           showChatTyping(false);
           if (this.abortCtrl) {
             try { this.abortCtrl.abort(); } catch (_) {}
@@ -7036,6 +7077,10 @@
           soundEngine.unlock();
           if (!voiceCtrl.active) voiceCtrl.startListening();
         },
+        onNativeOpenChat: function () {
+          soundEngine.unlock();
+          openChatDrawer();
+        },
         onTtsStart: function () {
           engine.speakPulse = 1.0;
           if (currentState !== 'speaking') setState('speaking');
@@ -7053,7 +7098,11 @@
           if (typeof triggerGoogleSignIn === 'function') triggerGoogleSignIn();
         },
         onNativeRetryUid: function () {
-          if (mayaCtrl && mayaCtrl.refresh) mayaCtrl.refresh();
+          if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.retryUidProvisioning) {
+            window.NAYRA_CLOUD.retryUidProvisioning();
+          } else if (mayaCtrl && mayaCtrl.refresh) {
+            mayaCtrl.refresh();
+          }
         },
         onNativeSignOut: function () {
           if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.signOut) window.NAYRA_CLOUD.signOut();
@@ -7880,12 +7929,13 @@
           if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.syncOnboardingState === 'function') {
             try {
               const info = window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUserInfo ? window.NAYRA_CLOUD.getUserInfo() : {};
+              const uidSnap = window.NAYRA_CLOUD && window.NAYRA_CLOUD.getUidProvisioningState ? window.NAYRA_CLOUD.getUidProvisioningState() : null;
               window.NAYRA_NATIVE.syncOnboardingState(JSON.stringify({
                 signedIn: Boolean(info && info.signedIn),
                 email: info && info.email ? info.email : '',
                 displayName: info && info.displayName ? info.displayName : '',
-                auraUid: p.auraUid || (info && info.uid) || '',
-                privacyAccepted: Boolean(p.privacyConsentAt),
+                auraUid: p.auraUid || (uidSnap && uidSnap.auraUid) || '',
+                privacyAccepted: Boolean(p.privacyPolicyAccepted === true && p.privacyPolicyVersion === '2026.12.1'),
                 bossName: p.bossName || 'Boss',
                 age: p.age ?? null,
                 aboutMe: p.aboutMe || '',
@@ -9058,19 +9108,28 @@
             if (r.ok) {
               const td = await r.json();
               const list = Array.isArray(td.tools) ? td.tools : [];
-              toolsCount.textContent = `${td.total || list.length} capabilities available`;
+              const totalCount = (td.stats && td.stats.total) || td.total || list.length;
+              const activeCount = (td.stats && td.stats.byStatus && td.stats.byStatus['active-backend']) || list.filter((x) => x.status === 'active-backend').length;
+              toolsCount.textContent = `${activeCount} active backend · ${totalCount} cataloged (archived/policy-disabled not executed)`;
               toolsList.replaceChildren();
-              list.slice(0, 12).forEach((tool) => {
+              list.slice(0, 20).forEach((tool) => {
                 const row = document.createElement('div');
                 row.className = 'perm-row';
                 const meta = document.createElement('div');
                 meta.className = 'perm-meta';
                 const t = document.createElement('div');
                 t.className = 'perm-title';
-                t.textContent = tool.name || tool.id;
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = tool.name || tool.id;
+                const badge = document.createElement('span');
+                const isActive = !tool.status || tool.status === 'active-backend';
+                badge.className = 'status-badge ' + (isActive ? 'ok' : 'warn');
+                badge.textContent = tool.status === 'disabled-by-policy' ? 'DISABLED' : (tool.status === 'native-archived' ? 'ARCHIVED' : 'ACTIVE');
+                t.appendChild(nameSpan);
+                t.appendChild(badge);
                 const d = document.createElement('div');
                 d.className = 'perm-desc';
-                d.textContent = tool.description || tool.category || '';
+                d.textContent = tool.description || tool.function || tool.category || '';
                 meta.appendChild(t);
                 meta.appendChild(d);
                 row.appendChild(meta);

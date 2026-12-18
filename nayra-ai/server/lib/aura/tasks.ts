@@ -11,7 +11,44 @@
 import { AURA_LIMITS } from './config';
 
 export type AuraTaskKind = 'reminder' | 'alarm' | 'mission' | 'tool' | 'silent';
-export type AuraTaskStatus = 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type AuraTaskStatus = 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled' | 'expired';
+
+export type CanonicalTaskState =
+  | 'CREATED'
+  | 'WAITING_FOR_AUTHORIZATION'
+  | 'SCHEDULED'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'WAITING_FOR_INPUT'
+  | 'WAITING_FOR_CONFIRMATION'
+  | 'PARTIALLY_COMPLETED'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export function toCanonicalTaskState(task: AuraTask): CanonicalTaskState {
+  switch (task.status) {
+    case 'running': return 'RUNNING';
+    case 'completed': return 'COMPLETED';
+    case 'failed': return 'FAILED';
+    case 'cancelled': return 'CANCELLED';
+    case 'expired': return 'EXPIRED';
+    case 'scheduled':
+    default:
+      if (task.silent && !task.authorized) return 'WAITING_FOR_AUTHORIZATION';
+      return 'SCHEDULED';
+  }
+}
+
+export function expireOverdueTasks(tasks: AuraTask[], now = Date.now(), graceMs = 7 * 86_400_000): AuraTask[] {
+  return tasks.map((t) => {
+    if (t.status === 'scheduled' && t.recurrence.type === 'once' && t.runAt + graceMs < now) {
+      return pushHistory({ ...t, status: 'expired', updatedAt: now }, 'expired', 'missed overdue window', now);
+    }
+    return t;
+  });
+}
 
 export interface AuraRecurrence {
   type: 'once' | 'interval' | 'daily' | 'weekly';
@@ -149,7 +186,9 @@ export function cancelTask(
 ): { tasks: AuraTask[]; task?: AuraTask; error?: string } {
   const target = tasks.find((t) => t.id === id);
   if (!target) return { tasks, error: 'Task not found.' };
-  if (target.status === 'completed') return { tasks, error: 'Completed tasks cannot be cancelled.' };
+  if (['completed', 'cancelled', 'expired'].includes(target.status)) {
+    return { tasks, error: `${target.status} tasks cannot be cancelled.` };
+  }
   let updated: AuraTask = { ...target, status: 'cancelled', updatedAt: now };
   updated = pushHistory(updated, 'cancelled', undefined, now);
   return { tasks: tasks.map((t) => (t.id === id ? updated : t)), task: updated };
@@ -163,7 +202,9 @@ export function updateTask(
 ): { tasks: AuraTask[]; task?: AuraTask; error?: string } {
   const target = tasks.find((t) => t.id === id);
   if (!target) return { tasks, error: 'Task not found.' };
-  if (['running', 'completed'].includes(target.status)) return { tasks, error: 'Running or completed tasks cannot be edited.' };
+  if (['running', 'completed', 'cancelled', 'expired'].includes(target.status)) {
+    return { tasks, error: 'Running or terminal tasks cannot be edited.' };
+  }
   const next: AuraTask = {
     ...target,
     ...(patch.title !== undefined ? { title: String(patch.title).trim().slice(0, 140) } : {}),

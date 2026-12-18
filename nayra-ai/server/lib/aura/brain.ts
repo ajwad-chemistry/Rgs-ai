@@ -15,17 +15,29 @@ import { auraAudit } from './audit';
 import { auraToolRegistry, type ToolResult } from './tools';
 
 export type BrainIntent = 'question' | 'tool' | 'multi_step' | 'memory' | 'task' | 'study' | 'unknown';
-export type BrainState = 'planning' | 'awaiting_confirmation' | 'executing' | 'verifying' | 'recovering' | 'completed' | 'failed' | 'cancelled';
+export type BrainState =
+  | 'planning'
+  | 'awaiting_input'
+  | 'awaiting_confirmation'
+  | 'executing'
+  | 'verifying'
+  | 'recovering'
+  | 'partially_completed'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
 
 export interface BrainStep {
   id: string;
   description: string;
   toolId?: string;
   args: Record<string, unknown>;
+  missingParams?: string[];
   status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
   result?: string;
   error?: string;
   attempts: number;
+  durationMs?: number;
   requiresConfirmation: boolean;
 }
 
@@ -58,6 +70,28 @@ export function detectIntent(text: string): BrainIntent {
   return 'question';
 }
 
+function scoreToolMatch(toolId: string, lowerText: string): number {
+  const tokens = toolId.split('_').filter((w) => w.length > 3);
+  let score = 0;
+  for (const w of tokens) {
+    if (lowerText.includes(w)) score += w.length;
+  }
+  if (toolId === 'open_website' && /(https?:\/\/|website|\.com|\.org|\.net|browser|url)/i.test(lowerText)) {
+    score += 20;
+  }
+  if (toolId === 'open_app' && /\b(app|application)\b/i.test(lowerText) && !/website|https?:\/\//i.test(lowerText)) {
+    score += 12;
+  }
+  return score;
+}
+
+function detectMissingParams(toolId: string, text: string): string[] {
+  if (toolId === 'send_to_relay' && !/\b(to|recipient|message|body)\b|:/i.test(text)) {
+    return ['recipient_or_message'];
+  }
+  return [];
+}
+
 /** Deterministic goal decomposition; never invents a tool that is not registered. */
 export function createPlan(
   goal: string,
@@ -71,25 +105,35 @@ export function createPlan(
   const activeTools = auraToolRegistry.list({ status: 'active-backend' });
   const steps: BrainStep[] = parts.map((part, index) => {
     const lower = part.toLowerCase();
-    const matched = activeTools.find((tool) => {
-      const words = tool.id.split('_');
-      return words.some((w) => w.length > 3 && lower.includes(w));
-    });
+    let matched: (typeof activeTools)[number] | undefined;
+    let bestScore = 0;
+    for (const candidate of activeTools) {
+      const score = scoreToolMatch(candidate.id, lower);
+      if (score > bestScore) {
+        bestScore = score;
+        matched = candidate;
+      }
+    }
     const tool = matched && !matched.security.requiresConfirmation ? matched : undefined;
+    const missingParams = tool ? detectMissingParams(tool.id, part) : [];
     return {
       id: `${id}-s${index + 1}`,
       description: part.slice(0, 200),
       ...(tool ? { toolId: tool.id } : {}),
       args: tool ? extractArgs(tool.id, part) : {},
+      ...(missingParams.length ? { missingParams } : {}),
       status: 'pending' as const,
       attempts: 0,
       requiresConfirmation: matched?.security.requiresConfirmation ?? false,
     };
   });
+  const needsInput = steps.some((s) => Array.isArray(s.missingParams) && s.missingParams.length > 0);
+  const needsConfirm = steps.some((s) => s.requiresConfirmation);
   return {
-    id, goal: goal.slice(0, 500), intent, state: 'planning', steps,
+    id, goal: goal.slice(0, 500), intent,
+    state: needsConfirm ? 'awaiting_confirmation' : needsInput ? 'awaiting_input' : 'planning',
+    steps,
     createdAt: now, updatedAt: now, currentStep: 0,
-    ...(steps.some((s) => s.requiresConfirmation) ? { state: 'awaiting_confirmation' as const } : {}),
   };
 }
 
@@ -136,6 +180,10 @@ class AuraBrain {
 
   create(goal: string, id: string, now = Date.now()): BrainPlan {
     const plan = createPlan(goal, id, now);
+    if (this.plans.size >= 200) {
+      const oldest = this.plans.keys().next().value;
+      if (oldest) this.plans.delete(oldest);
+    }
     this.plans.set(plan.id, plan);
     auraAudit.record({ actor: 'brain', action: 'brain.plan', source: 'brain', target: plan.id, detail: `${plan.steps.length} steps / ${plan.intent}` });
     return plan;
@@ -169,6 +217,11 @@ class AuraBrain {
     const plan = this.plans.get(id);
     if (!plan) throw new Error('Plan not found.');
     if (plan.state === 'completed' || plan.state === 'cancelled') return plan;
+    if (plan.state === 'awaiting_input') {
+      const missing = plan.steps.flatMap((s) => s.missingParams || []);
+      plan.error = `Missing required parameter(s): ${missing.join(', ')}. Please provide them instead of guessing.`;
+      return plan;
+    }
     if (plan.state === 'awaiting_confirmation' && opts.confirmed !== true) {
       plan.error = 'Explicit confirmation is required for this consequential plan.';
       auraAudit.record({ actor: opts.actor, action: 'brain.run', source: 'brain', outcome: 'denied', target: id });
@@ -183,7 +236,8 @@ class AuraBrain {
 
     for (let i = plan.currentStep; i < plan.steps.length; i++) {
       if (opts.signal?.aborted || Date.now() > deadline) {
-        plan.state = 'failed';
+        const anyCompleted = plan.steps.some((s) => s.status === 'completed');
+        plan.state = opts.signal?.aborted ? (anyCompleted ? 'partially_completed' : 'failed') : (anyCompleted ? 'partially_completed' : 'failed');
         plan.error = opts.signal?.aborted ? 'Plan cancelled by signal.' : 'Plan exceeded its wall-clock budget.';
         break;
       }
@@ -191,7 +245,8 @@ class AuraBrain {
       plan.currentStep = i;
       step.status = 'running';
       step.attempts += 1;
-      plan.updatedAt = Date.now();
+      const stepStart = Date.now();
+      plan.updatedAt = stepStart;
 
       let outcome: { ok: boolean; result?: string; error?: string; retryable?: boolean };
       if (step.toolId) {
@@ -203,6 +258,7 @@ class AuraBrain {
       } else {
         outcome = await reasoner(step.description, compressPlan(plan));
       }
+      step.durationMs = Math.max(0, Date.now() - stepStart);
       if (!outcome || typeof outcome.ok !== 'boolean') outcome = { ok: false, error: 'Step returned no verification result.' };
 
       if (outcome.ok) {
@@ -214,7 +270,7 @@ class AuraBrain {
         continue;
       }
 
-      // Bounded recovery: one retry, then fail with an actionable suggestion.
+      // Bounded recovery: one retry, then fail or mark partially_completed.
       plan.state = 'recovering';
       const retryable = outcome.retryable === true && step.attempts <= 1;
       if (retryable) {
@@ -226,7 +282,8 @@ class AuraBrain {
       }
       step.status = 'failed';
       step.error = String(outcome.error || 'Step failed without a reason.').slice(0, 300);
-      plan.state = 'failed';
+      const anyDone = plan.steps.some((s) => s.status === 'completed');
+      plan.state = plan.steps.length > 1 && anyDone ? 'partially_completed' : 'failed';
       plan.error = `Step ${i + 1} failed: ${step.error}`;
       plan.recoverySuggestion = step.toolId
         ? 'Check the tool arguments, backend connectivity and provider configuration, then retry the plan.'
@@ -239,7 +296,7 @@ class AuraBrain {
       plan.state = plan.steps.every((s) => s.status === 'completed') ? 'completed' : 'failed';
       if (plan.state === 'failed' && !plan.error) plan.error = 'Plan ended without all steps verified.';
     }
-    if (['completed', 'failed', 'cancelled'].includes(plan.state)) plan.finishedAt = Date.now();
+    if (['completed', 'partially_completed', 'failed', 'cancelled'].includes(plan.state)) plan.finishedAt = Date.now();
     plan.updatedAt = Date.now();
     auraAudit.record({ actor: opts.actor, action: 'brain.run', source: 'brain', target: id, outcome: plan.state === 'completed' ? 'ok' : 'error', detail: plan.state });
     return plan;
