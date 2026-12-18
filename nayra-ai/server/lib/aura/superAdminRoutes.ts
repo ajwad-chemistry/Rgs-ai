@@ -8,6 +8,7 @@ import type { VerifiedActor } from '../authAndBridge';
 import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
+  generateTrustedAuraUid,
   persistSupabaseAnnouncement,
   persistSupabaseMessage,
   persistSupabaseModeration,
@@ -220,7 +221,7 @@ export async function incrementUserUsageCounter(
 
 export function registerSuperAdminRoutes(
   app: Express,
-  ctx?: { store?: Record<string, any> },
+  ctx?: { store?: Record<string, any>; saveStore?: () => void },
 ): void {
   app.get('/admin/health', (_req: Request, res: Response) => {
     res.json({
@@ -402,9 +403,12 @@ export function registerSuperAdminRoutes(
     if (!actor || !actor.uid || actor.authMode === 'local_preview') {
       res.json({
         synced: false,
+        uidProvisioningStatus: 'unauthenticated',
+        auraUid: null,
         freeProductPolicy: true,
         profile: {
           firebaseUid: actor?.uid || 'local-preview',
+          auraUid: null,
           status: 'active',
           source: 'local',
         },
@@ -420,10 +424,25 @@ export function registerSuperAdminRoutes(
       }),
       checkCombinedServerModeration(actor.uid),
     ]);
+    // Trusted backend immutable AURA UID provisioning: never trust client-supplied auraUid.
+    const existingStoreUid =
+      typeof ctx?.store?.profile?.auraUid === 'string' && /^AURA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(ctx.store.profile.auraUid)
+        ? ctx.store.profile.auraUid
+        : null;
+    const issuedAuraUid = syncedProfile.auraUid || existingStoreUid || generateTrustedAuraUid();
+    if (ctx?.store?.profile && !ctx.store.profile.auraUid) {
+      ctx.store.profile.auraUid = issuedAuraUid;
+      ctx.saveStore?.();
+    }
     res.json({
       synced: true,
+      uidProvisioningStatus: 'verified',
+      auraUid: issuedAuraUid,
       freeProductPolicy: true,
-      profile: syncedProfile,
+      profile: {
+        ...syncedProfile,
+        auraUid: issuedAuraUid,
+      },
       moderation,
     });
   });

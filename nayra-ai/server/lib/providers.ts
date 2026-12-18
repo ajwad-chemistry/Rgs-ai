@@ -40,7 +40,7 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     allowedHost: 'generativelanguage.googleapis.com',
     style: 'openai',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-2.5-flash',
     keyUrl: 'https://aistudio.google.com/apikey',
     envVar: 'GEMINI_API_KEY',
     isFree: true,

@@ -7,6 +7,7 @@
  * Firebase Auth UID via `public.profiles.firebase_uid`.
  */
 
+import crypto from 'node:crypto';
 import type { VerifiedActor } from '../authAndBridge';
 
 export interface SupabaseBridgeConfig {
@@ -14,9 +15,21 @@ export interface SupabaseBridgeConfig {
   serviceRoleKey: string;
 }
 
+const AURA_UID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateTrustedAuraUid(): string {
+  const bytes = crypto.randomBytes(8);
+  let chars = '';
+  for (let i = 0; i < 8; i++) {
+    chars += AURA_UID_ALPHABET[bytes[i] % AURA_UID_ALPHABET.length];
+  }
+  return `AURA-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
+}
+
 export interface SyncedProfileRecord {
   supabaseUid: string | null;
   firebaseUid: string;
+  auraUid?: string | null;
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
@@ -26,6 +39,15 @@ export interface SyncedProfileRecord {
   suspendExpiresAt: string | null;
   aiUsageCount: number;
   toolExecutionCount: number;
+  age?: number | null;
+  aboutMe?: string | null;
+  userRole?: string | null;
+  shareProfileWithAi?: boolean;
+  privacyPolicyVersion?: string | null;
+  privacyConsentAt?: string | null;
+  locationMode?: 'none' | 'approximate' | 'precise';
+  enabledPersonalities?: Record<string, boolean> | null;
+  personalityConfigs?: Record<string, unknown> | null;
   createdAt: string | null;
   lastLoginAt: string | null;
   lastActivityAt: string | null;
@@ -212,6 +234,7 @@ export async function syncFirebaseActorToSupabase(
       fetchImpl,
     );
     if (newSupabaseUid) {
+      const issuedAuraUid = generateTrustedAuraUid();
       await supabaseRestFetch(
         cfg,
         '/rest/v1/profiles',
@@ -221,6 +244,7 @@ export async function syncFirebaseActorToSupabase(
           body: JSON.stringify({
             id: newSupabaseUid,
             firebase_uid: actor.uid,
+            aura_uid: issuedAuraUid,
             email: actor.email.toLowerCase(),
             display_name: extra?.displayName || actor.email.split('@')[0],
             photo_url: extra?.photoURL || null,
@@ -261,6 +285,9 @@ export async function syncFirebaseActorToSupabase(
     last_activity_at: nowIso,
     updated_at: nowIso,
   };
+  if (!profile.aura_uid) {
+    patch.aura_uid = generateTrustedAuraUid();
+  }
   if (extra?.touchLogin) patch.last_login_at = nowIso;
   if (extra?.displayName) patch.display_name = extra.displayName;
   if (extra?.photoURL) patch.photo_url = extra.photoURL;
@@ -289,6 +316,7 @@ export async function syncFirebaseActorToSupabase(
   return {
     supabaseUid: String(profile.id),
     firebaseUid: String(profile.firebase_uid || actor.uid),
+    auraUid: profile.aura_uid ? String(profile.aura_uid) : (patch.aura_uid ? String(patch.aura_uid) : null),
     email: profile.email ? String(profile.email) : actor.email || null,
     displayName: profile.display_name ? String(profile.display_name) : extra?.displayName || null,
     photoURL: profile.photo_url ? String(profile.photo_url) : extra?.photoURL || null,
@@ -298,6 +326,15 @@ export async function syncFirebaseActorToSupabase(
     suspendExpiresAt: finalMod.expiresAt,
     aiUsageCount: Number(profile.ai_usage_count || 0),
     toolExecutionCount: Number(profile.tool_execution_count || 0),
+    age: typeof profile.age === 'number' ? profile.age : null,
+    aboutMe: profile.about_me ? String(profile.about_me) : null,
+    userRole: profile.user_role ? String(profile.user_role) : null,
+    shareProfileWithAi: profile.share_profile_with_ai !== false,
+    privacyPolicyVersion: profile.privacy_policy_version ? String(profile.privacy_policy_version) : null,
+    privacyConsentAt: profile.privacy_consent_at ? String(profile.privacy_consent_at) : null,
+    locationMode: (profile.location_mode as 'none' | 'approximate' | 'precise') || 'none',
+    enabledPersonalities: (profile.enabled_personalities as Record<string, boolean>) || null,
+    personalityConfigs: (profile.personality_configs as Record<string, unknown>) || null,
     createdAt: profile.created_at ? String(profile.created_at) : null,
     lastLoginAt: profile.last_login_at ? String(profile.last_login_at) : nowIso,
     lastActivityAt: profile.last_activity_at ? String(profile.last_activity_at) : nowIso,
@@ -557,5 +594,91 @@ export async function persistSupabaseAnnouncement(
     return rows[0] || null;
   } catch {
     return null;
+  }
+}
+
+export async function persistSupabasePrivacyConsent(
+  input: {
+    firebaseUid: string;
+    policyVersion: string;
+    consentedAtIso: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg || !input.firebaseUid) return false;
+  try {
+    const profile = await findProfileByFirebaseUid(cfg, input.firebaseUid, fetchImpl);
+    if (!profile) return false;
+    const resp = await supabaseRestFetch(
+      cfg,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(String(profile.id))}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          privacy_policy_version: input.policyVersion,
+          privacy_consent_at: input.consentedAtIso,
+          updated_at: new Date().toISOString(),
+        }),
+      },
+      fetchImpl,
+    );
+    await supabaseRestFetch(
+      cfg,
+      '/rest/v1/privacy_consents',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          uid: String(profile.id),
+          consent_version: input.policyVersion,
+          consent_type: 'aura_privacy_policy',
+          consented_at: input.consentedAtIso,
+        }),
+      },
+      fetchImpl,
+    ).catch(() => {});
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function persistSupabaseProfileOnboarding(
+  input: {
+    firebaseUid: string;
+    displayName?: string | null;
+    age?: number | null;
+    aboutMe?: string | null;
+    userRole?: string | null;
+    shareProfileWithAi?: boolean;
+    locationMode?: 'none' | 'approximate' | 'precise';
+    enabledPersonalities?: Record<string, boolean>;
+    personalityConfigs?: Record<string, unknown>;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  const cfg = getSupabaseBridgeConfig();
+  if (!cfg || !input.firebaseUid) return false;
+  try {
+    const profile = await findProfileByFirebaseUid(cfg, input.firebaseUid, fetchImpl);
+    if (!profile) return false;
+    const body: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (input.displayName !== undefined) body.display_name = input.displayName;
+    if (input.age !== undefined) body.age = input.age;
+    if (input.aboutMe !== undefined) body.about_me = input.aboutMe;
+    if (input.userRole !== undefined) body.user_role = input.userRole;
+    if (typeof input.shareProfileWithAi === 'boolean') body.share_profile_with_ai = input.shareProfileWithAi;
+    if (input.locationMode) body.location_mode = input.locationMode;
+    if (input.enabledPersonalities) body.enabled_personalities = input.enabledPersonalities;
+    if (input.personalityConfigs) body.personality_configs = input.personalityConfigs;
+    const resp = await supabaseRestFetch(
+      cfg,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(String(profile.id))}`,
+      { method: 'PATCH', body: JSON.stringify(body) },
+      fetchImpl,
+    );
+    return resp.ok;
+  } catch {
+    return false;
   }
 }

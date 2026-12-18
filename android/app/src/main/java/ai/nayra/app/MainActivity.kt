@@ -6,7 +6,6 @@ package ai.nayra.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -27,7 +26,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.text.InputType
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -38,14 +36,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -80,6 +76,18 @@ class MainActivity : AppCompatActivity() {
     private var audioFocusRequest: AudioFocusRequest? = null
     private var lastRecognizedText: String = ""
     private var lastRecognizedAtMs: Long = 0L
+    private val nativeUiState = mutableStateOf(AuraNativeUiState())
+
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            Toast.makeText(
+                this,
+                if (granted) "Optional location permission granted" else "Location remains off",
+                Toast.LENGTH_SHORT
+            ).show()
+            refreshNativePermissionSnapshot()
+            notifyPermissionsChanged()
+        }
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -167,7 +175,20 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
+        val composeOverlay = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setContent {
+                AuraComposeHost(
+                    state = nativeUiState.value,
+                    callbacks = composeCallbacks,
+                )
+            }
+        }
         root.addView(webView)
+        root.addView(composeOverlay)
         setContentView(root)
 
         val cookieManager = CookieManager.getInstance()
@@ -309,6 +330,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshNativePermissionSnapshot()
         notifyPermissionsChanged()
     }
 
@@ -523,6 +545,27 @@ class MainActivity : AppCompatActivity() {
         return pm.isIgnoringBatteryOptimizations(packageName)
     }
 
+    private fun locationGranted(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun refreshNativePermissionSnapshot() {
+        nativeUiState.value = nativeUiState.value.copy(
+            customApiBase = currentApiBase,
+            permissions = AuraPermissionSnapshot(
+                mic = micGranted(),
+                overlay = overlayGranted(),
+                accessibility = accessibilityGranted(),
+                notifications = notificationsGranted(),
+                notificationListener = notificationListenerGranted(),
+                battery = batteryUnrestricted(),
+                location = locationGranted(),
+            ),
+        )
+    }
+
     private fun permissionStatusJson(): String {
         return JSONObject().apply {
             put("isAndroidApp", true)
@@ -532,6 +575,7 @@ class MainActivity : AppCompatActivity() {
             put("notifications", notificationsGranted())
             put("notificationListener", notificationListenerGranted())
             put("battery", batteryUnrestricted())
+            put("location", locationGranted())
         }.toString()
     }
 
@@ -546,69 +590,219 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettingsDialog() {
-        val apiInput = EditText(this).apply {
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
-            setText(currentApiBase)
-            hint = "Leave empty for built-in in-app backend"
+        refreshNativePermissionSnapshot()
+        nativeUiState.value = nativeUiState.value.copy(
+            overlayMode = AuraOverlayMode.SETTINGS_15,
+            statusBanner = "AURA AI SETTINGS — Light Red 15-Section Control Center",
+        )
+    }
+
+    private val composeCallbacks = object : AuraNativeUiCallbacks {
+        override fun onDismissOverlay() {
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
         }
 
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 12)
-            addView(TextView(this@MainActivity).apply {
-                text = "AURA AI SETTINGS — Built-in backend is active. Manage Android permissions below."
-                setTextColor(Color.parseColor("#1E293B"))
-                setPadding(0, 0, 0, 14)
-            })
-            addView(Button(this@MainActivity).apply {
-                text = if (micGranted()) "Microphone: Granted" else "Grant Microphone Permission"
-                setOnClickListener { explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = if (overlayGranted()) "Floating Overlay: Enabled" else "Open Overlay Permission"
-                setOnClickListener {
-                    launchSettingsIntent(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        ),
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-                    )
-                }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = if (accessibilityGranted()) "Accessibility: Enabled" else "Open Accessibility Settings"
-                setOnClickListener {
-                    launchSettingsIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = "Optional Remote Server URL"
-                setOnClickListener {
-                    val rawApi = apiInput.text.toString().trim()
-                    val api = normalizeBase(rawApi)
-                    if (rawApi.isNotEmpty() && api.isEmpty()) {
-                        Toast.makeText(this@MainActivity, "API base must be HTTPS", Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
-                    currentApiBase = api
-                    prefs.edit().putString(KEY_API_BASE, api).apply()
-                    loadCurrentTarget()
-                }
-            })
-            addView(apiInput)
+        override fun onTriggerGoogleSignIn() {
+            callJsHook("onNativeTriggerSignIn", "")
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
         }
 
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("AURA AI · SETTINGS")
-            .setView(container)
-            .setPositiveButton("Done", null)
-            .show()
+        override fun onRetryUidProvisioning() {
+            callJsHook("onNativeRetryUid", "")
+        }
+
+        override fun onSignOut() {
+            callJsHook("onNativeSignOut", "")
+            nativeUiState.value = nativeUiState.value.copy(
+                signedIn = false,
+                auraUid = null,
+                onboardingStep = AuraOnboardingStep.GOOGLE_LOGIN,
+            )
+        }
+
+        override fun onAcceptPrivacyPolicy() {
+            callJsHook("onNativeAcceptPrivacy", nativeUiState.value.privacyPolicyVersion)
+            nativeUiState.value = nativeUiState.value.copy(
+                privacyAccepted = true,
+                onboardingStep = AuraOnboardingStep.PROFILE_SETUP,
+                statusBanner = "Privacy Policy consent synced.",
+            )
+        }
+
+        override fun onSaveProfile(
+            name: String,
+            ageText: String,
+            aboutMe: String,
+            role: String,
+            shareWithAi: Boolean,
+            locationMode: String,
+        ) {
+            val payload = JSONObject().apply {
+                put("bossName", name.ifBlank { "Boss" })
+                if (ageText.isNotBlank()) put("age", ageText.toIntOrNull())
+                put("aboutMe", aboutMe)
+                put("userRole", role)
+                put("shareProfileWithAi", shareWithAi)
+                put("locationMode", locationMode)
+            }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = nativeUiState.value.copy(
+                profileName = name,
+                profileAgeText = ageText,
+                profileAboutMe = aboutMe,
+                profileRole = role,
+                shareProfileWithAi = shareWithAi,
+                locationMode = locationMode,
+                onboardingStep = if (nativeUiState.value.overlayMode == AuraOverlayMode.ONBOARDING) {
+                    AuraOnboardingStep.PERMISSION_CENTER
+                } else {
+                    nativeUiState.value.onboardingStep
+                },
+                statusBanner = "Profile saved.",
+            )
+        }
+
+        override fun onSelectPersonality(id: String) {
+            val payload = JSONObject().apply { put("personality", id) }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = nativeUiState.value.copy(activePersonalityId = id, statusBanner = "Activated $id")
+        }
+
+        override fun onTogglePersonality(id: String, enabled: Boolean) {
+            val updated = nativeUiState.value.personalities.map {
+                if (it.id == id) it.copy(enabled = enabled) else it
+            }
+            if (updated.none { it.enabled }) {
+                Toast.makeText(this@MainActivity, "Keep at least one personality enabled", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val ep = JSONObject().apply {
+                updated.forEach { put(it.id, it.enabled) }
+            }
+            val payload = JSONObject().apply { put("enabledPersonalities", ep) }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = nativeUiState.value.copy(personalities = updated)
+        }
+
+        override fun onSelectZoyaMode(mode: String) {
+            val payload = JSONObject().apply { put("auraMode", mode) }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = nativeUiState.value.copy(zoyaMode = mode, statusBanner = "Zoya mode: $mode")
+        }
+
+        override fun onUpdateVoiceAndLang(voice: String, language: String) {
+            val payload = JSONObject().apply {
+                put("voiceName", voice)
+                put("language", language)
+            }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = nativeUiState.value.copy(voiceName = voice, language = language)
+        }
+
+        override fun onToggleSetting(key: String, value: Boolean) {
+            val payload = JSONObject().apply { put(key, value) }.toString()
+            callJsHook("onNativeProfilePatch", payload)
+            nativeUiState.value = when (key) {
+                "wakeWordEnabled" -> nativeUiState.value.copy(wakeWordEnabled = value)
+                "autoMemory" -> nativeUiState.value.copy(autoMemory = value)
+                "proactiveMode" -> nativeUiState.value.copy(proactiveMode = value)
+                else -> nativeUiState.value
+            }
+        }
+
+        override fun onRequestMicPermission() {
+            explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+
+        override fun onOpenOverlaySettings() {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            }
+            launchSettingsIntent(intent, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        }
+
+        override fun onOpenAccessibilitySettings() {
+            launchSettingsIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        override fun onRequestNotifications() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                launchSettingsIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
+
+        override fun onOpenNotificationListener() {
+            val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+            } else {
+                "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+            }
+            launchSettingsIntent(Intent(action), Settings.ACTION_SETTINGS)
+        }
+
+        override fun onRequestBatteryOptimization() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                launchSettingsIntent(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
+                    Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                )
+            }
+        }
+
+        override fun onRequestLocationPermission() {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+
+        override fun onRefreshPermissions() {
+            refreshNativePermissionSnapshot()
+        }
+
+        override fun onOpenWebTab(tab: String) {
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
+            callJsHook("onNativeOpenTab", tab)
+        }
+
+        override fun onExportData() {
+            callJsHook("onNativeExportData", "")
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
+        }
+
+        override fun onClearChats() {
+            callJsHook("onNativeClearChats", "")
+            Toast.makeText(this@MainActivity, "Local chats cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        override fun onSaveCustomApiBase(url: String) {
+            val api = normalizeBase(url)
+            if (url.isNotEmpty() && api.isEmpty()) {
+                Toast.makeText(this@MainActivity, "API base must be HTTPS", Toast.LENGTH_SHORT).show()
+                return
+            }
+            currentApiBase = api
+            prefs.edit().putString(KEY_API_BASE, api).apply()
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE, customApiBase = api)
+            loadCurrentTarget()
+        }
+
+        override fun onFinishOnboarding() {
+            nativeUiState.value = nativeUiState.value.copy(
+                overlayMode = AuraOverlayMode.NONE,
+                onboardingStep = AuraOnboardingStep.COMPLETED,
+            )
+        }
     }
 
     @Suppress("DEPRECATION")
     @Deprecated("Deprecated in API 33")
     override fun onBackPressed() {
+        if (nativeUiState.value.overlayMode != AuraOverlayMode.NONE) {
+            nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
+            return
+        }
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
@@ -635,6 +829,55 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openSettings() {
             runOnUiThread { showSettingsDialog() }
+        }
+
+        @JavascriptInterface
+        fun openNativeOnboarding(stepName: String = "GOOGLE_LOGIN") {
+            runOnUiThread {
+                refreshNativePermissionSnapshot()
+                val step = runCatching { AuraOnboardingStep.valueOf(stepName) }
+                    .getOrDefault(AuraOnboardingStep.GOOGLE_LOGIN)
+                nativeUiState.value = nativeUiState.value.copy(
+                    overlayMode = AuraOverlayMode.ONBOARDING,
+                    onboardingStep = step,
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun syncOnboardingState(json: String) {
+            runOnUiThread {
+                runCatching {
+                    val obj = JSONObject(json)
+                    val cur = nativeUiState.value
+                    val ep = obj.optJSONObject("enabledPersonalities")
+                    val nextPersonalities = cur.personalities.map { item ->
+                        if (ep != null && ep.has(item.id)) item.copy(enabled = ep.optBoolean(item.id, true))
+                        else item
+                    }
+                    nativeUiState.value = cur.copy(
+                        signedIn = obj.optBoolean("signedIn", cur.signedIn),
+                        email = obj.optString("email", cur.email),
+                        displayName = obj.optString("displayName", cur.displayName),
+                        auraUid = obj.optString("auraUid", cur.auraUid ?: "").ifBlank { null },
+                        privacyAccepted = obj.optBoolean("privacyAccepted", cur.privacyAccepted),
+                        profileName = obj.optString("bossName", cur.profileName),
+                        profileAgeText = if (obj.has("age") && !obj.isNull("age")) obj.optInt("age").toString() else cur.profileAgeText,
+                        profileAboutMe = obj.optString("aboutMe", cur.profileAboutMe),
+                        profileRole = obj.optString("userRole", cur.profileRole),
+                        shareProfileWithAi = obj.optBoolean("shareProfileWithAi", cur.shareProfileWithAi),
+                        locationMode = obj.optString("locationMode", cur.locationMode),
+                        activePersonalityId = obj.optString("personality", cur.activePersonalityId),
+                        personalities = nextPersonalities,
+                        zoyaMode = obj.optString("auraMode", cur.zoyaMode),
+                        voiceName = obj.optString("voiceName", cur.voiceName),
+                        language = obj.optString("language", cur.language),
+                        wakeWordEnabled = obj.optBoolean("wakeWordEnabled", cur.wakeWordEnabled),
+                        autoMemory = obj.optBoolean("autoMemory", cur.autoMemory),
+                        proactiveMode = obj.optBoolean("proactiveMode", cur.proactiveMode),
+                    )
+                }
+            }
         }
 
         @JavascriptInterface

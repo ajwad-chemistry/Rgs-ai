@@ -25,17 +25,24 @@ import {
 } from './server/lib/providers';
 import { containsSensitiveSecret, extractAutoMemories } from './server/lib/memoryExtractor';
 import {
+  CURRENT_PRIVACY_POLICY_VERSION,
+  DEFAULT_PERSONALITY_CONFIGS,
   DEFAULT_PERSONALITY_NAMES,
   SUPPORTED_LANGUAGES,
   SUPPORTED_PERSONALITIES,
   buildUnifiedSystemInstruction,
+  isPersonalityEnabled,
+  resolveActivePersonality,
+  sanitizePersonalityConfigs,
   sanitizePersonalityNames,
   type CharacterType,
   type LanguageMode,
+  type LocationMode,
   type MoodType,
   type PersonaType,
   type PersonalityType,
   type UnifiedProfile,
+  type UserRole,
 } from './server/lib/personalities';
 import {
   ANDROID_BRIDGE_TOOL_NAMES,
@@ -64,6 +71,8 @@ import {
   incrementUserUsageCounter,
   isAuraMode,
   normalizeAuraMode,
+  persistSupabasePrivacyConsent,
+  persistSupabaseProfileOnboarding,
   recordSupabaseUsageAndLog,
   type AuraTask,
 } from './server/lib/aura/index';
@@ -218,6 +227,14 @@ interface MayaChatEntry {
   createdAt: number;
 }
 
+interface MayaConversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: MayaChatEntry[];
+}
+
 interface MayaStore {
   profile: UnifiedProfile;
   providerPrefs: Record<string, ProviderUserPref>;
@@ -229,6 +246,8 @@ interface MayaStore {
   leads: MayaLead[];
   relay: MayaRelayItem[];
   chatHistory: MayaChatEntry[];
+  conversations?: MayaConversation[];
+  activeConversationId?: string;
   devicesByUid: Record<string, PairedDeviceRecord[]>;
   agentJobs: AgentJob[];
   usage: { day: string; requests: number; estimatedTokens: number; estimatedCostUsd: number; dailyRequestLimit: number; dailyTokenLimit: number; dailyCostLimitUsd: number };
@@ -282,6 +301,16 @@ const DEFAULT_STORE: MayaStore = {
     primaryProviderId: 'gemini',
     auraMode: 'normal',
     proactiveConsent: false,
+    auraUid: null,
+    age: null,
+    aboutMe: '',
+    userRole: 'other',
+    shareProfileWithAi: true,
+    privacyPolicyVersion: null,
+    privacyConsentAt: null,
+    locationMode: 'none',
+    enabledPersonalities: { girlfriend: true, jarvis_pro: true, boyfriend: true },
+    personalityConfigs: structuredClone(DEFAULT_PERSONALITY_CONFIGS),
   },
   providerPrefs: buildDefaultProviderPrefs(),
   memories: [],
@@ -481,7 +510,30 @@ function extractApiError(err: unknown): { status: number; message: string } {
   return { status: 500, message: 'Unexpected server error.' };
 }
 
+function ensureConversations(targetStore: MayaStore): MayaConversation[] {
+  if (!Array.isArray(targetStore.conversations) || targetStore.conversations.length === 0) {
+    const initial: MayaConversation = {
+      id: 'conv-default',
+      title: 'Zoya Chat',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: Array.isArray(targetStore.chatHistory) ? [...targetStore.chatHistory] : [],
+    };
+    targetStore.conversations = [initial];
+    targetStore.activeConversationId = initial.id;
+  }
+  if (
+    !targetStore.activeConversationId ||
+    !targetStore.conversations.some((c) => c.id === targetStore.activeConversationId)
+  ) {
+    targetStore.activeConversationId = targetStore.conversations[0].id;
+  }
+  return targetStore.conversations;
+}
+
 function getPublicState(uid: string) {
+  const convs = ensureConversations(store);
+  const activeConv = convs.find((c) => c.id === store.activeConversationId) || convs[0];
   return {
     profile: store.profile,
     providerPrefs: store.providerPrefs,
@@ -492,7 +544,17 @@ function getPublicState(uid: string) {
     journal: store.journal,
     leads: store.leads,
     relay: store.relay,
-    chatHistory: store.chatHistory,
+    chatHistory: activeConv ? activeConv.messages : store.chatHistory,
+    conversations: convs.map((c) => ({
+      id: c.id,
+      title: c.title,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+      messageCount: c.messages.length,
+      preview: c.messages[c.messages.length - 1]?.text.slice(0, 80) || '',
+    })),
+    activeConversationId: activeConv ? activeConv.id : store.activeConversationId,
+    usage: store.usage,
     devices: bridgeHub.getDevices(uid),
   };
 }
@@ -583,7 +645,7 @@ async function launchAutonomousMission(goal: string, uid = 'local-preview'): Pro
 
       if (client) {
         const planResp = await client.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-2.5-flash',
           contents: `Break this mission into exactly 3 concise action steps (one per line, no numbering): "${target.goal}"`,
           config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
         });
@@ -601,7 +663,7 @@ async function launchAutonomousMission(goal: string, uid = 'local-preview'): Pro
         bridgeHub.broadcastEvent(uid, { type: 'mission:updated', mission: target });
 
         const execResp = await client.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-2.5-flash',
           contents: `Execute this autonomous mission thoroughly and deliver a crisp, actionable summary with bullet points:\nGoal: ${target.goal}\nSteps:\n- ${target.steps.join('\n- ')}`,
           config: {
             systemInstruction: buildSystemInstructionForUid(uid),
@@ -709,7 +771,7 @@ async function runAgentJob(job: AgentJob, uid: string) {
         try {
           if (!reserveUsage(uid)) throw new Error('Usage cap reached before live research.');
           const response = await nativeGemini.models.generateContent({
-            model: store.providerPrefs.gemini?.model?.trim() || 'gemini-4-hydrogen',
+            model: store.providerPrefs.gemini?.model?.trim() || 'gemini-2.5-flash',
             contents: taskPrompt,
             config: { systemInstruction: buildSystemInstructionForUid(uid), tools: [{ googleSearch: {} }], thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
           });
@@ -1659,17 +1721,81 @@ async function startServer() {
     if (body.character && ['nayra', 'maya', 'friday', 'jarvis', 'venom'].includes(body.character)) {
       store.profile.character = body.character as CharacterType;
     }
-    if (body.personality && VALID_PERSONALITIES.has(body.personality as PersonalityType)) {
-      store.profile.personality = body.personality as PersonalityType;
-    }
     if (body.personalityNames && typeof body.personalityNames === 'object' && !Array.isArray(body.personalityNames)) {
       store.profile.personalityNames = sanitizePersonalityNames(body.personalityNames, store.profile.personalityNames);
+    }
+    if (body.enabledPersonalities && typeof body.enabledPersonalities === 'object' && !Array.isArray(body.enabledPersonalities)) {
+      const nextEnabled = {
+        girlfriend: typeof (body.enabledPersonalities as any).girlfriend === 'boolean' ? Boolean((body.enabledPersonalities as any).girlfriend) : (store.profile.enabledPersonalities?.girlfriend ?? true),
+        jarvis_pro: typeof (body.enabledPersonalities as any).jarvis_pro === 'boolean' ? Boolean((body.enabledPersonalities as any).jarvis_pro) : (store.profile.enabledPersonalities?.jarvis_pro ?? true),
+        boyfriend: typeof (body.enabledPersonalities as any).boyfriend === 'boolean' ? Boolean((body.enabledPersonalities as any).boyfriend) : (store.profile.enabledPersonalities?.boyfriend ?? true),
+      };
+      store.profile.enabledPersonalities = nextEnabled;
+      store.profile.personalityConfigs = sanitizePersonalityConfigs(
+        body.personalityConfigs || store.profile.personalityConfigs,
+        nextEnabled,
+        store.profile.personalityConfigs || DEFAULT_PERSONALITY_CONFIGS,
+      );
+    } else if (body.personalityConfigs && typeof body.personalityConfigs === 'object' && !Array.isArray(body.personalityConfigs)) {
+      store.profile.personalityConfigs = sanitizePersonalityConfigs(
+        body.personalityConfigs,
+        store.profile.enabledPersonalities,
+        store.profile.personalityConfigs || DEFAULT_PERSONALITY_CONFIGS,
+      );
+    }
+    if (body.personality && VALID_PERSONALITIES.has(body.personality as PersonalityType)) {
+      const requestedPersonality = body.personality as PersonalityType;
+      if (!isPersonalityEnabled(requestedPersonality, store.profile.personalityConfigs, store.profile.enabledPersonalities)) {
+        res.status(400).json({ error: 'Selected personality is disabled in Settings.' });
+        return;
+      }
+      store.profile.personality = requestedPersonality;
+    } else {
+      store.profile.personality = resolveActivePersonality(
+        store.profile.personality,
+        store.profile.personalityConfigs,
+        store.profile.enabledPersonalities,
+      );
     }
     if (typeof body.voiceName === 'string' && VALID_VOICES.has(body.voiceName.trim())) {
       store.profile.voiceName = body.voiceName.trim();
     }
     if (typeof body.bossName === 'string' && body.bossName.trim()) {
       store.profile.bossName = body.bossName.trim().slice(0, 24);
+    }
+    if (body.age !== undefined) {
+      if (body.age === null) {
+        store.profile.age = null;
+      } else {
+        const parsedAge = Number(body.age);
+        if (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 120) {
+          res.status(400).json({ error: 'Age must be between 13 and 120.' });
+          return;
+        }
+        store.profile.age = parsedAge;
+      }
+    }
+    if (typeof body.aboutMe === 'string') {
+      store.profile.aboutMe = body.aboutMe.trim().slice(0, 400);
+    }
+    if (body.userRole !== undefined) {
+      const validRoles = new Set<UserRole>(['student', 'developer', 'creator', 'professional', 'other']);
+      if (!validRoles.has(body.userRole as UserRole)) {
+        res.status(400).json({ error: 'Invalid user role.' });
+        return;
+      }
+      store.profile.userRole = body.userRole as UserRole;
+    }
+    if (typeof body.shareProfileWithAi === 'boolean') {
+      store.profile.shareProfileWithAi = body.shareProfileWithAi;
+    }
+    if (body.locationMode !== undefined) {
+      const validLoc = new Set<LocationMode>(['none', 'approximate', 'precise']);
+      if (!validLoc.has(body.locationMode as LocationMode)) {
+        res.status(400).json({ error: 'Invalid location mode.' });
+        return;
+      }
+      store.profile.locationMode = body.locationMode as LocationMode;
     }
     if (body.persona && ['calm', 'friendly', 'witty', 'intense'].includes(body.persona)) {
       store.profile.persona = body.persona as PersonaType;
@@ -1702,6 +1828,19 @@ async function startServer() {
     if (typeof body.proactiveConsent === 'boolean') store.profile.proactiveConsent = body.proactiveConsent;
 
     saveStore();
+    if (actor.uid && actor.authMode !== 'local_preview') {
+      void persistSupabaseProfileOnboarding({
+        firebaseUid: actor.uid,
+        displayName: store.profile.bossName,
+        age: store.profile.age ?? null,
+        aboutMe: store.profile.aboutMe || null,
+        userRole: store.profile.userRole || null,
+        shareProfileWithAi: store.profile.shareProfileWithAi !== false,
+        locationMode: store.profile.locationMode || 'none',
+        enabledPersonalities: store.profile.enabledPersonalities,
+        personalityConfigs: store.profile.personalityConfigs,
+      });
+    }
     bridgeHub.broadcastEvent(actor.uid, { type: 'profile:updated', profile: store.profile });
     res.json({
       profile: store.profile,
@@ -1713,6 +1852,56 @@ async function startServer() {
           data: { ...store.profile },
         } satisfies SyncMutation,
       ],
+    });
+  });
+
+  app.post('/api/maya/privacy-consent', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const body = (req.body || {}) as { accepted?: unknown; policyVersion?: unknown };
+    if (body.accepted !== true) {
+      res.status(400).json({ error: 'Explicit privacy policy consent is required.' });
+      return;
+    }
+    const policyVersion =
+      typeof body.policyVersion === 'string' && body.policyVersion.trim()
+        ? body.policyVersion.trim().slice(0, 32)
+        : CURRENT_PRIVACY_POLICY_VERSION;
+    const consentedAtMs = Date.now();
+    const consentedAtIso = new Date(consentedAtMs).toISOString();
+    store.profile.privacyPolicyVersion = policyVersion;
+    store.profile.privacyConsentAt = consentedAtMs;
+    saveStore();
+    if (actor.uid && actor.authMode !== 'local_preview') {
+      void persistSupabasePrivacyConsent({
+        firebaseUid: actor.uid,
+        policyVersion,
+        consentedAtIso,
+      });
+    }
+    res.json({
+      ok: true,
+      policyVersion,
+      consentedAt: consentedAtIso,
+      auraUid: store.profile.auraUid || null,
+      firebaseUid: actor.uid,
+    });
+  });
+
+  app.get('/api/maya/export', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      app: 'AURA AI',
+      uid: actor.uid,
+      auraUid: store.profile.auraUid || null,
+      profile: store.profile,
+      memories: store.memories,
+      tasks: store.tasks,
+      conversations: convs,
+      usage: store.usage,
     });
   });
 
@@ -2154,13 +2343,155 @@ async function startServer() {
     });
   });
 
-  // Persistent Chat History Reset
+  // Persistent Chat History Reset + Multi-Conversation Parity
   app.delete('/api/maya/history', async (req: Request, res: Response) => {
     const actor = await resolveActorOrRespond401(req, res);
     if (!actor) return;
+    const convs = ensureConversations(store);
+    const activeConv = convs.find((c) => c.id === store.activeConversationId) || convs[0];
+    if (activeConv) {
+      activeConv.messages = [];
+      activeConv.updatedAt = Date.now();
+    }
     store.chatHistory = [];
     saveStore();
-    res.json({ chatHistory: [], uid: actor.uid });
+    res.json({ chatHistory: [], conversations: convs, activeConversationId: store.activeConversationId, uid: actor.uid });
+  });
+
+  app.get('/api/conversations', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+    const filtered = convs.filter((c) => {
+      if (!q) return true;
+      return c.title.toLowerCase().includes(q) || c.messages.some((m) => m.text.toLowerCase().includes(q));
+    });
+    res.json({
+      activeConversationId: store.activeConversationId,
+      conversations: filtered.map((c) => ({
+        id: c.id,
+        title: c.title,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+        messageCount: c.messages.length,
+        preview: c.messages[c.messages.length - 1]?.text.slice(0, 80) || '',
+      })),
+    });
+  });
+
+  app.post('/api/conversations', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    const body = (req.body || {}) as { title?: unknown };
+    const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 60) : `Chat ${convs.length + 1}`;
+    const conv: MayaConversation = {
+      id: makeId('conv'),
+      title,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+    };
+    convs.unshift(conv);
+    if (convs.length > 40) convs.length = 40;
+    store.activeConversationId = conv.id;
+    store.chatHistory = [];
+    saveStore();
+    res.status(201).json({ conversation: conv, state: getPublicState(actor.uid) });
+  });
+
+  app.post('/api/conversations/:id/activate', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    const target = convs.find((c) => c.id === req.params.id);
+    if (!target) { res.status(404).json({ error: 'Conversation not found.' }); return; }
+    store.activeConversationId = target.id;
+    store.chatHistory = [...target.messages];
+    saveStore();
+    res.json({ activeConversationId: target.id, state: getPublicState(actor.uid) });
+  });
+
+  app.patch('/api/conversations/:id', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    const target = convs.find((c) => c.id === req.params.id);
+    if (!target) { res.status(404).json({ error: 'Conversation not found.' }); return; }
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 60) : '';
+    if (!title) { res.status(400).json({ error: 'Title cannot be empty.' }); return; }
+    target.title = title;
+    target.updatedAt = Date.now();
+    saveStore();
+    res.json({ conversation: target, state: getPublicState(actor.uid) });
+  });
+
+  app.delete('/api/conversations/:id', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    let convs = ensureConversations(store);
+    convs = convs.filter((c) => c.id !== req.params.id);
+    store.conversations = convs;
+    if (convs.length === 0) {
+      const fresh: MayaConversation = { id: makeId('conv'), title: 'Zoya Chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+      store.conversations = [fresh];
+    }
+    if (!store.conversations.some((c) => c.id === store.activeConversationId)) {
+      store.activeConversationId = store.conversations[0].id;
+    }
+    const active = store.conversations.find((c) => c.id === store.activeConversationId)!;
+    store.chatHistory = [...active.messages];
+    saveStore();
+    res.json({ ok: true, state: getPublicState(actor.uid) });
+  });
+
+  app.post('/api/assistant/regenerate', async (req: Request, res: Response) => {
+    const actor = await resolveActorOrRespond401(req, res);
+    if (!actor) return;
+    const convs = ensureConversations(store);
+    const activeConv = convs.find((c) => c.id === store.activeConversationId) || convs[0];
+    const msgs = activeConv.messages;
+    if (!msgs.length) { res.status(400).json({ error: 'No messages to regenerate.' }); return; }
+    if (msgs[msgs.length - 1]?.role === 'model') {
+      msgs.pop();
+    }
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+    if (!lastUser) { res.status(400).json({ error: 'No user message found to regenerate.' }); return; }
+    msgs.pop();
+    store.chatHistory = [...msgs];
+    saveStore();
+    const routed = await routeChatWithFailover({
+      uid: actor.uid,
+      vault: keyVault,
+      primaryProviderId: store.profile.primaryProviderId,
+      prefs: store.providerPrefs,
+      messages: [
+        ...msgs.slice(-10).map((m) => ({
+          role: (m.role === 'model' ? 'assistant' : 'user') as 'assistant' | 'user',
+          content: m.text,
+        })),
+        { role: 'user', content: lastUser.text },
+      ],
+      systemInstruction: buildSystemInstructionForUid(actor.uid, lastUser.text),
+    }).catch((err) => ({ text: '', providerId: 'gemini', providerName: 'Google Gemini', model: 'gemini-2.5-flash', attempts: [{ providerId: 'gemini', providerName: 'Google Gemini', ok: false, error: extractApiError(err).message }] }));
+    if (!routed.text) {
+      res.status(502).json({ error: 'Could not regenerate response from configured AI providers.' });
+      return;
+    }
+    const userEntry: MayaChatEntry = { id: makeId('msg'), role: 'user', text: lastUser.text, createdAt: Date.now() };
+    const modelEntry: MayaChatEntry = { id: makeId('msg'), role: 'model', text: routed.text, provider: routed.providerName, model: routed.model, createdAt: Date.now() };
+    activeConv.messages.push(userEntry, modelEntry);
+    activeConv.updatedAt = Date.now();
+    store.chatHistory = [...activeConv.messages];
+    saveStore();
+    res.json({
+      reply: routed.text,
+      providerId: routed.providerId,
+      providerName: routed.providerName,
+      model: routed.model,
+      state: getPublicState(actor.uid),
+    });
   });
 
   // Unified Chat Endpoint: Auto-Memory + 7 Personalities + 15 Languages + Unified Tools + 12-Provider Auto-Failover
@@ -2264,7 +2595,7 @@ async function startServer() {
 
     const primaryId = store.profile.primaryProviderId || 'gemini';
     const geminiPref = store.providerPrefs.gemini;
-    const geminiModel = geminiPref?.model?.trim() || 'gemini-4-hydrogen';
+    const geminiModel = geminiPref?.model?.trim() || 'gemini-2.5-flash';
     const client = getGeminiClientForUid(actor.uid);
 
     let reply = '';
@@ -2409,6 +2740,18 @@ async function startServer() {
     if (store.chatHistory.length > 60) {
       store.chatHistory = store.chatHistory.slice(-60);
     }
+    const convs = ensureConversations(store);
+    const activeConv = convs.find((c) => c.id === store.activeConversationId) || convs[0];
+    if (activeConv) {
+      activeConv.messages.push(userMsg, modelMsg);
+      if (activeConv.messages.length > 60) {
+        activeConv.messages = activeConv.messages.slice(-60);
+      }
+      if (activeConv.title === 'Zoya Chat' && rawMessage.trim()) {
+        activeConv.title = rawMessage.trim().slice(0, 42);
+      }
+      activeConv.updatedAt = Date.now();
+    }
     saveStore();
 
     syncMutations.push(
@@ -2496,7 +2839,7 @@ async function startServer() {
 
     try {
       const response = await client.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: {
           parts: [
             { inlineData: { mimeType, data: imageBase64 } },
@@ -2538,7 +2881,7 @@ async function startServer() {
 
     try {
       const response = await client.models.generateContent({
-        model: 'gemini-3.5-transcribe',
+        model: 'gemini-2.5-flash',
         contents: {
           parts: [
             { inlineData: { mimeType, data: audioBase64 } },

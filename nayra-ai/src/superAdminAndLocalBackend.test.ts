@@ -16,9 +16,16 @@ import { registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
 import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
+  generateTrustedAuraUid,
   recordSupabaseUsageAndLog,
   syncFirebaseActorToSupabase,
 } from '../server/lib/aura/supabaseBridge';
+import {
+  CURRENT_PRIVACY_POLICY_VERSION,
+  DEFAULT_PERSONALITY_CONFIGS,
+  buildUnifiedSystemInstruction,
+  resolveActivePersonality,
+} from '../server/lib/personalities';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -396,3 +403,114 @@ test('LocalEmbeddedBackend supports multi-conversation lifecycle, search, regene
   const delRes = await backend.handleRequest(`/api/conversations/${encodeURIComponent(secondId)}`, { method: 'DELETE' });
   assert.equal(delRes.status, 200);
 });
+
+test('Phase 3: Trusted AURA UID format, no fake client UID, privacy consent, profile controls, and restored personalities', async () => {
+  const uid1 = generateTrustedAuraUid();
+  const uid2 = generateTrustedAuraUid();
+  assert.match(uid1, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.match(uid2, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.notEqual(uid1, uid2);
+
+  // Restored 3 personalities
+  assert.equal(DEFAULT_PERSONALITY_CONFIGS.girlfriend.displayTitle, 'Ayesha');
+  assert.equal(DEFAULT_PERSONALITY_CONFIGS.boyfriend.displayTitle, 'Abubakkar');
+  assert.equal(DEFAULT_PERSONALITY_CONFIGS.jarvis_pro.displayTitle, 'Rasheed');
+  const resolved = resolveActivePersonality(
+    'jarvis_pro',
+    DEFAULT_PERSONALITY_CONFIGS,
+    { girlfriend: true, jarvis_pro: false, boyfriend: true },
+  );
+  assert.equal(resolved, 'girlfriend');
+
+  const baseProfile = {
+    assistantName: 'Zoya',
+    character: 'nayra' as const,
+    personality: 'boyfriend' as const,
+    personalityNames: { girlfriend: 'AYESHA AI V6', jarvis_pro: 'RASHEED AI', boyfriend: 'ABUBEKER AI' },
+    bossName: 'Abdurrehman',
+    persona: 'calm' as const,
+    mood: 'happy' as const,
+    language: 'hinglish' as const,
+    voiceName: 'Puck',
+    autoMemory: false,
+    drivingMode: false,
+    drivingAutoReply: '',
+    proactiveMode: false,
+    wakeWordEnabled: false,
+    customInstructions: '',
+    primaryProviderId: 'gemini',
+    age: 22,
+    aboutMe: 'Private bio',
+    userRole: 'developer' as const,
+    shareProfileWithAi: false,
+  };
+
+  const promptHidden = buildUnifiedSystemInstruction({
+    profile: baseProfile,
+    memories: [],
+    tasks: [],
+    missions: [],
+    leads: [],
+    journal: [],
+  });
+  assert.equal(promptHidden.includes('Private bio'), false);
+
+  const promptShared = buildUnifiedSystemInstruction({
+    profile: {
+      ...baseProfile,
+      age: 16,
+      aboutMe: 'Builder',
+      shareProfileWithAi: true,
+    },
+    memories: [],
+    tasks: [],
+    missions: [],
+    leads: [],
+    journal: [],
+  });
+  assert.equal(promptShared.includes('Builder'), true);
+  assert.equal(promptShared.includes('strict age-appropriate'), true);
+
+  // LocalEmbeddedBackend onboarding parity & honest unauthenticated sync
+  const storage = createMemoryStorage();
+  const backend = new LocalEmbeddedBackend({ storage, fetchImpl: async () => new Response('{}', { status: 200 }) });
+
+  const syncRes = await backend.handleRequest('/api/account/sync', { method: 'POST', body: JSON.stringify({}) });
+  const syncJson = await syncRes.json();
+  assert.equal(syncJson.synced, false);
+  assert.equal(syncJson.auraUid, null);
+  assert.equal(syncJson.uidProvisioningStatus, 'unavailable');
+
+  // Privacy consent validation
+  const badConsent = await backend.handleRequest('/api/maya/privacy-consent', {
+    method: 'POST',
+    body: JSON.stringify({ accepted: false }),
+  });
+  assert.equal(badConsent.status, 400);
+
+  const goodConsent = await backend.handleRequest('/api/maya/privacy-consent', {
+    method: 'POST',
+    body: JSON.stringify({ accepted: true, policyVersion: CURRENT_PRIVACY_POLICY_VERSION }),
+  });
+  assert.equal(goodConsent.status, 200);
+  const consentJson = await goodConsent.json();
+  assert.equal(consentJson.policyVersion, CURRENT_PRIVACY_POLICY_VERSION);
+
+  // Age validation & disabled personality rejection
+  const badAge = await backend.handleRequest('/api/maya/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ age: 10 }),
+  });
+  assert.equal(badAge.status, 400);
+
+  await backend.handleRequest('/api/maya/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ enabledPersonalities: { girlfriend: true, jarvis_pro: false, boyfriend: true } }),
+  });
+  const disabledSel = await backend.handleRequest('/api/maya/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ personality: 'jarvis_pro' }),
+  });
+  assert.equal(disabledSel.status, 400);
+});
+
