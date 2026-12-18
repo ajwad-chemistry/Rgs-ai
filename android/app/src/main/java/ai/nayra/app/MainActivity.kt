@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private var oauthPopupDialog: Dialog? = null
     private var currentAppUrl: String = ""
     private var currentApiBase: String = ""
+    private val authRedirectManager = AuthRedirectManager()
     @Volatile
     private var currentPageIsAssetOrigin: Boolean = false
     private var tts: TextToSpeech? = null
@@ -351,7 +352,7 @@ class MainActivity : AppCompatActivity() {
                     ): Boolean {
                         val uri = request.url
                         val scheme = uri.scheme?.lowercase() ?: ""
-                        if (scheme == AUTH_CALLBACK_SCHEME && uri.host?.lowercase() == AUTH_CALLBACK_HOST) {
+                        if (AuthRedirectManager.isAuthCallbackUri(uri)) {
                             deliverAuthCallback(uri.toString())
                             dialog.dismiss()
                             return true
@@ -439,24 +440,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun captureAuthCallbackFromIntent(incoming: Intent?) {
-        val data = incoming?.data ?: return
-        if (data.scheme?.lowercase() == AUTH_CALLBACK_SCHEME &&
-            data.host?.lowercase() == AUTH_CALLBACK_HOST
-        ) {
-            pendingAuthCallbackUrl = data.toString()
-            incoming.data = null
-        }
+        authRedirectManager.captureFromIntent(incoming)
     }
 
     private fun deliverAuthCallback(url: String) {
-        pendingAuthCallbackUrl = url
+        authRedirectManager.setPending(url)
         flushPendingAuthCallback()
     }
 
     private fun flushPendingAuthCallback() {
-        val url = pendingAuthCallbackUrl ?: return
         if (!::webView.isInitialized) return
-        pendingAuthCallbackUrl = null
+        val url = authRedirectManager.consumePending() ?: return
         callJsHook("onNativeAuthCallback", url)
     }
 
@@ -591,7 +585,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleNavigation(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: ""
         val host = uri.host?.lowercase() ?: ""
-        if (scheme == AUTH_CALLBACK_SCHEME && host == AUTH_CALLBACK_HOST) {
+        if (AuthRedirectManager.isAuthCallbackUri(uri)) {
             deliverAuthCallback(uri.toString())
             return true
         }
@@ -967,21 +961,9 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startBrowserSignIn(authUrl: String) {
-            if (!isAssetOrigin() || !isValidHttpsUrl(authUrl)) return
+            if (!isAssetOrigin() || !AuthRedirectManager.isValidHttpsUrl(authUrl)) return
             runOnUiThread {
-                val uri = Uri.parse(authUrl)
-                val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtras(Bundle().apply {
-                        putBinder("android.support.customtabs.extra.SESSION", null)
-                        putInt("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#FCEBEC"))
-                        putInt("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
-                    })
-                }
-                val launched = runCatching {
-                    startActivity(browserIntent)
-                    true
-                }.getOrDefault(false)
+                val launched = authRedirectManager.launchBrowserSignIn(this@MainActivity, authUrl)
                 if (!launched) {
                     callJsHook("onNativeAuthCallback", "auraai://auth-callback?error=browser_unavailable")
                 }
@@ -1071,6 +1053,21 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putBoolean("orb_enabled", false).apply()
                 runCatching { stopService(Intent(this@MainActivity, AuraOverlayService::class.java)) }
                 notifyPermissionsChanged()
+            }
+        }
+
+        @JavascriptInterface
+        fun setFloatingOrbState(state: String) {
+            if (!isAssetOrigin()) return
+            if (!AuraOverlayService.isRunning) return
+            val clean = state.trim().lowercase().ifEmpty { "idle" }
+            runCatching {
+                startService(
+                    Intent(this@MainActivity, AuraOverlayService::class.java).apply {
+                        action = AuraOverlayService.ACTION_AURA_ORB_STATE
+                        putExtra(AuraOverlayService.EXTRA_ORB_STATE, clean)
+                    }
+                )
             }
         }
 
@@ -1287,12 +1284,6 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stopListening() {
-            if (!isAssetOrigin()) return
-            runOnUiThread { stopListeningInternal() }
-        }
-    }
-}
-topListening() {
             if (!isAssetOrigin()) return
             runOnUiThread { stopListeningInternal() }
         }

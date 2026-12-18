@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/lib/unifiedBackend.test.ts server/lib/aura/aura.test.ts src/hypnosisMath.test.ts firestore.rules.test.ts src/superAdminAndLocalBackend.test.ts"
+    "test": "tsx --test server/lib/unifiedBackend.test.ts server/lib/aura/aura.test.ts src/hypnosisMath.test.ts src/orb/OrbFx.test.ts firestore.rules.test.ts src/superAdminAndLocalBackend.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

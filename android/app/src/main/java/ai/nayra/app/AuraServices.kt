@@ -22,12 +22,14 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -44,6 +46,8 @@ class AuraOverlayService : Service() {
     companion object {
         const val ACTION_AURA_VOICE_TAP = "ai.nayra.app.ACTION_AURA_VOICE_TAP"
         const val ACTION_AURA_OPEN_CHAT = "ai.nayra.app.ACTION_AURA_OPEN_CHAT"
+        const val ACTION_AURA_ORB_STATE = "ai.nayra.app.ACTION_AURA_ORB_STATE"
+        const val EXTRA_ORB_STATE = "orb_state"
         private const val PREFS = "nayra_settings"
         private const val KEY_ORB_X = "orb_x"
         private const val KEY_ORB_Y = "orb_y"
@@ -52,18 +56,34 @@ class AuraOverlayService : Service() {
         @Volatile
         var isRunning: Boolean = false
             private set
+
+        @Volatile
+        var currentOrbState: String = "idle"
+            private set
     }
 
     private var windowManager: WindowManager? = null
-    private var orbView: View? = null
+    private var orbView: FloatingAnimatedOrbView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var longPressRunnable: Runnable? = null
+    private var edgeSnapRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_AURA_ORB_STATE) {
+            val nextState = intent.getStringExtra(EXTRA_ORB_STATE)?.trim()?.lowercase().orEmpty()
+            if (nextState.isNotEmpty()) {
+                currentOrbState = nextState
+                orbView?.setOrbState(nextState)
+            }
+            if (orbView != null) {
+                isRunning = true
+                return START_STICKY
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             isRunning = false
             stopSelf()
@@ -84,10 +104,11 @@ class AuraOverlayService : Service() {
         val dm = resources.displayMetrics
         val density = dm.density
         val sizePx = (72 * density).toInt()
+        val edgeMarginPx = (10 * density).toInt()
         val maxX = (dm.widthPixels - sizePx).coerceAtLeast(0)
         val maxY = (dm.heightPixels - sizePx).coerceAtLeast(0)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val savedX = prefs.getInt(KEY_ORB_X, (20 * density).toInt()).coerceIn(0, maxX)
+        val savedX = prefs.getInt(KEY_ORB_X, (16 * density).toInt()).coerceIn(0, maxX)
         val savedY = prefs.getInt(KEY_ORB_Y, (220 * density).toInt()).coerceIn(0, maxY)
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -110,7 +131,9 @@ class AuraOverlayService : Service() {
         }
         layoutParams = params
 
-        val bubble = FloatingAnimatedOrbView(this, density)
+        val bubble = FloatingAnimatedOrbView(this, density).apply {
+            setOrbState(currentOrbState)
+        }
 
         var startX = 0
         var startY = 0
@@ -119,9 +142,47 @@ class AuraOverlayService : Service() {
         var longPressed = false
         var dragged = false
 
+        fun cancelEdgeSnap() {
+            edgeSnapRunnable?.let { mainHandler.removeCallbacks(it) }
+            edgeSnapRunnable = null
+        }
+
+        fun springSnapToNearestEdge() {
+            cancelEdgeSnap()
+            val targetX = if (params.x + sizePx / 2 < dm.widthPixels / 2) {
+                edgeMarginPx.coerceAtMost(maxX)
+            } else {
+                (maxX - edgeMarginPx).coerceAtLeast(0)
+            }
+            var posX = params.x.toFloat()
+            var velX = 0f
+            val runner = object : Runnable {
+                override fun run() {
+                    val dt = 0.016f
+                    val accel = (targetX - posX) * 260f - velX * 24f
+                    velX += accel * dt
+                    posX += velX * dt
+                    params.x = posX.toInt().coerceIn(0, maxX)
+                    runCatching { wm.updateViewLayout(bubble, params) }
+                    if (abs(targetX - posX) < 1.2f && abs(velX) < 8f) {
+                        params.x = targetX
+                        runCatching { wm.updateViewLayout(bubble, params) }
+                        prefs.edit().putInt(KEY_ORB_X, params.x).putInt(KEY_ORB_Y, params.y).apply()
+                        edgeSnapRunnable = null
+                    } else {
+                        mainHandler.postDelayed(this, 16L)
+                    }
+                }
+            }
+            edgeSnapRunnable = runner
+            mainHandler.post(runner)
+        }
+
         bubble.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cancelEdgeSnap()
+                    bubble.setInteractionActive(pressed = true, dragging = false)
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
@@ -132,6 +193,7 @@ class AuraOverlayService : Service() {
                     val r = Runnable {
                         if (!dragged) {
                             longPressed = true
+                            bubble.setInteractionActive(pressed = false, dragging = false)
                             val voiceIntent = Intent(this@AuraOverlayService, MainActivity::class.java).apply {
                                 action = ACTION_AURA_VOICE_TAP
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -148,6 +210,7 @@ class AuraOverlayService : Service() {
                     val moved = hypot((event.rawX - touchX).toDouble(), (event.rawY - touchY).toDouble())
                     if (moved >= 16.0) {
                         dragged = true
+                        bubble.setInteractionActive(pressed = true, dragging = true)
                         longPressRunnable?.let { mainHandler.removeCallbacks(it) }
                     }
                     params.x = (startX + (event.rawX - touchX).toInt()).coerceIn(0, maxX)
@@ -159,8 +222,9 @@ class AuraOverlayService : Service() {
                 MotionEvent.ACTION_UP -> {
                     longPressRunnable?.let { mainHandler.removeCallbacks(it) }
                     longPressRunnable = null
+                    bubble.setInteractionActive(pressed = false, dragging = false)
                     if (dragged) {
-                        prefs.edit().putInt(KEY_ORB_X, params.x).putInt(KEY_ORB_Y, params.y).apply()
+                        springSnapToNearestEdge()
                     } else if (!longPressed) {
                         val launch = Intent(this@AuraOverlayService, MainActivity::class.java).apply {
                             action = ACTION_AURA_VOICE_TAP
@@ -174,6 +238,8 @@ class AuraOverlayService : Service() {
                 MotionEvent.ACTION_CANCEL -> {
                     longPressRunnable?.let { mainHandler.removeCallbacks(it) }
                     longPressRunnable = null
+                    bubble.setInteractionActive(pressed = false, dragging = false)
+                    if (dragged) springSnapToNearestEdge()
                     true
                 }
 
@@ -209,6 +275,8 @@ class AuraOverlayService : Service() {
         isRunning = false
         longPressRunnable?.let { mainHandler.removeCallbacks(it) }
         longPressRunnable = null
+        edgeSnapRunnable?.let { mainHandler.removeCallbacks(it) }
+        edgeSnapRunnable = null
         orbView?.let { view ->
             runCatching { windowManager?.removeViewImmediate(view) }
         }
@@ -249,8 +317,16 @@ private class FloatingAnimatedOrbView(
     )
 
     private val startMs = SystemClock.uptimeMillis()
-    private val animHandler = Handler(Looper.getMainLooper())
+    private val choreographer = Choreographer.getInstance()
     private var running = false
+    private var lastFrameNs = 0L
+    private var orbState = "idle"
+    private var isPressed = false
+    private var isDragging = false
+
+    // Damped spring scale for tactile press/release rebound
+    private var springScale = 1f
+    private var springScaleVel = 0f
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -261,32 +337,65 @@ private class FloatingAnimatedOrbView(
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
+    private val pulseRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val swirlMatrix = Matrix()
     private val arcBounds = RectF()
 
     private var cachedR = -1f
+    private var cachedCx = -1f
+    private var cachedCy = -1f
     private var sweepShader: SweepGradient? = null
+    private var auraShader: RadialGradient? = null
+    private var coreShader: RadialGradient? = null
+    private var specularShader: RadialGradient? = null
 
-    private val frameTick = object : Runnable {
-        override fun run() {
+    fun setOrbState(state: String) {
+        orbState = state.lowercase()
+    }
+
+    fun setInteractionActive(pressed: Boolean, dragging: Boolean) {
+        isPressed = pressed
+        isDragging = dragging
+    }
+
+    private fun isHighFrameRateState(): Boolean {
+        return isPressed || isDragging ||
+            orbState == "listening" || orbState == "thinking" || orbState == "speaking" ||
+            abs(1f - springScale) > 0.005f || abs(springScaleVel) > 0.01f
+    }
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
-            invalidate()
-            animHandler.postDelayed(this, 22L)
+            val minIntervalNs = if (isHighFrameRateState()) 15_000_000L else 45_000_000L
+            if (lastFrameNs == 0L || (frameTimeNanos - lastFrameNs) >= minIntervalNs) {
+                val dt = if (lastFrameNs == 0L) 0.016f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+                lastFrameNs = frameTimeNanos
+                val targetScale = if (isPressed) 0.88f else 1.0f
+                val accel = (targetScale - springScale) * 290f - springScaleVel * 20f
+                springScaleVel += accel * dt
+                springScale = (springScale + springScaleVel * dt).coerceIn(0.75f, 1.15f)
+                invalidate()
+            }
+            choreographer.postFrameCallback(this)
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
-        animHandler.removeCallbacks(frameTick)
-        animHandler.post(frameTick)
+        lastFrameNs = 0L
+        choreographer.removeFrameCallback(frameCallback)
+        choreographer.postFrameCallback(frameCallback)
     }
 
     override fun onDetachedFromWindow() {
         running = false
-        animHandler.removeCallbacks(frameTick)
+        choreographer.removeFrameCallback(frameCallback)
         super.onDetachedFromWindow()
     }
 
@@ -299,44 +408,59 @@ private class FloatingAnimatedOrbView(
         val t = (SystemClock.uptimeMillis() - startMs) / 1000f
         val cx = w * 0.5f
         val cy = h * 0.5f
+        val activeBoost = when (orbState) {
+            "speaking" -> 1.07f
+            "listening" -> 1.04f
+            "thinking" -> 1.02f
+            else -> 1.0f
+        }
+        val speedMul = when (orbState) {
+            "thinking" -> 1.85f
+            "speaking" -> 1.55f
+            "listening" -> 1.35f
+            else -> 1.0f
+        }
         val pulse = 1f + 0.045f * sin(t * 2.6f)
-        val orbR = (minOf(w, h) * 0.32f) * pulse
+        val orbR = (minOf(w, h) * 0.30f) * pulse * springScale * activeBoost
 
-        // 1. Soft breathing outer aura
-        val auraR = orbR * 1.48f
-        glowPaint.shader = RadialGradient(
-            cx,
-            cy,
-            auraR,
-            intArrayOf(
-                Color.argb(125, 255, 72, 102),
-                Color.argb(58, 255, 180, 194),
-                Color.TRANSPARENT,
-            ),
-            floatArrayOf(0.28f, 0.68f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, auraR, glowPaint)
-
-        // 2. Iridescent Light Red + Pearl White glass sphere core
-        corePaint.shader = RadialGradient(
-            cx - orbR * 0.28f,
-            cy - orbR * 0.28f,
-            orbR * 1.25f,
-            intArrayOf(
-                Color.parseColor("#FFFFFF"),
-                Color.parseColor("#FFD6DE"),
-                Color.parseColor("#FF5272"),
-                Color.parseColor("#C93645"),
-            ),
-            floatArrayOf(0f, 0.34f, 0.74f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, orbR, corePaint)
-
-        // 3. Swirling luminous plasma ribbon inside/around sphere
-        if (cachedR != orbR || sweepShader == null) {
+        if (cachedR != orbR || cachedCx != cx || cachedCy != cy || auraShader == null) {
             cachedR = orbR
+            cachedCx = cx
+            cachedCy = cy
+            val auraR = orbR * 1.48f
+            auraShader = RadialGradient(
+                cx,
+                cy,
+                auraR,
+                intArrayOf(
+                    Color.argb(135, 255, 72, 102),
+                    Color.argb(62, 255, 180, 194),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0.28f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            coreShader = RadialGradient(
+                cx - orbR * 0.28f,
+                cy - orbR * 0.28f,
+                orbR * 1.25f,
+                intArrayOf(
+                    Color.parseColor("#FFFFFF"),
+                    Color.parseColor("#FFD6DE"),
+                    Color.parseColor("#FF5272"),
+                    Color.parseColor("#C93645"),
+                ),
+                floatArrayOf(0f, 0.34f, 0.74f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            specularShader = RadialGradient(
+                cx - orbR * 0.34f,
+                cy - orbR * 0.36f,
+                orbR * 0.56f,
+                intArrayOf(Color.argb(225, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
             sweepShader = SweepGradient(
                 cx,
                 cy,
@@ -349,37 +473,57 @@ private class FloatingAnimatedOrbView(
                 floatArrayOf(0f, 0.32f, 0.68f, 1f),
             )
         }
-        swirlMatrix.setRotate((t * 95f) % 360f, cx, cy)
+
+        // 1. Soft breathing outer aura (cached shader)
+        val auraR = orbR * 1.48f
+        glowPaint.shader = auraShader
+        canvas.drawCircle(cx, cy, auraR, glowPaint)
+
+        // 1b. Active voice/thinking acoustic pulse rings
+        if (orbState == "listening" || orbState == "speaking") {
+            for (i in 0..1) {
+                val phase = ((t * (if (orbState == "speaking") 1.15f else 0.8f) + i * 0.5f) % 1f)
+                val ringR = if (orbState == "listening") {
+                    orbR * (1.42f - phase * 0.40f)
+                } else {
+                    orbR * (0.98f + phase * 0.48f)
+                }
+                val alpha = (sin(phase * PI).toFloat() * 190f).toInt().coerceIn(0, 220)
+                pulseRingPaint.color = Color.argb(alpha, 255, 59, 92)
+                pulseRingPaint.strokeWidth = 1.6f * density
+                canvas.drawCircle(cx, cy, ringR, pulseRingPaint)
+            }
+        }
+
+        // 2. Iridescent Light Red + Pearl White glass sphere core (cached shader)
+        corePaint.shader = coreShader
+        canvas.drawCircle(cx, cy, orbR, corePaint)
+
+        // 3. Swirling luminous plasma ribbon inside/around sphere
+        swirlMatrix.setRotate((t * 95f * speedMul) % 360f, cx, cy)
         sweepShader?.setLocalMatrix(swirlMatrix)
         swirlPaint.shader = sweepShader
         swirlPaint.strokeWidth = 2.2f * density
         arcBounds.set(cx - orbR * 0.78f, cy - orbR * 0.78f, cx + orbR * 0.78f, cy + orbR * 0.78f)
-        canvas.drawArc(arcBounds, (t * 80f) % 360f, 195f, false, swirlPaint)
+        canvas.drawArc(arcBounds, (t * 80f * speedMul) % 360f, 195f, false, swirlPaint)
 
-        swirlMatrix.setRotate((-t * 68f) % 360f, cx, cy)
+        swirlMatrix.setRotate((-t * 68f * speedMul) % 360f, cx, cy)
         sweepShader?.setLocalMatrix(swirlMatrix)
         swirlPaint.strokeWidth = 1.6f * density
         arcBounds.set(cx - orbR * 1.08f, cy - orbR * 1.08f, cx + orbR * 1.08f, cy + orbR * 1.08f)
-        canvas.drawArc(arcBounds, (-t * 62f + 110f) % 360f, 150f, false, swirlPaint)
+        canvas.drawArc(arcBounds, (-t * 62f * speedMul + 110f) % 360f, 150f, false, swirlPaint)
 
         // 4. Glossy glass rim + top-left pearl specular highlight
         rimPaint.strokeWidth = 1.4f * density
         rimPaint.color = Color.argb(220, 255, 255, 255)
         canvas.drawCircle(cx, cy, orbR, rimPaint)
 
-        specularPaint.shader = RadialGradient(
-            cx - orbR * 0.34f,
-            cy - orbR * 0.36f,
-            orbR * 0.56f,
-            intArrayOf(Color.argb(225, 255, 255, 255), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        specularPaint.shader = specularShader
         canvas.drawCircle(cx - orbR * 0.26f, cy - orbR * 0.28f, orbR * 0.52f, specularPaint)
 
         // 5. Orbiting glowing floating particles around & across the orb
         for (p in particles) {
-            val angle = t * p.speed + p.phase
+            val angle = t * p.speed * speedMul + p.phase
             val rx = orbR * p.orbitMul
             val ry = orbR * p.orbitMul * (0.62f + 0.18f * cos(t * 0.9f + p.phase))
             val localX = rx * cos(angle)

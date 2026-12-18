@@ -1,4 +1,8 @@
+import './styles/app-core.css';
+import './styles/motion-upgrade.css';
 import { createClient, type SupabaseClient, type User as SupabaseUser } from '@supabase/supabase-js';
+import { notifyNativeOrbState } from './bridge/nativeBridge';
+import { OrbFxEngine } from './orb/OrbFx';
 import {
   FIREBASE_PROJECT_ID,
   SUPER_ADMIN_FIRESTORE_DATABASE_ID,
@@ -482,6 +486,8 @@ declare global {
     NAYRA_APP_URL?: string;
     NAYRA_BACKEND_READY?: boolean;
     NAYRA_RESOLVE_URL?: (url: string) => string;
+    NAYRA_ORB_FX?: OrbFxEngine;
+    NAYRA_NOTIFY_ORB_STATE?: (stateId: string) => void;
     NAYRA_HYPNOSIS?: {
       IDLE_MOODS: typeof IDLE_MOODS;
       computeGoldenBreath: typeof computeGoldenBreath;
@@ -493,6 +499,8 @@ declare global {
 
 window.NAYRA_CLOUD = cloudBridge;
 window.NAYRA_BACKEND_READY = true;
+window.NAYRA_ORB_FX = new OrbFxEngine();
+window.NAYRA_NOTIFY_ORB_STATE = notifyNativeOrbState;
 window.NAYRA_HYPNOSIS = {
   IDLE_MOODS,
   computeGoldenBreath,
