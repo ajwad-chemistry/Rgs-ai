@@ -37,6 +37,12 @@ import {
   computeGoldenBreath,
   sampleIdleMood,
 } from './hypnosisMath';
+import {
+  normalizeVoiceRuntimeState,
+  VoiceOperationEpoch,
+  VOICE_RUNTIME_STATES,
+  type VoiceRuntimeState,
+} from './voiceRuntime';
 
 export interface NayraCloudBridge {
   getAuthHeaders: () => Promise<Record<string, string>>;
@@ -87,6 +93,7 @@ const localBackend = new LocalEmbeddedBackend({
   },
 });
 const liveVoice = new GeminiLiveVoiceClient();
+let liveVoiceStartEpoch = 0;
 const bridgeSocket = new BridgeSocketClient();
 const supabaseStateListeners = new Set<(patch: Record<string, unknown>) => void>();
 const SUPABASE_COLLECTIONS = new Set([
@@ -463,10 +470,13 @@ const cloudBridge: NayraCloudBridge = {
     if (hasRemoteApiBase()) bridgeSocket.reconnect();
   },
   async startLiveVoice(callbacks) {
+    const requestEpoch = ++liveVoiceStartEpoch;
     const token = await getPreferredToken();
+    if (requestEpoch !== liveVoiceStartEpoch) return;
     await liveVoice.start(token, callbacks);
   },
   stopLiveVoice() {
+    liveVoiceStartEpoch++;
     liveVoice.stop();
   },
   isLiveVoiceActive() {
@@ -488,6 +498,11 @@ declare global {
     NAYRA_RESOLVE_URL?: (url: string) => string;
     NAYRA_ORB_FX?: OrbFxEngine;
     NAYRA_NOTIFY_ORB_STATE?: (stateId: string) => void;
+    NAYRA_VOICE_RUNTIME?: {
+      states: typeof VOICE_RUNTIME_STATES;
+      normalizeState: (value: unknown) => VoiceRuntimeState | null;
+      operations: VoiceOperationEpoch;
+    };
     NAYRA_HYPNOSIS?: {
       IDLE_MOODS: typeof IDLE_MOODS;
       computeGoldenBreath: typeof computeGoldenBreath;
@@ -497,6 +512,12 @@ declare global {
   }
 }
 
+const voiceOperations = window.NAYRA_VOICE_RUNTIME?.operations || new VoiceOperationEpoch();
+window.NAYRA_VOICE_RUNTIME = {
+  states: VOICE_RUNTIME_STATES,
+  normalizeState: normalizeVoiceRuntimeState,
+  operations: voiceOperations,
+};
 window.NAYRA_CLOUD = cloudBridge;
 window.NAYRA_BACKEND_READY = true;
 window.NAYRA_ORB_FX = new OrbFxEngine();

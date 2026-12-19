@@ -31,7 +31,7 @@ test('OrbFxEngine spring-smooths acoustic energy without overshooting bounds', (
 });
 
 test('getOrbTheme always returns a valid Light-Red + White theme', () => {
-  for (const state of ['idle', 'listening', 'thinking', 'speaking', 'error', 'unknown']) {
+  for (const state of ['idle', 'listening', 'thinking', 'speaking', 'success', 'error', 'paused', 'anger', 'unknown']) {
     const theme = getOrbTheme(state);
     assert.equal(theme.coreHighlight.startsWith('#'), true);
     assert.ok(theme.ringCount >= 1);

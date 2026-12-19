@@ -2,8 +2,11 @@ export interface NayraNativeBridge {
   isNativeApp?: () => boolean;
   startVoiceInput?: () => void;
   stopVoiceInput?: () => void;
+  startListeningWithLang?: (lang: string) => void;
+  startListeningWithSession?: (lang: string, sessionId: string) => void;
   speakText?: (text: string) => void;
   speakWithLang?: (text: string, lang: string) => void;
+  speakWithSession?: (text: string, lang: string, requestId: string) => void;
   stopSpeaking?: () => void;
   openSettings?: () => void;
   startBrowserSignIn?: (authUrl: string) => void;
@@ -19,6 +22,12 @@ export interface NayraNativeBridge {
 export interface NayraNativeHooks {
   onNativeVoiceTap?: () => void;
   onNativeOpenChat?: () => void;
+  onVoiceResult?: (text: string, sessionId?: string) => void;
+  onVoiceLevel?: (level: string, sessionId?: string) => void;
+  onVoiceStatus?: (message: string, sessionId?: string) => void;
+  onVoiceError?: (message: string, sessionId?: string) => void;
+  onTtsStart?: (requestId?: string) => void;
+  onTtsDone?: (requestId?: string) => void;
   onNativeTriggerSignIn?: () => void;
   onNativeAuthCallback?: (callbackUrl: string) => Promise<void> | void;
   onNativeSpeechResult?: (text: string) => void;

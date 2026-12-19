@@ -52,6 +52,8 @@ export interface LiveVoiceCallbacks {
   onDeviceActions?: (actions: Array<{ action: string; target?: string; text?: string }>) => void;
   onSyncMutations?: (mutations: Array<{ collection: string; op: string; id: string; data?: Record<string, unknown> }>) => void;
   onAudioLevel?: (level: number) => void;
+  onOutputLevel?: (level: number) => void;
+  onPlaybackState?: (state: 'started' | 'ended') => void;
   onError?: (message: string) => void;
   onClose?: () => void;
 }
@@ -65,6 +67,7 @@ export class GeminiLiveVoiceClient {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private nextStartTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
+  private playbackActive = false;
   private callbacks: LiveVoiceCallbacks = {};
 
   get isActive(): boolean {
@@ -76,45 +79,27 @@ export class GeminiLiveVoiceClient {
     this.callbacks = callbacks;
 
     const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-    const ws = new WebSocket(`${socketOrigin()}/ws/live${qs}`);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(`${socketOrigin()}/ws/live${qs}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not open the Gemini Live connection.';
+      this.callbacks.onError?.(message);
+      throw error;
+    }
     this.ws = ws;
 
-    const inputCtx = new AudioContext({ sampleRate: 16000 });
-    const outputCtx = new AudioContext({ sampleRate: 24000 });
-    this.inputCtx = inputCtx;
-    this.outputCtx = outputCtx;
-    this.nextStartTime = outputCtx.currentTime;
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-    this.micStream = stream;
-
-    const source = inputCtx.createMediaStreamSource(stream);
-    const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-    this.sourceNode = source;
-    this.processor = processor;
-    source.connect(processor);
-    processor.connect(inputCtx.destination);
-
-    processor.onaudioprocess = (ev) => {
-      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
-      const samples = ev.inputBuffer.getChannelData(0);
-      let peak = 0;
-      for (let i = 0; i < samples.length; i += 8) {
-        const a = Math.abs(samples[i]);
-        if (a > peak) peak = a;
-      }
-      this.callbacks.onAudioLevel?.(Math.min(1, peak * 3.5));
-      const base64 = float32ToPcm16Base64(samples);
-      ws.send(JSON.stringify({ audio: base64 }));
+    let mediaReady = false;
+    let pendingReadyModel: string | null = null;
+    let errorReported = false;
+    const reportError = (message: string) => {
+      if (errorReported) return;
+      errorReported = true;
+      this.callbacks.onError?.(message);
     };
 
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       try {
         const msg = JSON.parse(event.data) as {
           type?: string;
@@ -127,11 +112,15 @@ export class GeminiLiveVoiceClient {
           message?: string;
         };
         if (msg.type === 'ready') {
-          this.callbacks.onReady?.(msg.model || 'gemini-4-live');
-        } else if (msg.type === 'audio' && msg.data) {
+          pendingReadyModel = msg.model || 'gemini-4-live';
+          if (mediaReady) {
+            this.callbacks.onReady?.(pendingReadyModel);
+            pendingReadyModel = null;
+          }
+        } else if (msg.type === 'audio' && msg.data && mediaReady) {
           this.schedulePcm24k(msg.data);
         } else if (msg.type === 'interrupted') {
-          this.clearPlaybackQueue();
+          this.clearPlaybackQueue(true);
         } else if (msg.type === 'input_transcript' && msg.text) {
           this.callbacks.onInputTranscript?.(msg.text);
         } else if (msg.type === 'output_transcript' && msg.text) {
@@ -140,23 +129,90 @@ export class GeminiLiveVoiceClient {
           this.callbacks.onDeviceActions?.(msg.actions);
         } else if (msg.type === 'sync_mutations' && Array.isArray(msg.mutations)) {
           this.callbacks.onSyncMutations?.(msg.mutations);
-        } else if (msg.type === 'status' && msg.status) {
+        } else if (msg.type === 'status' && msg.status && mediaReady) {
           this.callbacks.onStatus?.(msg.status);
         } else if (msg.type === 'error' && msg.message) {
-          this.callbacks.onError?.(msg.message);
+          reportError(msg.message);
         }
       } catch {
-        // ignore invalid WS payload
+        // Ignore invalid WS payloads; never turn malformed traffic into a success state.
       }
+    };
+
+    ws.onerror = () => {
+      if (this.ws === ws) reportError('Gemini Live connection failed. Check the backend and try again.');
     };
 
     ws.onclose = () => {
       if (this.ws === ws) {
-        this.cleanupMedia();
+        this.cleanupMedia(true);
         this.ws = null;
         this.callbacks.onClose?.();
       }
     };
+
+    try {
+      const inputCtx = new AudioContext({ sampleRate: 16000 });
+      this.inputCtx = inputCtx;
+      const outputCtx = new AudioContext({ sampleRate: 24000 });
+      this.outputCtx = outputCtx;
+      this.nextStartTime = outputCtx.currentTime;
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Microphone capture is not available in this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (this.ws !== ws) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      this.micStream = stream;
+
+      const source = inputCtx.createMediaStreamSource(stream);
+      const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+      this.sourceNode = source;
+      this.processor = processor;
+      source.connect(processor);
+      processor.connect(inputCtx.destination);
+
+      processor.onaudioprocess = (ev) => {
+        if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+        const samples = ev.inputBuffer.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < samples.length; i += 8) {
+          const a = Math.abs(samples[i]);
+          if (a > peak) peak = a;
+        }
+        this.callbacks.onAudioLevel?.(Math.min(1, peak * 3.5));
+        const base64 = float32ToPcm16Base64(samples);
+        ws.send(JSON.stringify({ audio: base64 }));
+      };
+
+      await Promise.all([inputCtx.resume(), outputCtx.resume()]);
+      if (this.ws !== ws) return;
+      mediaReady = true;
+      if (pendingReadyModel) {
+        this.callbacks.onReady?.(pendingReadyModel);
+        pendingReadyModel = null;
+      }
+    } catch (error) {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      try {
+        ws.close();
+      } catch {
+        // Ignore close failures while rolling back a partially-started session.
+      }
+      this.cleanupMedia(false);
+      reportError(error instanceof Error ? error.message : 'Gemini Live voice setup failed.');
+      throw error;
+    }
   }
 
   sendText(text: string) {
@@ -166,38 +222,81 @@ export class GeminiLiveVoiceClient {
   }
 
   private schedulePcm24k(base64: string) {
-    if (!this.outputCtx) return;
-    const samples = pcm16Base64ToFloat32(base64);
-    if (!samples.length) return;
-    const buffer = this.outputCtx.createBuffer(1, samples.length, 24000);
-    buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    if (!this.outputCtx || this.outputCtx.state !== 'running') return;
+    let source: AudioBufferSourceNode | null = null;
+    try {
+      const samples = pcm16Base64ToFloat32(base64);
+      if (!samples.length) return;
 
-    const src = this.outputCtx.createBufferSource();
-    src.buffer = buffer;
-    src.connect(this.outputCtx.destination);
-    const startAt = Math.max(this.outputCtx.currentTime, this.nextStartTime);
-    src.start(startAt);
-    this.nextStartTime = startAt + buffer.duration;
-    this.activeSources.add(src);
-    src.onended = () => this.activeSources.delete(src);
+      let sumSquares = 0;
+      const stride = Math.max(1, Math.floor(samples.length / 128));
+      let sampleCount = 0;
+      for (let i = 0; i < samples.length; i += stride) {
+        sumSquares += samples[i] * samples[i];
+        sampleCount++;
+      }
+      const outputLevel = sampleCount ? Math.min(1, Math.sqrt(sumSquares / sampleCount) * 3.5) : 0;
+      this.callbacks.onOutputLevel?.(outputLevel);
+
+      const buffer = this.outputCtx.createBuffer(1, samples.length, 24000);
+      buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+
+      source = this.outputCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.outputCtx.destination);
+      const startAt = Math.max(this.outputCtx.currentTime, this.nextStartTime);
+      this.nextStartTime = startAt + buffer.duration;
+      this.activeSources.add(source);
+      const scheduledSource = source;
+      source.onended = () => {
+        this.activeSources.delete(scheduledSource);
+        if (this.activeSources.size === 0 && this.playbackActive) {
+          this.playbackActive = false;
+          this.callbacks.onPlaybackState?.('ended');
+        }
+      };
+      source.start(startAt);
+      if (!this.playbackActive) {
+        this.playbackActive = true;
+        this.callbacks.onPlaybackState?.('started');
+      }
+    } catch (error) {
+      if (source) {
+        source.onended = null;
+        this.activeSources.delete(source);
+        try { source.disconnect(); } catch { /* Ignore failed source cleanup. */ }
+      }
+      if (this.activeSources.size === 0 && this.playbackActive) {
+        this.playbackActive = false;
+        this.callbacks.onPlaybackState?.('ended');
+        if (this.outputCtx) this.nextStartTime = this.outputCtx.currentTime;
+      }
+      this.callbacks.onOutputLevel?.(0);
+      this.callbacks.onError?.(error instanceof Error ? error.message : 'Gemini Live audio playback failed.');
+    }
   }
 
-  private clearPlaybackQueue() {
-    for (const src of this.activeSources) {
+  private clearPlaybackQueue(notifyPlaybackEnd = true) {
+    const wasPlaying = this.playbackActive;
+    this.playbackActive = false;
+    const sources = Array.from(this.activeSources);
+    this.activeSources.clear();
+    for (const src of sources) {
+      src.onended = null;
       try {
         src.stop();
       } catch {
-        // ignore stop errors
+        // Ignore stop errors for already-ended audio sources.
       }
     }
-    this.activeSources.clear();
     if (this.outputCtx) {
       this.nextStartTime = this.outputCtx.currentTime;
     }
+    if (wasPlaying && notifyPlaybackEnd) this.callbacks.onPlaybackState?.('ended');
   }
 
-  private cleanupMedia() {
-    this.clearPlaybackQueue();
+  private cleanupMedia(notifyPlaybackEnd = false) {
+    this.clearPlaybackQueue(notifyPlaybackEnd);
     if (this.processor) {
       try {
         this.processor.disconnect();

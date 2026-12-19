@@ -744,7 +744,7 @@
     .app-frame[data-state="speaking"] .mic-glyph-speak,
     .app-frame[data-state="thinking"] .mic-glyph-think,
     .app-frame[data-state="success"] .mic-glyph-success,
-    .app-frame[data-state="anger"] .mic-glyph-anger {
+    .app-frame[data-state="error"] .mic-glyph-anger {
       opacity: 1;
       transform: scale(1);
     }
@@ -1756,7 +1756,7 @@
       transform: scaleY(.32);
     }
 
-    .reduced-motion .app-frame[data-state="anger"] .wave-bar {
+    .reduced-motion .app-frame[data-state="error"] .wave-bar {
       transform: scaleY(.7);
     }
 

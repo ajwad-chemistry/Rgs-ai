@@ -950,8 +950,23 @@
         emberCount: 70
       };
 
-      const STATE_ORDER = ['idle', 'listening', 'thinking', 'speaking', 'success', 'anger'];
-      const CYCLE_ORDER = ['idle', 'listening', 'thinking', 'success'];
+      const STATE_ORDER = ['idle', 'listening', 'thinking', 'speaking', 'success', 'error', 'paused'];
+      const localVoiceOperations = {
+        epoch: 0,
+        begin() { this.epoch = this.epoch >= Number.MAX_SAFE_INTEGER ? 1 : this.epoch + 1; return this.epoch; },
+        invalidate() { this.epoch = this.epoch >= Number.MAX_SAFE_INTEGER ? 1 : this.epoch + 1; return this.epoch; },
+        isCurrent(epoch) { return Number.isSafeInteger(epoch) && epoch === this.epoch; }
+      };
+      window.NAYRA_VOICE_RUNTIME = window.NAYRA_VOICE_RUNTIME || {
+        states: STATE_ORDER,
+        normalizeState(value) {
+          if (typeof value !== 'string') return null;
+          const candidate = value.trim().toLowerCase();
+          const normalized = candidate === 'anger' ? 'error' : candidate;
+          return STATE_ORDER.includes(normalized) ? normalized : null;
+        },
+        operations: localVoiceOperations
+      };
 
       const STATES = {
         idle: {
@@ -1229,9 +1244,9 @@
             ember: [118, 238, 168]
           }
         },
-        anger: {
-          id: 'anger',
-          line1: 'ALERT',
+        error: {
+          id: 'error',
+          line1: 'VOICE ERROR',
           line2: 'TAP ORB TO RETRY',
           ticker: 'VOICE OR NETWORK NOTICE · TAP ORB',
           live: true,
@@ -1285,6 +1300,31 @@
           }
         }
       };
+      STATES.paused = Object.assign({}, STATES.idle, {
+        id: 'paused',
+        line1: 'PAUSED',
+        line2: 'TAP ORB TO RESUME',
+        ticker: 'APP PAUSED · TAP ORB TO RESUME',
+        live: false,
+        accent: '#4B5563',
+        bracket: 'rgba(75, 85, 99, .32)',
+        pillBg: '#F3F4F6',
+        pillBorder: '#D1D5DB',
+        pillL1: '#374151',
+        pillL2: '#6B7280',
+        pillIconA: '#9CA3AF',
+        pillIconB: '#4B5563',
+        pillIconGlow: 'rgba(75, 85, 99, .18)',
+        micBorder: '#D1D5DB',
+        micGlowOut: 'rgba(75, 85, 99, .14)',
+        micGlowIn: 'rgba(255, 255, 255, .42)',
+        micRing: 'rgba(75, 85, 99, .22)',
+        micCoreA: '#9CA3AF',
+        micCoreB: '#6B7280',
+        micCoreC: '#4B5563',
+        waveTop: '#D1D5DB',
+        waveBot: '#6B7280'
+      });
 
       // 01 dom
       const rootStyle = document.documentElement.style;
@@ -1363,7 +1403,6 @@
       const soundEngine = {
         ctx: null,
         ensure() {
-          if (!soundEnabled) return null;
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return null;
           if (!this.ctx) this.ctx = new Ctx();
@@ -1418,7 +1457,7 @@
             this.tone(523.25, 523.25, 0.18, 'sine', 0.036, 0);
             this.tone(659.25, 659.25, 0.22, 'sine', 0.032, 0.06);
             this.tone(783.99, 783.99, 0.30, 'sine', 0.034, 0.12);
-          } else if (id === 'anger') {
+          } else if (id === 'error') {
             this.tone(160, 95, 0.22, 'sawtooth', 0.035, 0);
             this.tone(240, 120, 0.18, 'square', 0.022, 0.06);
           } else {
@@ -2507,7 +2546,7 @@
 
         // Rotating conic radar sweep over stator chamber
         const beamCount = cfg.id === 'thinking' ? 2 : 1;
-        const sweepSpeed = cfg.id === 'thinking' ? 3.2 : cfg.id === 'anger' ? 4.4 : cfg.id === 'speaking' ? 1.9 : 0.85;
+        const sweepSpeed = cfg.id === 'thinking' ? 3.2 : cfg.id === 'error' ? 4.4 : cfg.id === 'speaking' ? 1.9 : 0.85;
         const beamAlpha = cfg.id === 'idle' ? 0.08 : 0.15 + beatFlash * 0.08 + listenLevel * 0.12;
 
         for (let b = 0; b < beamCount; b++) {
@@ -3239,7 +3278,7 @@
             }
             e.x = Math.cos(e.angle) * e.radius;
             e.y = Math.sin(e.angle) * e.radius;
-          } else if (cfg.id === 'anger') {
+          } else if (cfg.id === 'error') {
             // Jitter + red sparks
             e.x += (Math.random() - 0.5) * 1.6 * dt + Math.cos(e.angle) * 0.35 * dt;
             e.y += (Math.random() - 0.5) * 1.6 * dt + Math.sin(e.angle) * 0.35 * dt;
@@ -3400,7 +3439,7 @@
       let previousState = 'idle';
       const stateHistory = [];
       let successReturnTimer = 0;
-      let angerRippleTimer = 0;
+      let errorRippleTimer = 0;
 
       function applyStagedDOM(cfg, stage) {
         if (stage === 0) {
@@ -3440,26 +3479,29 @@
       }
 
       function setState(nextId, fromHistory) {
-        if (!STATES[nextId]) return currentState;
+        const normalizedId = window.NAYRA_VOICE_RUNTIME && window.NAYRA_VOICE_RUNTIME.normalizeState
+          ? window.NAYRA_VOICE_RUNTIME.normalizeState(nextId)
+          : (nextId === 'anger' ? 'error' : nextId);
+        if (!normalizedId || !STATES[normalizedId]) return currentState;
+        nextId = normalizedId;
+        const wasChanged = nextId !== currentState;
 
         if (successReturnTimer) {
           clearTimeout(successReturnTimer);
           successReturnTimer = 0;
         }
-        if (angerRippleTimer) {
-          clearInterval(angerRippleTimer);
-          angerRippleTimer = 0;
+        if (errorRippleTimer) {
+          clearInterval(errorRippleTimer);
+          errorRippleTimer = 0;
         }
 
-        if (!fromHistory && nextId !== currentState) {
+        if (!fromHistory && wasChanged) {
           stateHistory.push(currentState);
           if (stateHistory.length > 20) stateHistory.shift();
         }
 
         if (nextId === 'success') {
-          if (currentState !== 'success') {
-            previousState = currentState;
-          }
+          if (wasChanged) previousState = currentState;
           engine.successElapsed = 0;
           engine.ripple1Fired = false;
           engine.ripple2Fired = false;
@@ -3467,60 +3509,64 @@
             engine.petals[i].pop.value = 0;
             engine.petals[i].pop.vel = 0;
           }
-          spawnSuccessBurst();
+          if (wasChanged) spawnSuccessBurst();
           successReturnTimer = window.setTimeout(() => {
             successReturnTimer = 0;
-            if (currentState === 'success') {
-              setState(previousState === 'success' ? 'idle' : previousState, true);
-            }
-          }, 2500);
+            if (currentState === 'success') setState('idle', true);
+          }, 2100);
         } else {
           engine.successElapsed = -1;
         }
 
-        if (nextId === 'anger' && !reducedMotion) {
-          spawnRippleRing(1.5, 'anger');
-          angerRippleTimer = window.setInterval(() => {
-            if (currentState === 'anger' && !document.hidden && !reducedMotion) {
-              spawnRippleRing(1.55, 'anger');
-            }
-          }, 520);
+        if (nextId === 'error') {
+          if (!reducedMotion) {
+            spawnRippleRing(1.5, 'anger');
+            errorRippleTimer = window.setInterval(() => {
+              if (currentState === 'error' && !document.hidden && !reducedMotion) {
+                spawnRippleRing(1.55, 'anger');
+              }
+            }, 520);
+          }
+          successReturnTimer = window.setTimeout(() => {
+            successReturnTimer = 0;
+            if (currentState === 'error') setState('idle', true);
+          }, 2800);
         }
 
-        const wasChanged = nextId !== currentState;
         currentState = nextId;
         engine.transitionElapsed = 0;
         engine.waveStaged = false;
         soundEngine.playState(currentState);
 
-        // Automatic state-morph shockwave, plasma kick & golden voice spark ignition
-        if (wasChanged && !reducedMotion) {
+        // State-morph effects are short and bounded; paused/reduced-motion modes stay quiet.
+        if (wasChanged && !reducedMotion && nextId !== 'paused') {
           engine.haloKick = Math.max(engine.haloKick, 0.72);
           if (nextId !== 'success') {
-            spawnRippleRing(1.38, nextId === 'anger' ? 'anger' : 'voice');
+            spawnRippleRing(1.38, nextId === 'error' ? 'anger' : 'voice');
             spawnPlasmaArc(1);
           }
           if (nextId === 'listening' || nextId === 'thinking' || nextId === 'speaking') {
             spawnVoiceSparks(0.85, nextId, 6);
           }
-          if (window.NAYRA_ORB_FX) {
-            window.NAYRA_ORB_FX.spawnTapShockwave(0.75);
-          }
+          if (window.NAYRA_ORB_FX) window.NAYRA_ORB_FX.spawnTapShockwave(0.75);
         }
         if (window.NAYRA_NOTIFY_ORB_STATE) {
           window.NAYRA_NOTIFY_ORB_STATE(currentState);
         }
 
-        // Staged 450ms transition: stage 0 immediate, stage 1 at 110ms (petals + chrome), stage 2 at 220ms (waveform)
         applyStagedDOM(STATES[currentState], 0);
         applyStagedDOM(STATES[currentState], 1);
+        startLoop();
         return currentState;
       }
 
       function nextState() {
-        const idx = CYCLE_ORDER.indexOf(currentState);
-        const next = idx >= 0 ? CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length] : 'idle';
-        return setState(next);
+        if (!voiceAiEnabled) {
+          setTicker('VOICE AI OFF · ENABLE IT IN SETTINGS TO TALK');
+          return currentState;
+        }
+        void voiceCtrl.startListening();
+        return currentState;
       }
 
       function restorePreviousState() {
@@ -3532,9 +3578,14 @@
       }
 
       window.NAYRA = {
-        set: (s) => setState(s),
+        // Only allow an external caller to clear a state; operation states are signal-driven.
+        set: (s) => {
+          const normalized = window.NAYRA_VOICE_RUNTIME?.normalizeState?.(s);
+          return normalized === 'idle' ? setState('idle') : currentState;
+        },
         next: nextState,
         get: () => currentState,
+        getStates: () => [...STATE_ORDER],
         openLog: () => openChatDrawer(),
         openHub: (tab) => openMayaDrawer(tab),
         replayIntro: () => playBootSequence(false),
@@ -3729,11 +3780,11 @@
 
         // Plasma arcs, Listening Inward Sonar Rings & Speaking vocal ripple emission
         if (!reducedMotion) {
-          if (currentState === 'thinking' || currentState === 'anger' || (currentState === 'speaking' && engine.speakLevel > 0.24) || (currentState === 'listening' && engine.listenLevel > 0.32) || (currentState === 'idle' && Math.sin(engine.time * 1.7) > 0.96)) {
-            const arcInterval = currentState === 'anger' ? 0.09 : currentState === 'thinking' ? 0.14 : currentState === 'idle' ? 0.85 : 0.19;
+          if (currentState === 'thinking' || currentState === 'error' || (currentState === 'speaking' && engine.speakLevel > 0.24) || (currentState === 'listening' && engine.listenLevel > 0.32) || (currentState === 'idle' && Math.sin(engine.time * 1.7) > 0.96)) {
+            const arcInterval = currentState === 'error' ? 0.09 : currentState === 'thinking' ? 0.14 : currentState === 'idle' ? 0.85 : 0.19;
             if (engine.time - engine.lastArcSpawn >= arcInterval) {
               engine.lastArcSpawn = engine.time;
-              spawnPlasmaArc(currentState === 'anger' ? 2 : 1);
+              spawnPlasmaArc(currentState === 'error' ? 2 : 1);
             }
           }
           if (currentState === 'listening') {
@@ -3844,7 +3895,7 @@
           pt.vy *= drag;
         }
 
-        // Anger shake propagated to whole frame (±3px, 60ms)
+        // Error feedback shake, disabled by reduced-motion preference (±3px, 60ms)
         if (cfg.shakeAmp > 0 && !reducedMotion) {
           const step = Math.floor(engine.time / 0.06);
           if (step !== engine.lastShakeStep) {
@@ -4051,6 +4102,18 @@
         freqBuf: null,
         ttsActive: false,
         synthActive: false,
+        externalMicLevel: 0,
+        externalMicLevelAt: 0,
+        externalTtsLevel: 0,
+        externalTtsLevelAt: 0,
+        setExternalMicLevel(level) {
+          this.externalMicLevel = Math.max(0, Math.min(1, Number(level) || 0));
+          this.externalMicLevelAt = Date.now();
+        },
+        setExternalTtsLevel(level) {
+          this.externalTtsLevel = Math.max(0, Math.min(1, Number(level) || 0));
+          this.externalTtsLevelAt = Date.now();
+        },
         stopMic() {
           if (this.micSource) {
             try { this.micSource.disconnect(); } catch (_) {}
@@ -4061,14 +4124,17 @@
             this.micStream = null;
           }
           this.micAnalyser = null;
+          this.externalMicLevel = 0;
         },
         stopPlayback() {
           this.ttsActive = false;
           this.synthActive = false;
-          if (this.ttsSource) {
-            try { this.ttsSource.stop(); } catch (_) {}
-            try { this.ttsSource.disconnect(); } catch (_) {}
-            this.ttsSource = null;
+          this.externalTtsLevel = 0;
+          const oldSource = this.ttsSource;
+          this.ttsSource = null;
+          if (oldSource) {
+            try { oldSource.stop(); } catch (_) {}
+            try { oldSource.disconnect(); } catch (_) {}
           }
           this.ttsAnalyser = null;
           if ('speechSynthesis' in window) {
@@ -4076,13 +4142,21 @@
           }
           waveformEl.classList.remove('live-fft');
         },
-        async startMic(existingStream) {
+        async startMic(existingStream, isCurrent) {
           const ac = soundEngine.ensure();
           if (!ac) return null;
+          let stream = existingStream || null;
           try {
-            const stream = existingStream || await navigator.mediaDevices.getUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-            });
+            if (!stream) {
+              if (!navigator.mediaDevices?.getUserMedia) return null;
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+              });
+            }
+            if (isCurrent && !isCurrent()) {
+              stream.getTracks().forEach((track) => track.stop());
+              return null;
+            }
             this.micStream = stream;
             this.micSource = ac.createMediaStreamSource(stream);
             this.micAnalyser = ac.createAnalyser();
@@ -4092,10 +4166,12 @@
             this.freqBuf = new Uint8Array(this.micAnalyser.frequencyBinCount);
             return stream;
           } catch (_) {
+            if (stream && this.micStream === stream) this.stopMic();
+            else if (stream) stream.getTracks().forEach((track) => track.stop());
             return null;
           }
         },
-        async playWavBase64(base64) {
+        async playWavBase64(base64, isCurrent) {
           const ac = soundEngine.ensure();
           if (!ac) return false;
           try {
@@ -4104,6 +4180,9 @@
             const bytes = new Uint8Array(len);
             for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
             const audioBuf = await ac.decodeAudioData(bytes.buffer.slice(0));
+            if ((isCurrent && !isCurrent()) || document.hidden) return false;
+            if (ac.state === 'suspended') await ac.resume();
+            if (ac.state !== 'running' || (isCurrent && !isCurrent())) return false;
             return await new Promise((resolve) => {
               this.stopPlayback();
               const src = ac.createBufferSource();
@@ -4116,16 +4195,18 @@
               this.ttsSource = src;
               this.ttsAnalyser = analyser;
               this.freqBuf = new Uint8Array(analyser.frequencyBinCount);
-              this.ttsActive = true;
               src.onended = () => {
-                if (this.ttsSource === src) {
+                const completed = this.ttsSource === src;
+                if (completed) {
                   this.ttsActive = false;
                   this.ttsSource = null;
                   this.ttsAnalyser = null;
                 }
-                resolve(true);
+                resolve(completed);
               };
               src.start(0);
+              this.ttsActive = true;
+              if (typeof voiceCtrl !== 'undefined') voiceCtrl.onSpeechStart('audio');
             });
           } catch (_) {
             this.ttsActive = false;
@@ -4174,15 +4255,20 @@
             }
           } else {
             waveformEl.classList.remove('live-fft');
+            const now = Date.now();
             if (currentState === 'listening') {
-              const target = reducedMotion ? 0 : 0.08 + 0.06 * Math.sin(engine.time * 2.4);
-              engine.listenLevel = lerp(engine.listenLevel, target, 1 - Math.exp(-6 * dt));
+              const externalIsFresh = now - this.externalMicLevelAt < 420;
+              const target = externalIsFresh ? this.externalMicLevel : 0;
+              engine.listenLevel = lerp(engine.listenLevel, target, 1 - Math.exp(-14 * dt));
               engine.speakLevel = lerp(engine.speakLevel, 0, 1 - Math.exp(-10 * dt));
             } else if (currentState === 'speaking') {
-              const cadence = reducedMotion
-                ? 0.2
-                : Math.min(1, 0.24 + engine.speakPulse * 0.55 + engine.beatFlash * 0.32 + 0.22 * Math.abs(Math.sin(engine.time * 9.4)) * Math.abs(Math.cos(engine.time * 4.3)));
-              engine.speakLevel = lerp(engine.speakLevel, cadence, 1 - Math.exp(-14 * dt));
+              const externalIsFresh = now - this.externalTtsLevelAt < 260;
+              const livePlaybackPulse = this.synthActive
+                ? (externalIsFresh
+                  ? this.externalTtsLevel
+                  : (reducedMotion ? 0.08 : 0.09 + engine.speakPulse * 0.25 + 0.12 * Math.abs(Math.sin(engine.time * 8.4))))
+                : 0;
+              engine.speakLevel = lerp(engine.speakLevel, livePlaybackPulse, 1 - Math.exp(-14 * dt));
               engine.listenLevel = lerp(engine.listenLevel, 0, 1 - Math.exp(-10 * dt));
             } else {
               engine.listenLevel = lerp(engine.listenLevel, 0, 1 - Math.exp(-10 * dt));
@@ -4196,6 +4282,8 @@
         active: false,
         phase: 'IDLE',
         inFlight: false,
+        operationEpoch: window.NAYRA_VOICE_RUNTIME.operations,
+        ttsGeneration: 0,
         recognition: null,
         mediaRecorder: null,
         audioChunks: [],
@@ -4205,15 +4293,47 @@
         recordTimer: 0,
         nativeListenTimer: 0,
         pendingTtsTimer: 0,
+        pendingTtsOperation: null,
+        pendingTtsRequestId: null,
+        pendingTtsRequiresId: false,
+        lastNativeTtsRequestId: null,
+        liveReadyTimer: 0,
+        liveReadyResolve: null,
+        listenEpoch: 0,
+        nativeSessionId: '',
         setPhase(nextPhase) {
           this.phase = nextPhase;
         },
-        onNativeVoiceResult(text) {
+        onSpeechStart(source, requestId) {
+          if (document.hidden) return;
+          if (source === 'native') {
+            const receivedId = String(requestId || '');
+            if (this.pendingTtsResolve && !this.pendingTtsRequestId) return;
+            if (this.pendingTtsRequestId && (receivedId ? receivedId !== this.pendingTtsRequestId : this.pendingTtsRequiresId)) return;
+            if (!this.pendingTtsRequestId && receivedId && receivedId === this.lastNativeTtsRequestId) return;
+          }
+          if (this.pendingTtsOperation !== null && !this.operationEpoch.isCurrent(this.pendingTtsOperation)) return;
+          if (source !== 'audio') audioCtrl.synthActive = true;
+          this.setPhase('SPEAKING');
+          setState('speaking');
+        },
+        onLivePlaybackEnded() {
+          audioCtrl.synthActive = false;
+          audioCtrl.externalTtsLevel = 0;
+          if (this.active && currentState === 'speaking') {
+            this.setPhase('LISTENING');
+            setState('listening');
+          }
+        },
+        onNativeVoiceResult(text, sessionId) {
+          if (sessionId && sessionId !== this.nativeSessionId) return;
           clearTimeout(this.nativeListenTimer);
           if (!this.active && currentState !== 'listening') return;
+          this.nativeSessionId = '';
           const clean = String(text || '').trim();
           if (!clean) {
             this.active = false;
+            this.startedFromVoice = false;
             this.setPhase('IDLE');
             setState('idle');
             return;
@@ -4226,103 +4346,180 @@
         async startListening() {
           if (this.active) {
             if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.isLiveVoiceActive && window.NAYRA_CLOUD.isLiveVoiceActive()) {
-              window.NAYRA_CLOUD.stopLiveVoice();
-              this.active = false;
-              this.setPhase('IDLE');
-              setState('idle');
+              this.cancelAll();
               return;
             }
             this.finishListeningEarly();
             return;
           }
           this.cancelAll(true);
+          if (currentState !== 'idle') setState('idle');
           this.active = true;
+          this.startedFromVoice = true;
+          const listenEpoch = ++this.listenEpoch;
+          const isSessionCurrent = () => this.active && this.listenEpoch === listenEpoch;
           this.setPhase('INITIALIZING');
           this.lastTranscript = '';
+          setTicker('STARTING MICROPHONE…');
 
           // Android WebView has no Web SpeechRecognition API: use the native Android SpeechRecognizer bridge.
-          if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.startListeningWithLang || window.NAYRA_NATIVE.startListening)) {
+          if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.startListeningWithSession || window.NAYRA_NATIVE.startListeningWithLang || window.NAYRA_NATIVE.startListening)) {
             try {
               this.startedFromVoice = true;
-              this.setPhase('LISTENING');
-              setState('listening');
-              setTicker('ZOYA LISTENING · SPEAK NOW');
-              setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
+              setTicker('REQUESTING ANDROID MICROPHONE…');
+              setOrbVoiceHud('MICROPHONE STARTING', 'Preparing the speech recognizer…');
               clearTimeout(this.nativeListenTimer);
               this.nativeListenTimer = window.setTimeout(() => {
-                if (this.active && currentState === 'listening') {
-                  this.cancelAll();
-                  setTicker('VOICE TIMEOUT · TAP ORB TO SPEAK');
-                  setOrbVoiceHud('ZOYA ORB VOICE', 'Awaaz nahi aayi — Orb dobara dabayein aur bolein.');
+                if (this.active && (this.phase === 'INITIALIZING' || currentState === 'listening')) {
+                  this.cancelAll(true);
+                  this.setPhase('ERROR');
+                  setState('error');
+                  setTicker('VOICE START TIMED OUT · TAP ORB TO RETRY');
+                  setOrbVoiceHud('VOICE UNAVAILABLE', 'The microphone did not start. Check permission and try again.');
                 }
               }, 15000);
               const lang = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.language) || 'hinglish';
-              if (window.NAYRA_NATIVE.startListeningWithLang) window.NAYRA_NATIVE.startListeningWithLang(lang);
-              else window.NAYRA_NATIVE.startListening();
-              return;
-            } catch (_) {}
-          }
-
-          if (localStorage.getItem('nayra_live_ws') === 'true' && window.NAYRA_CLOUD && window.NAYRA_CLOUD.startLiveVoice) {
-            try {
-              setTicker('CONNECTING GEMINI LIVE AUDIO...');
-              await window.NAYRA_CLOUD.startLiveVoice({
-                onReady: () => {
-                  if (this.active) setTicker('GEMINI LIVE CONNECTED · SPEAK NOW');
-                },
-                onAudioLevel: (lvl) => {
-                  engine.listenLevel = lvl;
-                },
-                onInputTranscript: (txt) => {
-                  setTicker('YOU: ' + String(txt).toUpperCase().slice(0, 48));
-                },
-                onOutputTranscript: (txt) => {
-                  setState('speaking');
-                  setTicker(String(txt).toUpperCase().slice(0, 64));
-                },
-                onDeviceActions: (actions) => {
-                  deviceActionCtrl.executeAll(actions);
-                },
-                onSyncMutations: (mutations) => {
-                  syncCloudMutations({ syncMutations: mutations });
-                },
-                onStatus: (st) => {
-                  if (st === 'idle' && this.active) setState('listening');
-                  else if (st === 'in_progress') setState('thinking');
-                },
-                onError: (msg) => {
-                  setTicker('LIVE FALLBACK · ' + String(msg).toUpperCase().slice(0, 40));
-                },
-                onClose: () => {
-                  if (this.active) {
-                    this.active = false;
-                    setState('idle');
-                  }
-                }
-              });
+              if (window.NAYRA_NATIVE.startListeningWithSession) {
+                this.nativeSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                window.NAYRA_NATIVE.startListeningWithSession(lang, this.nativeSessionId);
+              } else if (window.NAYRA_NATIVE.startListeningWithLang) {
+                this.nativeSessionId = '';
+                window.NAYRA_NATIVE.startListeningWithLang(lang);
+              } else {
+                this.nativeSessionId = '';
+                window.NAYRA_NATIVE.startListening();
+              }
               return;
             } catch (_) {
-              // Fall through to standard STT/MediaRecorder pipeline
+              clearTimeout(this.nativeListenTimer);
+              this.nativeSessionId = '';
+              setTicker('ANDROID SPEECH UNAVAILABLE · TRYING BROWSER VOICE');
             }
           }
 
-          const stream = await audioCtrl.startMic();
-          if (!this.active || (this.phase !== 'INITIALIZING' && currentState !== 'listening')) {
+          if (localStorage.getItem('nayra_live_ws') === 'true' && window.NAYRA_CLOUD && window.NAYRA_CLOUD.startLiveVoice) {
+            let settleLiveReady;
+            let liveWasReady = false;
+            let liveAttemptAbandoned = false;
+            const isLiveAttemptCurrent = () => isSessionCurrent() && !liveAttemptAbandoned;
+            const liveReady = new Promise((resolve) => {
+              settleLiveReady = resolve;
+              this.liveReadyResolve = settleLiveReady;
+            });
+            let liveReadyTimer = 0;
+            try {
+              setTicker('CONNECTING GEMINI LIVE AUDIO…');
+              setOrbVoiceHud('CONNECTING LIVE VOICE', 'Requesting microphone and opening the secure voice session…');
+              const liveStartPromise = window.NAYRA_CLOUD.startLiveVoice({
+                onReady: (model) => {
+                  if (!isLiveAttemptCurrent()) return;
+                  liveWasReady = true;
+                  settleLiveReady(true);
+                  this.setPhase('LISTENING');
+                  setState('listening');
+                  setTicker(`GEMINI LIVE READY · ${String(model || 'LIVE').toUpperCase().slice(0, 28)}`);
+                  setOrbVoiceHud('ZOYA LISTENING', 'Live microphone is connected. Speak whenever you are ready.');
+                },
+                onAudioLevel: (lvl) => { if (isLiveAttemptCurrent()) audioCtrl.setExternalMicLevel(lvl); },
+                onOutputLevel: (lvl) => { if (isLiveAttemptCurrent()) audioCtrl.setExternalTtsLevel(lvl); },
+                onPlaybackState: (playback) => {
+                  if (!isLiveAttemptCurrent()) return;
+                  if (playback === 'started') this.onSpeechStart('live');
+                  else this.onLivePlaybackEnded();
+                },
+                onInputTranscript: (txt) => {
+                  if (!isLiveAttemptCurrent()) return;
+                  setTicker('YOU: ' + String(txt).toUpperCase().slice(0, 48));
+                  setOrbVoiceHud('YOU SAID', String(txt));
+                },
+                onOutputTranscript: (txt) => {
+                  if (!isLiveAttemptCurrent()) return;
+                  setTicker(String(txt).toUpperCase().slice(0, 64));
+                  setOrbVoiceHud('ZOYA RESPONSE', String(txt));
+                },
+                onDeviceActions: (actions) => { if (isLiveAttemptCurrent()) void deviceActionCtrl.executeAll(actions); },
+                onSyncMutations: (mutations) => { if (isLiveAttemptCurrent()) void syncCloudMutations({ syncMutations: mutations }); },
+                onStatus: (st) => {
+                  if (!isLiveAttemptCurrent() || currentState === 'speaking') return;
+                  if (st === 'idle') {
+                    this.setPhase('LISTENING');
+                    setState('listening');
+                  } else if (st === 'in_progress') {
+                    this.setPhase('PROCESSING');
+                    setState('thinking');
+                  }
+                },
+                onError: (msg) => {
+                  if (!isLiveAttemptCurrent()) return;
+                  settleLiveReady(false);
+                  setTicker('LIVE VOICE UNAVAILABLE · ' + String(msg).toUpperCase().slice(0, 36));
+                },
+                onClose: () => {
+                  if (!isLiveAttemptCurrent()) return;
+                  settleLiveReady(false);
+                  if (!liveWasReady) {
+                    setTicker('GEMINI LIVE CLOSED BEFORE READY · FALLING BACK TO DEVICE SPEECH');
+                    return;
+                  }
+                  if (this.active) {
+                    this.active = false;
+                    this.startedFromVoice = false;
+                    this.setPhase('ERROR');
+                    setState('error');
+                    setTicker('GEMINI LIVE SESSION CLOSED · TAP TO RETRY');
+                    setOrbVoiceHud('LIVE SESSION CLOSED', 'The voice connection closed. Tap the orb to start again.');
+                  }
+                }
+              });
+              void liveStartPromise.catch((err) => {
+                if (!isSessionCurrent() || liveAttemptAbandoned || liveWasReady) return;
+                settleLiveReady(false);
+                setTicker('GEMINI LIVE FAILED · ' + String(err && err.message ? err.message : 'CONNECTION ERROR').toUpperCase().slice(0, 36));
+              });
+
+              const readyTimeout = new Promise((resolve) => {
+                liveReadyTimer = window.setTimeout(() => resolve(false), 10000);
+                this.liveReadyTimer = liveReadyTimer;
+              });
+              const ready = await Promise.race([liveReady, readyTimeout]);
+              clearTimeout(liveReadyTimer);
+              if (this.liveReadyTimer === liveReadyTimer) this.liveReadyTimer = 0;
+              if (this.liveReadyResolve === settleLiveReady) this.liveReadyResolve = null;
+              if (!isSessionCurrent()) return;
+              if (ready) return;
+              liveAttemptAbandoned = true;
+              window.NAYRA_CLOUD.stopLiveVoice();
+              audioCtrl.synthActive = false;
+              setTicker('GEMINI LIVE DID NOT BECOME READY · FALLING BACK TO DEVICE SPEECH');
+            } catch (_) {
+              liveAttemptAbandoned = true;
+              clearTimeout(liveReadyTimer);
+              if (this.liveReadyTimer === liveReadyTimer) this.liveReadyTimer = 0;
+              if (this.liveReadyResolve === settleLiveReady) this.liveReadyResolve = null;
+              settleLiveReady(false);
+              if (!isSessionCurrent()) return;
+              setTicker('GEMINI LIVE FAILED · FALLING BACK TO DEVICE SPEECH');
+              // A failed Live session is closed by the client; continue with standard speech recognition.
+            }
+          }
+
+          const stream = await audioCtrl.startMic(null, isSessionCurrent);
+          if (!isSessionCurrent()) return;
+          if (this.phase !== 'INITIALIZING' && currentState !== 'listening') {
             audioCtrl.stopMic();
             return;
           }
           if (!stream) {
             this.active = false;
+            this.startedFromVoice = false;
             this.setPhase('ERROR');
-            setState('idle');
+            setState('error');
             setTicker('MIC PERMISSION NEEDED · CHECK PERMISSIONS');
-            setOrbVoiceHud('MIC PERMISSION', 'Mic allow karein taaki Orb se baat ho sake.');
+            setOrbVoiceHud('MIC PERMISSION', 'Allow microphone access before starting voice input.');
             return;
           }
-          this.startedFromVoice = true;
-          this.setPhase('LISTENING');
-          setState('listening');
-          setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
+          setTicker('MICROPHONE READY · STARTING SPEECH RECOGNITION');
+          setOrbVoiceHud('MICROPHONE READY', 'Speech recognition is starting…');
 
           const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
           if (SpeechRec) {
@@ -4333,7 +4530,16 @@
               rec.maxAlternatives = 1;
               this.recognition = rec;
 
+              rec.onstart = () => {
+                if (!isSessionCurrent() || this.recognition !== rec) return;
+                this.setPhase('LISTENING');
+                setState('listening');
+                setTicker('ZOYA LISTENING · SPEAK NOW');
+                setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
+              };
+
               rec.onresult = (ev) => {
+                if (!isSessionCurrent() || this.recognition !== rec) return;
                 let interim = '';
                 let finalTxt = '';
                 for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -4355,19 +4561,25 @@
               };
 
               rec.onerror = () => {
+                if (!isSessionCurrent() || this.recognition !== rec) return;
                 if (stream && typeof MediaRecorder !== 'undefined' && !this.mediaRecorder) {
                   this.recognition = null;
-                  this.startRecorderFallback(stream);
+                  try { rec.stop(); } catch (_) {}
+                  if (currentState === 'listening') setState('idle');
+                  if (isSessionCurrent()) this.startRecorderFallback(stream, isSessionCurrent);
                 } else {
                   this.cleanupCapture();
-                  if (currentState === 'listening') {
-                    setTicker('MIC READY · TYPE IN SETTINGS OR TAP LOG');
-                  }
+                  this.active = false;
+                  this.startedFromVoice = false;
+                  this.setPhase('ERROR');
+                  setState('error');
+                  setTicker('SPEECH RECOGNITION FAILED · TAP ORB TO RETRY');
+                  setOrbVoiceHud('VOICE UNAVAILABLE', 'Try again or enter your message in chat.');
                 }
               };
 
               rec.onend = () => {
-                if (this.recognition === rec && this.active && currentState === 'listening') {
+                if (this.recognition === rec && isSessionCurrent() && currentState === 'listening') {
                   if (this.lastTranscript) {
                     const text = this.lastTranscript;
                     this.cleanupCapture();
@@ -4375,11 +4587,22 @@
                   } else {
                     this.cleanupCapture();
                     this.active = false;
+                    this.startedFromVoice = false;
+                    this.setPhase('IDLE');
                     setState('idle');
                   }
                 }
               };
 
+              clearTimeout(this.nativeListenTimer);
+              this.nativeListenTimer = window.setTimeout(() => {
+                if (this.active && (this.phase === 'INITIALIZING' || currentState === 'listening')) {
+                  this.cancelAll(true);
+                  this.setPhase('ERROR');
+                  setState('error');
+                  setTicker('VOICE INPUT TIMED OUT · TAP ORB TO RETRY');
+                }
+              }, 30000);
               rec.start();
               return;
             } catch (_) {
@@ -4388,16 +4611,19 @@
           }
 
           if (stream && typeof MediaRecorder !== 'undefined') {
-            this.startRecorderFallback(stream);
+            this.startRecorderFallback(stream, isSessionCurrent);
           } else {
             audioCtrl.stopMic();
             this.active = false;
+            this.startedFromVoice = false;
             this.setPhase('ERROR');
-            setState('idle');
+            setState('error');
             setTicker('NO SPEECH ENGINE IN BROWSER · TYPE IN CHAT');
+            setOrbVoiceHud('VOICE UNAVAILABLE', 'Use the chat box to send a message.');
           }
         },
-        startRecorderFallback(stream) {
+        startRecorderFallback(stream, isSessionCurrent) {
+          if (isSessionCurrent && !isSessionCurrent()) return;
           try {
             const mr = new MediaRecorder(stream);
             this.mediaRecorder = mr;
@@ -4405,10 +4631,13 @@
             setTicker('LISTENING · TAP MIC WHEN DONE');
 
             mr.ondataavailable = (ev) => {
-              if (ev.data && ev.data.size > 0) this.audioChunks.push(ev.data);
+              if (this.mediaRecorder === mr && (!isSessionCurrent || isSessionCurrent()) && ev.data && ev.data.size > 0) {
+                this.audioChunks.push(ev.data);
+              }
             };
 
             mr.onstop = async () => {
+              if (this.mediaRecorder !== mr || (isSessionCurrent && !isSessionCurrent())) return;
               const mime = mr.mimeType || 'audio/webm';
               const blob = new Blob(this.audioChunks, { type: mime });
               this.audioChunks = [];
@@ -4416,6 +4645,8 @@
               audioCtrl.stopMic();
               if (!this.active || blob.size < 400) {
                 this.active = false;
+                this.startedFromVoice = false;
+                this.setPhase('IDLE');
                 if (currentState === 'listening') setState('idle');
                 return;
               }
@@ -4423,20 +4654,31 @@
             };
 
             mr.start();
+            this.setPhase('LISTENING');
+            setState('listening');
+            setOrbVoiceHud('ZOYA LISTENING', 'Recording voice input for transcription…');
             this.recordTimer = window.setTimeout(() => {
               if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
                 this.mediaRecorder.stop();
               }
             }, 8000);
           } catch (_) {
-            setTicker('MIC REACTIVE · TYPE PROMPT IN LOG');
+            if (isSessionCurrent && !isSessionCurrent()) return;
+            this.active = false;
+            this.startedFromVoice = false;
+            this.setPhase('ERROR');
+            audioCtrl.stopMic();
+            setState('error');
+            setTicker('VOICE RECORDER UNAVAILABLE · TYPE IN CHAT');
           }
         },
         finishListeningEarly() {
+          if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.isLiveVoiceActive && window.NAYRA_CLOUD.isLiveVoiceActive()) {
+            this.cancelAll();
+            return;
+          }
           if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.stopListening && !this.recognition && !this.mediaRecorder) {
-            try { window.NAYRA_NATIVE.stopListening(); } catch (_) {}
-            this.active = false;
-            setState('idle');
+            this.cancelAll();
             return;
           }
           if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
@@ -4458,6 +4700,7 @@
         },
         cleanupCapture() {
           clearTimeout(this.recordTimer);
+          clearTimeout(this.nativeListenTimer);
           if (this.recognition) {
             const rec = this.recognition;
             this.recognition = null;
@@ -4470,6 +4713,17 @@
           audioCtrl.stopMic();
         },
         async transcribeAndSend(blob, mimeType) {
+          const operationId = this.operationEpoch.begin();
+          if (this.abortCtrl) {
+            try { this.abortCtrl.abort(); } catch (_) {}
+          }
+          const requestAbort = new AbortController();
+          this.abortCtrl = requestAbort;
+          const isCurrent = () => this.operationEpoch.isCurrent(operationId) && !requestAbort.signal.aborted;
+          this.inFlight = true;
+          this.active = true;
+          this.setPhase('PROCESSING');
+          syncPromptPendingState(true);
           setState('thinking');
           setTicker('TRANSCRIBING VOICE STREAM...');
           try {
@@ -4479,42 +4733,73 @@
                 const res = String(reader.result || '');
                 resolve(res.includes(',') ? res.split(',')[1] : res);
               };
-              reader.onerror = reject;
+              reader.onerror = () => reject(new Error('Could not read the recorded voice input'));
               reader.readAsDataURL(blob);
             });
-            this.abortCtrl = new AbortController();
+            if (!isCurrent()) return;
             const r = await cloudFetch('/api/assistant/transcribe', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ audioBase64: base64, mimeType }),
-              signal: this.abortCtrl.signal
+              signal: requestAbort.signal
             });
+            if (!isCurrent()) return;
             const data = await r.json();
+            if (!isCurrent()) return;
             if (!r.ok) throw new Error(data.error || 'Transcription failed');
             const text = (data.transcript || '').trim();
             if (!text) {
+              syncPromptPendingState(false);
               this.active = false;
+              this.startedFromVoice = false;
+              this.setPhase('IDLE');
               setState('idle');
               return;
             }
             await this.submitPrompt(text);
           } catch (err) {
-            if (err && err.name === 'AbortError') return;
+            if (!isCurrent()) return;
+            syncPromptPendingState(false);
+            if (err && err.name === 'AbortError') {
+              this.active = false;
+              this.startedFromVoice = false;
+              this.setPhase('IDLE');
+              setState('idle');
+              return;
+            }
             this.handleError(err && err.message ? err.message : 'Transcription error');
+          } finally {
+            if (this.operationEpoch.isCurrent(operationId)) {
+              this.inFlight = false;
+              if (this.abortCtrl === requestAbort) this.abortCtrl = null;
+            }
           }
         },
         async submitPrompt(userText) {
           const clean = (userText || '').trim();
           if (!clean) {
             this.active = false;
+            this.startedFromVoice = false;
             this.setPhase('IDLE');
-            setState('idle');
+            if (currentState !== 'idle') setState('idle');
             return;
           }
-          if (this.inFlight) {
-            if (this.abortCtrl) {
-              try { this.abortCtrl.abort(); } catch (_) {}
-            }
+
+          const operationId = this.operationEpoch.begin();
+          this.ttsGeneration++;
+          this.listenEpoch++;
+          this.nativeSessionId = '';
+          if (this.abortCtrl) {
+            try { this.abortCtrl.abort(); } catch (_) {}
+          }
+          const requestAbort = new AbortController();
+          this.abortCtrl = requestAbort;
+          const isCurrent = () => this.operationEpoch.isCurrent(operationId) && !requestAbort.signal.aborted;
+
+          this.resolvePendingTts(false);
+          audioCtrl.stopPlayback();
+          if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.stopSpeaking) {
+            try { window.NAYRA_NATIVE.stopSpeaking(); } catch (_) {}
           }
           this.inFlight = true;
           this.active = true;
@@ -4528,8 +4813,8 @@
           syncPromptPendingState(true);
 
           try {
-            this.abortCtrl = new AbortController();
             const deviceContext = await deviceActionCtrl.getContextSnapshot();
+            if (!isCurrent()) return;
             const res = await cloudFetch('/api/assistant/chat', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -4538,9 +4823,11 @@
                 history: this.history.slice(-8),
                 deviceContext
               }),
-              signal: this.abortCtrl.signal
+              signal: requestAbort.signal
             });
+            if (!isCurrent()) return;
             const data = await res.json();
+            if (!isCurrent()) return;
             if (!res.ok) throw new Error(data.error || 'Assistant request failed');
             const reply = (data.reply || '').trim();
             if (!reply) throw new Error('Empty reply from assistant');
@@ -4549,34 +4836,23 @@
             this.history.push({ role: 'model', text: reply });
             if (this.history.length > 16) this.history = this.history.slice(-16);
 
-            if (data.state) {
-              mayaCtrl.applyServerState(data.state);
-            }
-            syncCloudMutations(data);
+            if (data.state) mayaCtrl.applyServerState(data.state);
+            void syncCloudMutations(data);
             if (Array.isArray(data.autoLearned) && data.autoLearned.length) {
               setTicker(`AUTO-LEARNED · ${data.autoLearned.map((m) => m.title).join(', ').toUpperCase().slice(0, 42)}`);
             }
             if (Array.isArray(data.actions) && data.actions.length) {
               await deviceActionCtrl.executeAll(data.actions);
+              if (!isCurrent()) return;
             }
 
-            syncPromptPendingState(false);
             showChatTyping(false);
             this.setPhase('RESPONDING');
             appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName, Date.now());
             if (typeof convCtrl !== 'undefined') convCtrl.refresh();
 
-            if (!this.active) {
-              this.inFlight = false;
-              return;
-            }
-            this.setPhase('SPEAKING');
-            setState('speaking');
-            setTicker(reply.toUpperCase());
-            setOrbVoiceHud('ZOYA SPEAKING', reply);
-
-            // Prefer server Gemini TTS audio for true voice FFT animation; fallback to Android native TTS / browser SpeechSynthesis
-            const shouldSpeak = soundEnabled || this.startedFromVoice;
+            // A response is generated now; TTS remains THINKING until actual playback starts.
+            const shouldSpeak = (soundEnabled || this.startedFromVoice) && !document.hidden;
             let played = false;
             if (shouldSpeak) {
               try {
@@ -4584,40 +4860,44 @@
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ text: reply.slice(0, 750) }),
-                  signal: this.abortCtrl.signal
+                  signal: requestAbort.signal
                 });
+                if (!isCurrent()) return;
                 if (ttsRes.ok) {
                   const ttsData = await ttsRes.json();
-                  if (ttsData.audioBase64 && this.active && currentState === 'speaking') {
-                    played = await audioCtrl.playWavBase64(ttsData.audioBase64);
+                  if (!isCurrent()) return;
+                  if (ttsData.audioBase64) {
+                    played = await audioCtrl.playWavBase64(ttsData.audioBase64, isCurrent);
+                    if (!isCurrent()) return;
                   }
                 }
               } catch (ttsErr) {
-                if (ttsErr && ttsErr.name === 'AbortError') return;
+                if ((ttsErr && ttsErr.name === 'AbortError') || !isCurrent()) return;
+              }
+
+              if (!played && isCurrent()) {
+                played = await this.speakFallback(reply, operationId);
+                if (!isCurrent()) return;
               }
             }
 
-            if (!played && shouldSpeak && this.active && currentState === 'speaking') {
-              await this.speakFallback(reply);
-            }
-
-            if (this.active && currentState === 'speaking') {
-              this.active = false;
-              this.startedFromVoice = false;
-              this.setPhase('IDLE');
-              setState('idle');
-              setOrbVoiceHud('ZOYA ORB VOICE', reply);
-            }
-            this.inFlight = false;
-            if (mayaCtrl.state.profile.wakeWordEnabled && !this.active) {
-              wakeCtrl.scheduleRestart(500);
-            }
+            if (!isCurrent()) return;
+            syncPromptPendingState(false);
+            this.active = false;
+            this.startedFromVoice = false;
+            this.setPhase('IDLE');
+            setState('success');
+            setOrbVoiceHud('ZOYA RESPONSE COMPLETE', reply);
+            if (mayaCtrl.state.profile.wakeWordEnabled) wakeCtrl.scheduleRestart(500);
           } catch (err) {
-            this.inFlight = false;
+            if (!isCurrent()) return;
             syncPromptPendingState(false);
             showChatTyping(false);
             if (err && err.name === 'AbortError') {
               setTicker('GENERATION STOPPED');
+              this.active = false;
+              this.startedFromVoice = false;
+              this.setPhase('IDLE');
               setState('idle');
               return;
             }
@@ -4629,64 +4909,155 @@
             if (offline && soundEnabled && window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
               try { window.NAYRA_NATIVE.speak(msg); } catch (_) {}
             }
+          } finally {
+            if (this.operationEpoch.isCurrent(operationId)) {
+              this.inFlight = false;
+              if (this.abortCtrl === requestAbort) this.abortCtrl = null;
+            }
           }
         },
         pendingTtsResolve: null,
-        resolvePendingTts() {
+        resolvePendingTts(completed) {
           clearTimeout(this.pendingTtsTimer);
-          if (this.pendingTtsResolve) {
-            const fn = this.pendingTtsResolve;
-            this.pendingTtsResolve = null;
-            fn();
-          }
+          this.pendingTtsTimer = 0;
+          const requestId = this.pendingTtsRequestId;
+          const resolvePending = this.pendingTtsResolve;
+          this.pendingTtsResolve = null;
+          this.pendingTtsRequestId = null;
+          this.pendingTtsRequiresId = false;
+          this.pendingTtsOperation = null;
+          if (requestId) this.lastNativeTtsRequestId = requestId;
+          if (resolvePending) resolvePending(Boolean(completed));
         },
-        speakFallback(text) {
+        speakFallback(text, operationId) {
+          if (operationId === undefined && this.inFlight) return Promise.resolve(false);
+          const expectedEpoch = operationId === undefined ? this.operationEpoch.current : operationId;
+          const ttsGeneration = ++this.ttsGeneration;
+          const isCurrent = () => this.operationEpoch.isCurrent(expectedEpoch) && this.ttsGeneration === ttsGeneration;
+          if (!isCurrent() || document.hidden || (!soundEnabled && !this.startedFromVoice)) return Promise.resolve(false);
+
           return new Promise((resolve) => {
-            if (!soundEnabled && !this.startedFromVoice) {
-              const hold = Math.min(3500, Math.max(1200, text.length * 40));
-              window.setTimeout(resolve, hold);
-              return;
-            }
-            // WebView speechSynthesis is unreliable/offline: prefer native Android TTS + UtteranceProgressListener.
-            if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.speakWithLang || window.NAYRA_NATIVE.speak)) {
+            const playBrowser = () => {
+              if (!isCurrent() || document.hidden || (!soundEnabled && !this.startedFromVoice) ||
+                  !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+                resolve(false);
+                return;
+              }
               try {
-                this.resolvePendingTts();
+                window.speechSynthesis.cancel();
+                const utt = new SpeechSynthesisUtterance(String(text).slice(0, 1200));
+                let started = false;
                 let settled = false;
-                const done = () => {
+                const finish = (completed) => {
                   if (settled) return;
                   settled = true;
                   clearTimeout(this.pendingTtsTimer);
-                  this.pendingTtsResolve = null;
-                  resolve();
+                  this.pendingTtsTimer = 0;
+                  if (this.pendingTtsResolve === finish) {
+                    this.pendingTtsResolve = null;
+                    this.pendingTtsRequestId = null;
+                    this.pendingTtsRequiresId = false;
+                    this.pendingTtsOperation = null;
+                  }
+                  audioCtrl.synthActive = false;
+                  if (operationId === undefined && isCurrent() && currentState === 'speaking' && !this.inFlight) {
+                    this.active = false;
+                    this.setPhase('IDLE');
+                    setState('idle');
+                  }
+                  resolve(Boolean(completed && started));
                 };
-                this.pendingTtsResolve = done;
-                const safetyMs = Math.min(18000, Math.max(3000, text.length * 85));
-                this.pendingTtsTimer = window.setTimeout(done, safetyMs);
+                this.pendingTtsRequestId = null;
+                this.pendingTtsRequiresId = false;
+                this.pendingTtsOperation = operationId === undefined ? null : operationId;
+                this.pendingTtsResolve = finish;
+                this.pendingTtsTimer = window.setTimeout(() => {
+                  try { window.speechSynthesis.cancel(); } catch (_) {}
+                  finish(false);
+                }, Math.min(18000, Math.max(3000, String(text).length * 85)));
+                utt.rate = 1.02;
+                utt.pitch = 1.0;
+                utt.onstart = () => {
+                  if (!isCurrent() || document.hidden) {
+                    try { window.speechSynthesis.cancel(); } catch (_) {}
+                    finish(false);
+                    return;
+                  }
+                  started = true;
+                  this.onSpeechStart('browser');
+                };
+                utt.onboundary = () => { engine.speakPulse = 1.0; };
+                utt.onend = () => finish(true);
+                utt.onerror = () => finish(false);
+                window.speechSynthesis.speak(utt);
+              } catch (_) {
+                clearTimeout(this.pendingTtsTimer);
+                this.pendingTtsTimer = 0;
+                this.pendingTtsResolve = null;
+                this.pendingTtsRequestId = null;
+                this.pendingTtsRequiresId = false;
+                this.pendingTtsOperation = null;
+                audioCtrl.synthActive = false;
+                resolve(false);
+              }
+            };
+
+            // Android TTS reports playback progress with a request-correlated utterance ID.
+            if (window.NAYRA_NATIVE && (window.NAYRA_NATIVE.speakWithSession || window.NAYRA_NATIVE.speakWithLang || window.NAYRA_NATIVE.speak)) {
+              this.resolvePendingTts(false);
+              let started = false;
+              let settled = false;
+              const requestId = `aura-tts-${expectedEpoch}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+              const finish = (completed, retryInBrowser) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(this.pendingTtsTimer);
+                this.pendingTtsTimer = 0;
+                if (this.pendingTtsRequestId === requestId) {
+                  this.pendingTtsResolve = null;
+                  this.pendingTtsOperation = null;
+                  this.pendingTtsRequestId = null;
+                  this.pendingTtsRequiresId = false;
+                }
+                this.lastNativeTtsRequestId = requestId;
+                const played = Boolean(completed && started);
+                audioCtrl.synthActive = false;
+                if (!played && (retryInBrowser || (completed && !started)) && isCurrent() && !document.hidden) {
+                  playBrowser();
+                  return;
+                }
+                if (operationId === undefined && isCurrent() && currentState === 'speaking' && !this.inFlight) {
+                  this.active = false;
+                  this.setPhase('IDLE');
+                  setState('idle');
+                }
+                resolve(played);
+              };
+              this.pendingTtsOperation = operationId === undefined ? null : operationId;
+              this.pendingTtsRequestId = requestId;
+              this.pendingTtsRequiresId = typeof window.NAYRA_NATIVE.speakWithSession === 'function';
+              this.pendingTtsResolve = (completed) => finish(Boolean(completed), false);
+              this.pendingTtsTimer = window.setTimeout(() => {
+                try { window.NAYRA_NATIVE.stopSpeaking?.(); } catch (_) {}
+                finish(false, true);
+              }, Math.min(18000, Math.max(3000, String(text).length * 85)));
+              try {
                 const lang = (mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.language) || 'hinglish';
-                if (window.NAYRA_NATIVE.speakWithLang) window.NAYRA_NATIVE.speakWithLang(String(text).slice(0, 1200), lang);
-                else window.NAYRA_NATIVE.speak(String(text).slice(0, 1200));
-                return;
-              } catch (_) {}
-            }
-            if (!('speechSynthesis' in window)) {
-              const hold = Math.min(4500, Math.max(1600, text.length * 48));
-              window.setTimeout(resolve, hold);
+                const spokenText = String(text).slice(0, 1200);
+                if (window.NAYRA_NATIVE.speakWithSession) {
+                  window.NAYRA_NATIVE.speakWithSession(spokenText, lang, requestId);
+                } else if (window.NAYRA_NATIVE.speakWithLang) {
+                  window.NAYRA_NATIVE.speakWithLang(spokenText, lang);
+                } else {
+                  window.NAYRA_NATIVE.speak(spokenText);
+                }
+              } catch (_) {
+                finish(false, true);
+              }
               return;
             }
-            try {
-              window.speechSynthesis.cancel();
-              const utt = new SpeechSynthesisUtterance(text);
-              utt.rate = 1.02;
-              utt.pitch = 1.0;
-              utt.onboundary = () => {
-                engine.speakPulse = 1.0;
-              };
-              utt.onend = () => resolve();
-              utt.onerror = () => resolve();
-              window.speechSynthesis.speak(utt);
-            } catch (_) {
-              window.setTimeout(resolve, 2200);
-            }
+
+            playBrowser();
           });
         },
         handleError(msg, retryPrompt) {
@@ -4699,26 +5070,32 @@
           audioCtrl.stopPlayback();
           showChatTyping(false);
           appendChatMessage('error', String(msg || 'Request failed'), false, null, null, Date.now(), retryPrompt);
-          setState('anger');
+          setState('error');
           setTicker(String(msg).toUpperCase().slice(0, 64));
           setOrbVoiceHud('ZOYA NOTICE', String(msg || 'Request failed'));
-          window.setTimeout(() => {
-            if (currentState === 'anger' && !this.active) {
-              setState('idle');
-            }
-          }, 2600);
         },
         cancelAll(keepState) {
+          this.operationEpoch.invalidate();
+          this.ttsGeneration++;
+          this.listenEpoch++;
+          this.nativeSessionId = '';
           clearTimeout(this.nativeListenTimer);
-          this.resolvePendingTts();
+          clearTimeout(this.liveReadyTimer);
+          this.liveReadyTimer = 0;
+          const resolveLiveReady = this.liveReadyResolve;
+          this.liveReadyResolve = null;
+          if (resolveLiveReady) resolveLiveReady(false);
+          this.resolvePendingTts(false);
           syncPromptPendingState(false);
           this.inFlight = false;
           this.active = false;
+          this.startedFromVoice = false;
           this.setPhase(keepState ? 'INTERRUPTED' : 'IDLE');
           showChatTyping(false);
           if (this.abortCtrl) {
-            try { this.abortCtrl.abort(); } catch (_) {}
+            const pending = this.abortCtrl;
             this.abortCtrl = null;
+            try { pending.abort(); } catch (_) {}
           }
           this.cleanupCapture();
           audioCtrl.stopPlayback();
@@ -4728,9 +5105,10 @@
           if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.stopSpeaking) {
             try { window.NAYRA_NATIVE.stopSpeaking(); } catch (_) {}
           }
-          if (!keepState && currentState !== 'idle') {
-            setState('idle');
+          if (window.NAYRA_CLOUD && window.NAYRA_CLOUD.stopLiveVoice) {
+            try { window.NAYRA_CLOUD.stopLiveVoice(); } catch (_) {}
           }
+          if (!keepState && currentState !== 'idle') setState('idle');
         }
       };
 
@@ -4742,32 +5120,43 @@
       }
 
       window.NAYRA_NATIVE_HOOKS = {
-        onVoiceResult: function (text) { voiceCtrl.onNativeVoiceResult(text); },
-        onVoiceLevel: function (lvl) {
+        onVoiceResult: function (text, sessionId) { voiceCtrl.onNativeVoiceResult(text, sessionId); },
+        onVoiceLevel: function (lvl, sessionId) {
+          if (sessionId && sessionId !== voiceCtrl.nativeSessionId) return;
           const v = Math.max(0, Math.min(1, parseFloat(lvl) || 0));
+          audioCtrl.setExternalMicLevel(v);
           engine.listenLevel = v;
         },
-        onVoiceStatus: function (msg) {
+        onVoiceStatus: function (msg, sessionId) {
+          if (sessionId && sessionId !== voiceCtrl.nativeSessionId) return;
           const raw = String(msg || '').trim();
           setTicker(raw.toUpperCase().slice(0, 64));
-          if (/^YOU:/i.test(raw)) {
+          if (/^LISTENING\b/i.test(raw) && voiceCtrl.active) {
+            voiceCtrl.setPhase('LISTENING');
+            setState('listening');
+            setOrbVoiceHud('ZOYA LISTENING', 'Boliye — main aapki awaaz sun rahi hoon...');
+          } else if (/^YOU:/i.test(raw)) {
+            if (voiceCtrl.active && currentState !== 'listening') setState('listening');
             setOrbVoiceHud('YOU SAID', raw.replace(/^YOU:\s*/i, ''));
           } else if (raw) {
-            setOrbVoiceHud('ZOYA LISTENING', raw);
+            setOrbVoiceHud(/^TTS FALLBACK/i.test(raw) ? 'VOICE NOTICE' : 'VOICE STATUS', raw);
           }
         },
-        onVoiceError: function (msg) {
+        onVoiceError: function (msg, sessionId) {
+          if (sessionId && sessionId !== voiceCtrl.nativeSessionId) return;
           clearTimeout(voiceCtrl.nativeListenTimer);
           const clean = String(msg || 'Voice unavailable');
+          voiceCtrl.cancelAll(true);
+          voiceCtrl.setPhase('ERROR');
+          setState('error');
           setTicker('VOICE · ' + clean.toUpperCase().slice(0, 48));
-          voiceCtrl.cancelAll();
           if (/permission|denied/i.test(clean)) {
-            setOrbVoiceHud('MIC PERMISSION', 'Microphone allow karein taaki Orb aapse baat kar sake.');
+            setOrbVoiceHud('MIC PERMISSION', 'Microphone permission is needed to use voice input.');
             if (window.NAYRA_NATIVE && window.NAYRA_NATIVE.speak) {
               try { window.NAYRA_NATIVE.speak('Microphone permission chahiye, please allow karein.'); } catch (_) {}
             }
           } else {
-            setOrbVoiceHud('TAP ORB TO SPEAK', 'Awaaz samajh nahi aayi — Orb dobara dabayein aur bolein.');
+            setOrbVoiceHud('VOICE UNAVAILABLE', clean);
           }
         },
         onNativeVoiceTap: function () {
@@ -4778,12 +5167,26 @@
           soundEngine.unlock();
           openChatDrawer();
         },
-        onTtsStart: function () {
+        onTtsStart: function (requestId) {
           engine.speakPulse = 1.0;
-          if (currentState !== 'speaking') setState('speaking');
+          voiceCtrl.onSpeechStart('native', requestId);
         },
-        onTtsDone: function () {
-          voiceCtrl.resolvePendingTts();
+        onTtsDone: function (requestId) {
+          const receivedId = String(requestId || '');
+          if (voiceCtrl.pendingTtsResolve && !voiceCtrl.pendingTtsRequestId) return;
+          if (voiceCtrl.pendingTtsRequestId) {
+            if (receivedId ? receivedId !== voiceCtrl.pendingTtsRequestId : voiceCtrl.pendingTtsRequiresId) return;
+            audioCtrl.synthActive = false;
+            voiceCtrl.resolvePendingTts(true);
+            return;
+          }
+          if (receivedId && receivedId === voiceCtrl.lastNativeTtsRequestId) return;
+          audioCtrl.synthActive = false;
+          if (!voiceCtrl.inFlight && currentState === 'speaking') {
+            voiceCtrl.active = false;
+            voiceCtrl.setPhase('IDLE');
+            setState('idle');
+          }
         },
         onPermissionsChanged: function () {
           if (typeof renderPermissionsHub === 'function') renderPermissionsHub();

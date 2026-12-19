@@ -81,11 +81,13 @@ class MainActivity : AppCompatActivity() {
     private var ayeshaActivationLocked: Boolean = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    @Volatile
+    private var activeTtsUtteranceId: String? = null
+    @Volatile
+    private var activeVoiceSessionId: String = ""
     private var speechRecognizer: SpeechRecognizer? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
-    private var lastRecognizedText: String = ""
-    private var lastRecognizedAtMs: Long = 0L
     private val nativeUiState = mutableStateOf(AuraNativeUiState())
 
     private val locationPermissionLauncher =
@@ -151,23 +153,20 @@ class MainActivity : AppCompatActivity() {
                 tts?.setSpeechRate(1.02f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        callJsHook("onTtsStart", "")
+                        reportTtsStarted(utteranceId)
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        abandonVoiceAudioFocus()
-                        callJsHook("onTtsDone", "")
+                        reportTtsDone(utteranceId)
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        abandonVoiceAudioFocus()
-                        callJsHook("onTtsDone", "")
+                        reportTtsDone(utteranceId)
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        abandonVoiceAudioFocus()
-                        callJsHook("onTtsDone", "")
+                        reportTtsDone(utteranceId)
                     }
                 })
             }
@@ -516,11 +515,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun isAssetOrigin(): Boolean = currentPageIsAssetOrigin
 
-    private fun callJsHook(method: String, arg: String) {
-        val safe = JSONObject.quote(arg)
+    private fun reportTtsStarted(utteranceId: String?) {
+        if (utteranceId == null) return
+        runOnUiThread {
+            if (activeTtsUtteranceId == utteranceId) callJsHook("onTtsStart", utteranceId)
+        }
+    }
+
+    private fun reportTtsDone(utteranceId: String?) {
+        if (utteranceId == null) return
+        runOnUiThread {
+            if (activeTtsUtteranceId == utteranceId) {
+                activeTtsUtteranceId = null
+                abandonVoiceAudioFocus()
+                callJsHook("onTtsDone", utteranceId)
+            }
+        }
+    }
+
+    private fun callJsHook(method: String, arg: String, sessionId: String? = null) {
+        val safeArg = JSONObject.quote(arg)
+        val safeSession = sessionId?.let { ", ${JSONObject.quote(it)}" }.orEmpty()
         runOnUiThread {
             webView.evaluateJavascript(
-                "window.NAYRA_NATIVE_HOOKS && window.NAYRA_NATIVE_HOOKS.$method && window.NAYRA_NATIVE_HOOKS.$method($safe)",
+                "window.NAYRA_NATIVE_HOOKS && window.NAYRA_NATIVE_HOOKS.$method && window.NAYRA_NATIVE_HOOKS.$method($safeArg$safeSession)",
                 null
             )
         }
@@ -576,6 +594,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopListeningInternal() {
+        activeVoiceSessionId = ""
         try {
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
@@ -945,6 +964,7 @@ class MainActivity : AppCompatActivity() {
         oauthPopupDialog = null
         stopListeningInternal()
         abandonVoiceAudioFocus()
+        activeTtsUtteranceId = null
         try {
             tts?.stop()
             tts?.shutdown()
@@ -1162,9 +1182,17 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun speakWithLang(text: String, langCode: String) {
+            speakWithSession(text, langCode, "")
+        }
+
+        @JavascriptInterface
+        fun speakWithSession(text: String, langCode: String, requestId: String) {
             if (!isAssetOrigin() || text.isBlank()) return
+            val utteranceId = requestId.ifBlank {
+                "aura_${System.currentTimeMillis()}_${System.nanoTime()}"
+            }
             if (!ttsReady) {
-                callJsHook("onTtsDone", "")
+                callJsHook("onTtsDone", utteranceId)
                 return
             }
             runOnUiThread {
@@ -1178,8 +1206,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (_: Exception) {
                 }
-                val id = "aura_${System.currentTimeMillis()}"
-                tts?.speak(text.take(1200), TextToSpeech.QUEUE_FLUSH, null, id)
+                activeTtsUtteranceId = utteranceId
+                val result = tts?.speak(text.take(1200), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    ?: TextToSpeech.ERROR
+                if (result != TextToSpeech.SUCCESS && activeTtsUtteranceId == utteranceId) {
+                    activeTtsUtteranceId = null
+                    abandonVoiceAudioFocus()
+                    callJsHook("onTtsDone", utteranceId)
+                }
             }
         }
 
@@ -1187,9 +1221,11 @@ class MainActivity : AppCompatActivity() {
         fun stopSpeaking() {
             if (!isAssetOrigin()) return
             runOnUiThread {
+                val stoppedId = activeTtsUtteranceId
+                activeTtsUtteranceId = null
                 tts?.stop()
                 abandonVoiceAudioFocus()
-                callJsHook("onTtsDone", "")
+                if (stoppedId != null) callJsHook("onTtsDone", stoppedId)
             }
         }
 
@@ -1200,20 +1236,33 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startListeningWithLang(langCode: String) {
+            startListeningWithSession(langCode, "")
+        }
+
+        @JavascriptInterface
+        fun startListeningWithSession(langCode: String, sessionId: String) {
             if (!isAssetOrigin()) return
             runOnUiThread {
-                // Barge-in: halt any active TTS playback before opening microphone recognition.
+                // Stop previous capture/TTS before establishing ownership for this request.
+                val priorTtsId = activeTtsUtteranceId
+                activeTtsUtteranceId = null
                 try { tts?.stop() } catch (_: Exception) {}
+                abandonVoiceAudioFocus()
+                if (priorTtsId != null) callJsHook("onTtsDone", priorTtsId)
+                stopListeningInternal()
+                activeVoiceSessionId = sessionId
+
                 if (!micGranted()) {
-                    callJsHook("onVoiceError", "Microphone permission needed")
+                    callJsHook("onVoiceError", "Microphone permission needed", sessionId)
+                    activeVoiceSessionId = ""
                     explicitMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     return@runOnUiThread
                 }
                 if (!SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
-                    callJsHook("onVoiceError", "SpeechRecognizer unavailable on device")
+                    callJsHook("onVoiceError", "SpeechRecognizer unavailable on device", sessionId)
+                    activeVoiceSessionId = ""
                     return@runOnUiThread
                 }
-                stopListeningInternal()
                 requestVoiceAudioFocus()
                 try {
                     val locale = resolveSpeechLocale(langCode)
@@ -1226,68 +1275,69 @@ class MainActivity : AppCompatActivity() {
                         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                     }
-                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this@MainActivity)
-                        .apply {
-                            setRecognitionListener(object : RecognitionListener {
-                                override fun onReadyForSpeech(params: Bundle?) {
-                                    callJsHook("onVoiceStatus", "LISTENING · SPEAK NOW")
-                                }
-
-                                override fun onBeginningOfSpeech() {}
-                                override fun onRmsChanged(rmsdB: Float) {
-                                    val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                                    callJsHook("onVoiceLevel", norm.toString())
-                                }
-                                override fun onBufferReceived(buffer: ByteArray?) {}
-                                override fun onEndOfSpeech() {}
-
-                                override fun onError(error: Int) {
-                                    stopListeningInternal()
-                                    val reason = when (error) {
-                                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
-                                        SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap orb or type"
-                                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard"
-                                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mic busy — tap again"
-                                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                                            "Speech network error — type or retry"
-                                        else -> "Voice error $error"
-                                    }
-                                    callJsHook("onVoiceError", reason)
-                                }
-
-                                override fun onResults(results: Bundle?) {
-                                    val matches = results?.getStringArrayList(
-                                        SpeechRecognizer.RESULTS_RECOGNITION
-                                    )
-                                    val text = matches?.firstOrNull().orEmpty().trim()
-                                    stopListeningInternal()
-                                    val nowMs = System.currentTimeMillis()
-                                    if (text.isNotBlank()) {
-                                        if (text.equals(lastRecognizedText, ignoreCase = true) && (nowMs - lastRecognizedAtMs) < 1800L) {
-                                            return
-                                        }
-                                        lastRecognizedText = text
-                                        lastRecognizedAtMs = nowMs
-                                        callJsHook("onVoiceResult", text)
-                                    } else {
-                                        callJsHook("onVoiceError", "No speech heard")
-                                    }
-                                }
-
-                                override fun onPartialResults(partialResults: Bundle?) {
-                                    val matches = partialResults?.getStringArrayList(
-                                        SpeechRecognizer.RESULTS_RECOGNITION
-                                    )
-                                    val text = matches?.firstOrNull().orEmpty()
-                                    if (text.isNotBlank()) callJsHook("onVoiceStatus", "YOU: $text")
-                                }
-
-                                override fun onEvent(eventType: Int, params: Bundle?) {}
-                            })
-                            startListening(intent)
+                    val recognizer = SpeechRecognizer.createSpeechRecognizer(this@MainActivity)
+                    speechRecognizer = recognizer
+                    recognizer.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            if (activeVoiceSessionId != sessionId) return
+                            callJsHook("onVoiceStatus", "LISTENING · SPEAK NOW", sessionId)
                         }
+
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB: Float) {
+                            if (activeVoiceSessionId != sessionId) return
+                            val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                            callJsHook("onVoiceLevel", norm.toString(), sessionId)
+                        }
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+
+                        override fun onError(error: Int) {
+                            if (activeVoiceSessionId != sessionId) return
+                            stopListeningInternal()
+                            val reason = when (error) {
+                                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
+                                SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap orb or type"
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard"
+                                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mic busy — tap again"
+                                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                                    "Speech network error — type or retry"
+                                else -> "Voice error $error"
+                            }
+                            callJsHook("onVoiceError", reason, sessionId)
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            if (activeVoiceSessionId != sessionId) return
+                            val matches = results?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )
+                            val text = matches?.firstOrNull().orEmpty().trim()
+                            stopListeningInternal()
+                            if (text.isNotBlank()) {
+                                callJsHook("onVoiceResult", text, sessionId)
+                            } else {
+                                callJsHook("onVoiceError", "No speech heard", sessionId)
+                            }
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            if (activeVoiceSessionId != sessionId) return
+                            val matches = partialResults?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )
+                            val text = matches?.firstOrNull().orEmpty()
+                            if (text.isNotBlank()) callJsHook("onVoiceStatus", "YOU: $text", sessionId)
+                        }
+
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                    recognizer.startListening(intent)
                 } catch (_: Exception) {
-                    callJsHook("onVoiceError", "SpeechRecognizer unavailable")
+                    if (activeVoiceSessionId == sessionId) {
+                        stopListeningInternal()
+                        callJsHook("onVoiceError", "SpeechRecognizer unavailable", sessionId)
+                    }
                 }
             }
         }
