@@ -1,0 +1,86 @@
+:root {
+  --aura-spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --aura-bounce-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+/* Smooth spring drawer & sheet transitions */
+.chat-drawer,
+#maya-drawer {
+  transition:
+    transform 0.38s var(--aura-spring-ease),
+    opacity 0.28s ease !important;
+  will-change: transform, opacity;
+}
+
+/* Tactile Light-Red & White card micro-interactions */
+.maya-card,
+.top-pill-btn,
+.bottom-settings-btn,
+.aura-auth-btn {
+  transition:
+    transform 0.22s var(--aura-bounce-ease),
+    box-shadow 0.24s var(--aura-spring-ease),
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.top-pill-btn:active,
+.bottom-settings-btn:active,
+.aura-auth-btn:active {
+  transform: scale(0.95);
+}
+
+/* Orb Voice HUD smooth elevation & entrance */
+.orb-voice-hud {
+  transition:
+    transform 0.32s var(--aura-spring-ease),
+    opacity 0.24s ease,
+    box-shadow 0.28s ease;
+}
+
+.orb-voice-hud.active {
+  animation: auraHudPulseIn 0.34s var(--aura-spring-ease) both;
+}
+
+@keyframes auraHudPulseIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* Message bubble entrance */
+.chat-msg {
+  animation: auraMsgReveal 0.26s var(--aura-spring-ease) both;
+}
+
+@keyframes auraMsgReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-drawer,
+  #maya-drawer,
+  .maya-card,
+  .top-pill-btn,
+  .bottom-settings-btn,
+  .aura-auth-btn,
+  .orb-voice-hud {
+    transition: none !important;
+    animation: none !important;
+  }
+  .chat-msg {
+    animation: none !important;
+  }
+}

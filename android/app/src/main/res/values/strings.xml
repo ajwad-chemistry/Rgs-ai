@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AURA AI</string>
+    <string name="aura_tagline">Now Aura in Your Pocket.</string>
+    <string name="assistant_name">Zoya</string>
+    <string name="owner_name">Abdurrehman Sir</string>
+    <string name="aura_accessibility_desc">Optional AURA AI hands-free device control assistant (explicitly enabled by user).</string>
+    <string name="aura_notification_listener_desc">Optional AURA AI notification reader for voice summaries (explicitly enabled by user).</string>
+</resources>

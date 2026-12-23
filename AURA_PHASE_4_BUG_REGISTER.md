@@ -1,0 +1,15 @@
+# AURA AI — Phase 4 Bug Register
+
+- **Phase:** 4 (Complete Audit and Core Stability Repair)
+- **Branch:** `arena/60821046-rgs-ai`
+- **Pre-Phase-4 Checkpoint:** `aura-phase4-pre-checkpoint` (`eaee890`)
+- **Date:** 2026-12-16
+
+| Bug ID | Severity | Area | Summary | Actual Behavior | Expected Behavior | Status |
+|---|---|---|---|---|---|---|
+| `BUG-P4-01` | CRITICAL | Android `WebView` / JS Bridge | `isAssetOrigin()` accessed `webView.url` on `JavaBridge` binder thread | Calling `webView.url` from `@JavascriptInterface` background thread risks `RuntimeException` (`WebView` method called on wrong thread) | Track `@Volatile currentPageIsAssetOrigin` on UI thread (`onPageStarted`/`onPageFinished`/`loadCurrentTarget`) and read safely on any thread | **FIXED** (`MainActivity.kt`) |
+| `BUG-P4-02` | HIGH | Compose Onboarding & 15-Section Settings | Stale `remember` state in `PrivacyPolicyStep` & horizontal clipping on narrow (`320–360dp`) screens | `PrivacyPolicyStep` ignored async `state.privacyAccepted` changes; `Row` clipped Zoya 7 modes & Role buttons on narrow screens | Key `remember(state.privacyAccepted)` and wrap Role, Location Policy, Zoya 7 Modes, and Voice buttons using `FlowRow` | **FIXED** (`AuraComposeScreens.kt`) |
+| `BUG-P4-03` | HIGH | WebView <-> Native Sync & UID Gate | `onNativeRetryUid` skipped `retryUidProvisioning()`; `syncOnboardingState` leaked Firebase UID into `auraUid` | Compose Retry only refreshed local state; `syncOnboardingState` fell back to `info.uid` and `privacyConsentAt` instead of versioned `2026.12.1` | Wire `onNativeRetryUid` to `NAYRA_CLOUD.retryUidProvisioning()`; send only trusted `auraUid` and exact `privacyPolicyAccepted && privacyPolicyVersion === '2026.12.1'` | **FIXED** (`nayra-ai/index.html`) |
+| `BUG-P4-04` | HIGH | Backend Auth Binding & SSRF / Rate Limiting | Email fallback in `supabaseBridge.ts` could rebind a different `firebase_uid`; `AuraRateLimiter` lacked key cap; `validateExternalUrl` missed IPv6 private/loopback prefixes | Existing row with different `firebase_uid` matched by email; `hits` Map unbounded; IPv6 `[::1]`, `fc00::/7`, `fe80::/10`, `::ffff:*` not filtered | Guard email fallback when `byEmail.firebase_uid` differs; evict stale/oldest keys at 5000 in `AuraRateLimiter`; block IPv6 loopback/ULA/link-local/IPv4-mapped hosts | **FIXED** (`supabaseBridge.ts`, `security.ts`) |
+| `BUG-P4-05` | MEDIUM | Voice / Orb / HUD (Deferred to Phase 5) | Unified voice state machine alignment, barge-in edge cases, Orb position persistence, and service boundaries | Documented during Phase 4 discovery; reserved for Phase 5 per execution boundary | Audited & repaired in Phase 5 | **DEFERRED TO PHASE 5** |
+| `BUG-P4-06` | MEDIUM | Brain / Tools / Skills / Task Engine (Deferred to Phase 6) | Model router honesty, tool executor wiring vs archived tools, skill workflows, task state machine & Android scheduling | Documented during Phase 4 discovery; reserved for Phase 6 per execution boundary | Audited & repaired in Phase 6 | **DEFERRED TO PHASE 6** |

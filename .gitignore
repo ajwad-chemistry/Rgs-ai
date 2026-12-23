@@ -1,0 +1,40 @@
+# Node / web build output
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/src/main/assets/*
+!android/app/src/main/assets/.gitkeep
+
+# Signed / built app artifacts (the CI workflow publishes these as artifacts)
+*.apk
+*.aab
+*.jks
+*.keystore
+build-artifacts/
+
+# Large Vosk model from the JARVIS engine archive: restore from the tracked ZIP
+aura-engine/app/src/main/assets/model-spk/final.ext.raw
+aura-engine/.gradle/
+aura-engine/local.properties
+aura-engine/build/
+aura-engine/app/build/
+
+# External research clones: inspected for the AURA implant plan, not vendored into source
+sources/droidpod/
+sources/irisx/
+sources/antigem/
+sources/rakazo/

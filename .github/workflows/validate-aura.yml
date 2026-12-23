@@ -1,0 +1,51 @@
+name: Validate AURA AI source (no APK)
+
+# Phase 15 regression gate. This workflow deliberately produces NO APK.
+# The APK workflow is manual-only and requires the BUILD confirmation token.
+on:
+  push:
+    branches:
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: nayra-ai/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: nayra-ai
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        working-directory: nayra-ai
+        run: npm run lint
+
+      - name: Unit + regression tests
+        working-directory: nayra-ai
+        run: npm test
+
+      - name: Production web build
+        working-directory: nayra-ai
+        run: npm run build
+
+      - name: Verify shared AURA config is in sync
+        run: node scripts/verify-aura-config.mjs
+
+      - name: Static native checks
+        run: bash scripts/check-aura-native.sh
+
+      - name: AURA phase 15 regression gate
+        run: node scripts/verify-aura-regression.mjs

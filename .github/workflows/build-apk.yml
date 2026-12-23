@@ -1,0 +1,138 @@
+name: Build AURA AI APK (manual authorization only)
+
+# AURA AI upgrade policy (owner instruction, 2026-12-16):
+#   "Is bar mere se puchhe bagar apk na bana na ok"
+# An APK/AAB may ONLY be produced by a deliberate workflow_dispatch with the
+# literal confirmation token BUILD. A normal `git push` must never build one.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_build:
+        description: 'Type BUILD to explicitly authorize an APK build'
+        required: true
+        default: ''
+      app_url:
+        description: 'Optional HTTPS URL of a hosted AURA page (baked in as the default)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Hard guard: even a misconfigured dispatch cannot build an APK.
+    if: ${{ github.event.inputs.confirm_build == 'BUILD' }}
+    runs-on: ubuntu-latest
+    env:
+      NAYRA_APP_URL: ${{ github.event.inputs.app_url || '' }}
+      # ubuntu-latest runners ship with the Android SDK here. Using the
+      # preinstalled SDK avoids the deprecated setup-android action, which
+      # still tries to install the removed `tools` package.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: nayra-ai/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: nayra-ai
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate web source (lint + tests + build)
+        working-directory: nayra-ai
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Bundle web assets into the Android project
+        run: |
+          rm -rf android/app/src/main/assets
+          mkdir -p android/app/src/main/assets
+          cp -R nayra-ai/dist/. android/app/src/main/assets/
+          test -f android/app/src/main/assets/index.html
+          test -f android/app/src/main/assets/sw.js
+          test -f android/app/src/main/assets/nayra-config.js
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure Android SDK 35
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+          "$SDKMANAGER" --list_installed | grep -E 'platforms;android-35|build-tools;35.0.0' || true
+
+      - name: Build debug APK
+        working-directory: android
+        shell: bash
+        run: |
+          chmod +x gradlew
+          mkdir -p ../build-artifacts
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain > ../build-artifacts/gradle-apk-build.log 2>&1
+          build_status=$?
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            {
+              grep -E '(^e: |^w: |^> Task .* FAILED|^FAILURE:|What went wrong:|Execution failed for task|Unresolved reference|^Caused by:)' ../build-artifacts/gradle-apk-build.log || true
+              tail -n 15 ../build-artifacts/gradle-apk-build.log
+            } | awk '!seen[$0]++' | tail -n 35 | while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              line=${line//$'\n'/'%0A'}
+              echo "::error title=Gradle APK build diagnostics::$line"
+            done
+          else
+            tail -n 12 ../build-artifacts/gradle-apk-build.log
+          fi
+          exit "$build_status"
+
+      - name: Collect APK + checksum
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk aura-ai-debug.apk
+          sha256sum aura-ai-debug.apk > aura-ai-debug.apk.sha256
+          ls -lh aura-ai-debug.apk aura-ai-debug.apk.sha256
+
+      - name: Publish APK as a GitHub Release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="aura-apk-${{ github.run_id }}"
+          gh release create "$TAG" \
+            aura-ai-debug.apk aura-ai-debug.apk.sha256 \
+            --target "${{ github.sha }}" \
+            --title "AURA AI debug APK (run ${{ github.run_number }})" \
+            --notes "Manually authorized debug-signed APK built from ${{ github.sha }}. See AURA-AI-ARCHITECTURE.md and AURA-AI-TEST-RESULTS.md." \
+            --prerelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-ai-debug-apk
+          path: |
+            aura-ai-debug.apk
+            aura-ai-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 30

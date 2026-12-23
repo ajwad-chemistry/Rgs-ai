@@ -1,0 +1,6 @@
+# AURA AI — Known Issues & Operational Notes
+
+1. **Android Emulator / Physical Device Build Deferred by Policy:** Per standing constraint, `.github/workflows/build-apk.yml` was not dispatched and no Gradle APK build was run inside this sandbox (Node/web/Kotlin static checks passed). Trigger APK compilation when ready by replying `BUILD`.
+2. **Firebase Authorized Domain for Bundled APK:** Bundled WebView assets serve from `https://appassets.androidplatform.net`. Ensure `appassets.androidplatform.net` is listed in Firebase Console → Authentication → Settings → Authorized Domains for Google Sign-In inside the release APK.
+3. **Optional Server Environment Variables:** When deploying the optional Express backend (`nayra-ai/server.ts`) in production, configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and `AURA_BACKEND_ADMIN_TOKEN` as server environment secrets. Without those server secrets, the app seamlessly operates in embedded in-app mode (`LocalEmbeddedBackend`) + client Firebase SDK.
+4. **Bundle Chunk Size Warning:** `vite build` reports a single chunk warning (`index-*.js` ~632 kB raw / ~190 kB gzip) due to Firebase + Three.js dependencies; acceptable for bundled Android `WebViewAssetLoader` assets, and can be code-split further if web CDN latency becomes a priority.
