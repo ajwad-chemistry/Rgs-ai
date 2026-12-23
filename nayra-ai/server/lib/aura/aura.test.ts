@@ -15,6 +15,7 @@ import {
   AURA_MODES,
   loadAuraConfig,
 } from './config';
+import { activeModerationDecision, combineModerationDecisions, isModerationSensitiveRequest, unknownModerationDecision } from './moderationPolicy';
 import {
   DEFAULT_AURA_MODE,
   ZOYA_CORE_RULES,
@@ -49,6 +50,19 @@ test('shared AURA config loads, is valid, and is byte-identical across all consu
   const native = fs.readFileSync(path.resolve(here, '../../../../aura-engine/app/src/main/assets/aura-config.json'), 'utf8');
   assert.equal(local, root, 'backend config copy drifted from aura-core');
   assert.equal(local, native, 'native engine config copy drifted from aura-core');
+});
+
+test('moderation uncertainty is explicit and gates bridge, tool, and credential mutations', () => {
+  assert.equal(combineModerationDecisions(unknownModerationDecision(), activeModerationDecision()).state, 'unknown');
+  assert.equal(combineModerationDecisions({
+    blocked: true, state: 'blocked', status: 'banned', reason: 'Banned', expiresAt: null,
+  }, unknownModerationDecision()).status, 'banned', 'a confirmed ban takes precedence over an outage');
+  assert.equal(isModerationSensitiveRequest('POST', '/bridge/pair'), true);
+  assert.equal(isModerationSensitiveRequest('POST', '/bridge/socket-ticket'), true);
+  assert.equal(isModerationSensitiveRequest('POST', '/aura/tools/get_weather/execute'), true);
+  assert.equal(isModerationSensitiveRequest('PUT', '/providers/gemini/keys/1'), true);
+  assert.equal(isModerationSensitiveRequest('POST', '/assistant/chat'), false);
+  assert.equal(isModerationSensitiveRequest('GET', '/bridge/devices'), false);
 });
 
 test('exactly 7 distinct Zoya modes with required ids', () => {
@@ -318,7 +332,7 @@ function createAuraContext(): AuraHttpContext & { store: Record<string, any> } {
   return {
     store: { memories: [], profile: { auraMode: 'normal' } },
     saveStore() { /* in-memory for tests */ },
-    resolveActor: async () => ({ uid: 'integration-user' }),
+    resolveActor: async (req: any) => ({ uid: req.header('x-test-uid') || 'integration-user' }),
     makeId: (prefix: string) => `${prefix}-${++seq}`,
     now: () => T0,
     isOwner: () => false,
@@ -500,7 +514,7 @@ test('AURA task HTTP contract: schedule, execute, silent denial, cancel', async 
 });
 
 // ---------------------------------------------------------------- Phase 6 --
-import { AURA_TOOL_CATALOG, AuraToolRegistry, auraToolRegistry, type ToolDefinition } from './tools';
+import { AURA_TOOL_CATALOG, AuraToolRegistry, auraToolRegistry, type ToolDefinition, type ToolOutcome } from './tools';
 
 const toolDef = (over: Partial<ToolDefinition> = {}): ToolDefinition => ({
   id: 'test_tool', function: 'Test tool', category: 'General Automation',
@@ -564,15 +578,20 @@ test('registry verifies success, rejects failure, and enforces timeouts and canc
   reg.registerExecutor('test_tool', () => new Promise(() => {}));
   const timedOut = await reg.execute('test_tool', {}, { actor: 'u1', timeoutMs: 30, maxRetries: 0 });
   assert.equal(timedOut.ok, false);
-  assert.match(timedOut.error!, /timed out/);
+  assert.equal(timedOut.status, 'outcome_unknown');
+  assert.match(timedOut.error!, /timed out/i);
+  assert.match(timedOut.error!, /outcome is unknown/i);
 
   const controller = new AbortController();
-  reg.registerExecutor('test_tool', () => new Promise(() => {}));
+  reg.registerExecutor('test_tool', (_args, options) => new Promise((resolve) => {
+    options.signal.addEventListener('abort', () => resolve({ ok: false, status: 'cancelled', error: 'Executor confirmed cancellation.' }), { once: true });
+  }));
   const pending = reg.execute('test_tool', {}, { actor: 'u1', signal: controller.signal, timeoutMs: 5000 });
   controller.abort();
   const cancelled = await pending;
   assert.equal(cancelled.ok, false);
-  assert.match(cancelled.error!, /cancelled/);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.match(cancelled.error!, /confirmed cancellation/i);
 });
 
 test('registry retries only when explicitly retryable, bounded by maxRetries', async () => {
@@ -592,6 +611,61 @@ test('registry retries only when explicitly retryable, bounded by maxRetries', a
   const failed = await reg.execute('test_tool', {}, { actor: 'u1', maxRetries: 1 });
   assert.equal(failed.ok, false);
   assert.equal(bounded, 2);
+});
+
+test('registry never retries an unknown external outcome and caches it for the same idempotency key', async () => {
+  const reg = customRegistry([toolDef()]);
+  let calls = 0;
+  reg.registerExecutor('test_tool', () => {
+    calls++;
+    return { ok: true, status: 'unknown', retryable: true, error: 'No acknowledgement received.' };
+  });
+
+  const first = await reg.execute('test_tool', { action: 'toggle' }, {
+    actor: 'user-a', idempotencyKey: 'unknown-toggle', maxRetries: 3,
+  });
+  assert.equal(first.status, 'outcome_unknown');
+  assert.equal(first.attempts, 1, 'unknown outcomes must not be retried automatically, even if marked retryable');
+  assert.equal(calls, 1);
+
+  const replay = await reg.execute('test_tool', { action: 'toggle' }, {
+    actor: 'user-a', idempotencyKey: 'unknown-toggle',
+  });
+  assert.equal(replay.status, 'outcome_unknown');
+  assert.equal(replay.cached, true);
+  assert.equal(calls, 1, 'a client retry with the same key must not repeat a possibly completed side effect');
+});
+
+test('explicit failure, cancellation, and unverifiable-completion statuses override contradictory ok flags', async () => {
+  const reg = customRegistry([toolDef()]);
+  const cases: Array<{ outcome: ToolOutcome; expected: 'failed' | 'cancelled' | 'outcome_unknown' }> = [
+    { outcome: { ok: true, status: 'failed', error: 'Executor confirmed failure.' }, expected: 'failed' },
+    { outcome: { ok: true, status: 'cancelled', error: 'Executor confirmed cancellation.' }, expected: 'cancelled' },
+    { outcome: { ok: false, status: 'completed' }, expected: 'outcome_unknown' },
+  ];
+  for (const [index, item] of cases.entries()) {
+    reg.registerExecutor('test_tool', () => item.outcome);
+    const result = await reg.execute('test_tool', { case: index }, { actor: `status-user-${index}`, maxRetries: 0 });
+    assert.equal(result.status, item.expected);
+    assert.equal(result.ok, false);
+    assert.equal(result.verified, false);
+  }
+});
+
+test('malformed executor results fail closed, including when settling during abort grace', async () => {
+  const reg = customRegistry([toolDef()]);
+  reg.registerExecutor('test_tool', () => undefined as unknown as ToolOutcome);
+  const immediate = await reg.execute('test_tool', {}, { actor: 'malformed-user', maxRetries: 0 });
+  assert.equal(immediate.status, 'outcome_unknown');
+  assert.equal(immediate.ok, false);
+
+  reg.registerExecutor('test_tool', () => new Promise((resolve) => {
+    setTimeout(() => resolve(null as unknown as ToolOutcome), 110);
+  }));
+  const late = await reg.execute('test_tool', {}, { actor: 'late-malformed-user', timeoutMs: 100, maxRetries: 0 });
+  assert.equal(late.status, 'outcome_unknown');
+  assert.equal(late.ok, false);
+  assert.equal(reg.getOperation(late.operationId, 'late-malformed-user')?.status, 'outcome_unknown');
 });
 
 test('registry prevents duplicate side effects and requires confirmation for consequential tools', async () => {
@@ -614,6 +688,102 @@ test('registry prevents duplicate side effects and requires confirmation for con
   assert.ok(auraAudit.list({ outcome: 'denied' }).length >= 1);
 });
 
+test('idempotency is scoped by actor and tool, fingerprints canonical arguments, and protects operation status', async () => {
+  const reg = customRegistry([toolDef(), toolDef({ id: 'second_tool' })]);
+  let firstToolCalls = 0;
+  let secondToolCalls = 0;
+  reg.registerExecutor('test_tool', (args) => { firstToolCalls++; return { ok: true, result: args.value }; });
+  reg.registerExecutor('second_tool', (args) => { secondToolCalls++; return { ok: true, result: args.value }; });
+
+  const first = await reg.execute('test_tool', { value: 1, extra: true }, { actor: 'user-a', idempotencyKey: 'shared-key' });
+  const canonicalDuplicate = await reg.execute('test_tool', { extra: true, value: 1 }, { actor: 'user-a', idempotencyKey: 'shared-key' });
+  assert.equal(canonicalDuplicate.cached, true);
+  assert.equal(firstToolCalls, 1);
+  assert.equal(reg.getOperation(first.operationId, 'user-a')?.status, 'succeeded');
+  assert.equal(reg.getOperation(first.operationId, 'user-b'), undefined);
+
+  const conflicting = await reg.execute('test_tool', { value: 2 }, { actor: 'user-a', idempotencyKey: 'shared-key' });
+  assert.equal(conflicting.ok, false);
+  assert.match(conflicting.error || '', /different arguments/);
+  const otherActor = await reg.execute('test_tool', { value: 1 }, { actor: 'user-b', idempotencyKey: 'shared-key' });
+  const otherTool = await reg.execute('second_tool', { value: 1 }, { actor: 'user-a', idempotencyKey: 'shared-key' });
+  assert.equal(otherActor.ok, true);
+  assert.equal(otherTool.ok, true);
+  assert.equal(firstToolCalls, 2);
+  assert.equal(secondToolCalls, 1);
+});
+
+test('matching in-flight idempotency requests share one execution and late timeout settlement reconciles status', async () => {
+  const reg = customRegistry([toolDef()]);
+  let calls = 0;
+  let release: ((outcome: { ok: boolean; result?: unknown }) => void) | undefined;
+  reg.registerExecutor('test_tool', () => {
+    calls++;
+    return new Promise((resolve) => { release = resolve; });
+  });
+  const one = reg.execute('test_tool', { value: 1 }, { actor: 'user-a', idempotencyKey: 'same-key' });
+  await Promise.resolve();
+  const two = reg.execute('test_tool', { value: 1 }, { actor: 'user-a', idempotencyKey: 'same-key' });
+  await Promise.resolve();
+  release?.({ ok: true, result: 'one side effect' });
+  const [first, second] = await Promise.all([one, two]);
+  assert.equal(calls, 1);
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.cached, true);
+
+  let finishLate: ((outcome: { ok: boolean; result?: unknown }) => void) | undefined;
+  reg.registerExecutor('test_tool', () => new Promise((resolve) => { finishLate = resolve; }));
+  const timedOut = await reg.execute('test_tool', { value: 2 }, {
+    actor: 'user-a', idempotencyKey: 'late-key', timeoutMs: 100, maxRetries: 0,
+  });
+  assert.equal(timedOut.status, 'outcome_unknown');
+  assert.equal(reg.getOperation(timedOut.operationId, 'user-a')?.status, 'outcome_unknown');
+  finishLate?.({ ok: true, result: 'late-confirmation' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const reconciled = reg.getOperation(timedOut.operationId, 'user-a');
+  assert.equal(reconciled?.status, 'succeeded');
+  assert.equal(reconciled?.result?.result, 'late-confirmation');
+  const replay = await reg.execute('test_tool', { value: 2 }, { actor: 'user-a', idempotencyKey: 'late-key' });
+  assert.equal(replay.ok, true);
+  assert.equal(replay.cached, true);
+});
+
+test('active executor limit includes operations that returned unknown while their executors remain pending', async () => {
+  const reg = customRegistry([toolDef()]);
+  const heldExecutors: Array<(outcome: ToolOutcome) => void> = [];
+  let settleImmediately = false;
+  reg.registerExecutor('test_tool', () => {
+    if (settleImmediately) return { ok: true, result: 'capacity released' };
+    return new Promise<ToolOutcome>((resolve) => heldExecutors.push(resolve));
+  });
+
+  const running = Array.from({ length: 100 }, (_, index) => reg.execute('test_tool', { index }, {
+    actor: `capacity-user-${index}`,
+    timeoutMs: 40,
+    maxRetries: 0,
+  }));
+  const overLimit = await reg.execute('test_tool', { overflow: true }, {
+    actor: 'capacity-overflow', timeoutMs: 40, maxRetries: 0,
+  });
+  assert.equal(overLimit.status, 'failed');
+  assert.match(overLimit.error || '', /Too many tool operations/);
+  assert.equal(overLimit.attempts, 0);
+
+  const timedOut = await Promise.all(running);
+  assert.equal(timedOut.length, 100);
+  assert.ok(timedOut.every((result) => result.status === 'outcome_unknown'));
+  assert.equal(heldExecutors.length, 100);
+
+  for (const settle of heldExecutors) settle({ ok: false, status: 'unknown', error: 'Still unknown.' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  settleImmediately = true;
+  const afterLateSettlements = await reg.execute('test_tool', { after: true }, {
+    actor: 'capacity-released', timeoutMs: 500, maxRetries: 0,
+  });
+  assert.equal(afterLateSettlements.ok, true, 'settled executors must release their active-operation slots');
+});
+
 test('AURA tool HTTP contract: list, detail and verified execution through the bridge', async () => {
   const { app, dispatch } = createFakeAuraApp();
   const ctx = createAuraContext();
@@ -634,6 +804,11 @@ test('AURA tool HTTP contract: list, detail and verified execution through the b
   assert.equal(run.body.ok, true);
   assert.equal(run.body.verified, true);
   assert.match(run.body.result, /bridged:get_weather/);
+  const operation = await dispatch('GET', `/api/aura/tools/operations/${run.body.operationId}`);
+  assert.equal(operation.statusCode, 200);
+  assert.equal(operation.body.operation.status, 'succeeded');
+  const privateOperation = await dispatch('GET', `/api/aura/tools/operations/${run.body.operationId}`, { headers: { 'x-test-uid': 'other-user' } });
+  assert.equal(privateOperation.statusCode, 404);
 
   const native = await dispatch('POST', '/api/aura/tools/control_antitheft_guard/execute', { body: { args: {} } });
   assert.equal(native.body.ok, false);
@@ -675,7 +850,7 @@ test('Brain detects intent and builds a bounded, registered-tool-only plan', () 
 test('Brain completes only when every step is verified; failures stop with recovery advice', async () => {
   registerBrainTools(false);
   auraBrain.reset();
-  const plan = auraBrain.create('check weather in Lahore then set volume', 'p-ok', T0);
+  const plan = auraBrain.create('check weather in Lahore then set volume', 'p-ok', T0, 'u1');
   assert.equal(plan.intent, 'multi_step');
   const done = await auraBrain.run(plan.id, { actor: 'u1' });
   assert.equal(done.state, 'completed');
@@ -683,7 +858,7 @@ test('Brain completes only when every step is verified; failures stop with recov
   assert.ok(done.finishedAt);
 
   registerBrainTools(true);
-  const failing = auraBrain.create('check weather in Lahore', 'p-fail', T0);
+  const failing = auraBrain.create('check weather in Lahore', 'p-fail', T0, 'u1');
   const failed = await auraBrain.run(failing.id, { actor: 'u1' });
   assert.equal(failed.state, 'failed');
   assert.equal(failed.steps[0].status, 'failed');
@@ -695,12 +870,12 @@ test('Brain completes only when every step is verified; failures stop with recov
 test('Brain never fabricates reasoning results and honours cancellation', async () => {
   registerBrainTools(false);
   auraBrain.reset();
-  const plan = auraBrain.create('Explain the meaning of this paragraph', 'p-reason', T0);
+  const plan = auraBrain.create('Explain the meaning of this paragraph', 'p-reason', T0, 'u1');
   const failed = await auraBrain.run(plan.id, { actor: 'u1' });
   assert.equal(failed.state, 'failed');
   assert.match(failed.steps[0].error!, /No model-backed reasoner/);
 
-  const withReasoner = auraBrain.create('Explain the meaning of this paragraph', 'p-reason2', T0);
+  const withReasoner = auraBrain.create('Explain the meaning of this paragraph', 'p-reason2', T0, 'u1');
   const ok = await auraBrain.run(withReasoner.id, {
     actor: 'u1',
     reasoner: async (prompt) => ({ ok: true, result: `reasoned:${prompt.slice(0, 10)}` }),
@@ -709,10 +884,57 @@ test('Brain never fabricates reasoning results and honours cancellation', async 
 
   const controller = new AbortController();
   controller.abort();
-  const cancelled = auraBrain.create('check weather in Lahore', 'p-cancel', T0);
+  const cancelled = auraBrain.create('check weather in Lahore', 'p-cancel', T0, 'u1');
   const result = await auraBrain.run(cancelled.id, { actor: 'u1', signal: controller.signal });
   assert.equal(result.state, 'failed');
   assert.match(result.error!, /cancelled by signal/);
+});
+
+test('Brain preserves unknown tool outcomes, exposes the operation ID, and prevents duplicate plan retries', async () => {
+  auraBrain.reset();
+  auraToolRegistry.clearExecutors();
+  let calls = 0;
+  auraToolRegistry.registerExecutor('get_weather', () => {
+    calls++;
+    return { ok: false, status: 'unknown', retryable: true, error: 'The device did not acknowledge the command.' };
+  });
+
+  const plan = auraBrain.create('check weather in Lahore', 'p-unknown', T0, 'user-unknown');
+  const first = await auraBrain.run(plan.id, { actor: 'user-unknown' });
+  assert.equal(first.state, 'outcome_unknown');
+  assert.equal(first.steps[0].status, 'outcome_unknown');
+  assert.equal(first.steps[0].toolOperationStatus, 'outcome_unknown');
+  assert.ok(first.steps[0].toolOperationId);
+  assert.equal(auraToolRegistry.getOperation(first.steps[0].toolOperationId!, 'user-unknown')?.status, 'outcome_unknown');
+  assert.equal(first.finishedAt, undefined, 'an unresolved external outcome is not a completed plan');
+  assert.match(first.error || '', /unknown external outcome/i);
+
+  const retry = await auraBrain.run(plan.id, { actor: 'user-unknown' });
+  assert.equal(retry.state, 'outcome_unknown');
+  assert.equal(retry.steps[0].toolOperationId, first.steps[0].toolOperationId);
+  assert.equal(calls, 1, 're-running the same plan uses the same idempotency key');
+  assert.equal(auraBrain.cancel(plan.id, 'user-unknown')?.state, 'outcome_unknown', 'the plan must not claim cancellation after dispatch is ambiguous');
+  auraBrain.reset();
+});
+
+test('AURA Brain HTTP returns 202 and a pollable operation ID for an unknown external result', async () => {
+  auraBrain.reset();
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  ctx.toolExecutor = async () => ({ ok: false, status: 'unknown', error: 'Device acknowledgement was not received.' });
+  registerAuraRoutes(app, ctx);
+
+  const created = await dispatch('POST', '/api/aura/brain/plan', { body: { goal: 'check weather in Lahore' } });
+  const planId = created.body.plan.id as string;
+  const run = await dispatch('POST', `/api/aura/brain/${planId}/run`);
+  assert.equal(run.statusCode, 202);
+  assert.equal(run.body.plan.state, 'outcome_unknown');
+  const operationId = run.body.plan.steps[0].toolOperationId as string;
+  assert.ok(operationId);
+  const operation = await dispatch('GET', `/api/aura/tools/operations/${operationId}`);
+  assert.equal(operation.statusCode, 200);
+  assert.equal(operation.body.operation.status, 'outcome_unknown');
+  auraBrain.reset();
 });
 
 test('AURA Brain HTTP contract: plan, bounded run, compression and stats', async () => {
@@ -744,6 +966,56 @@ test('AURA Brain HTTP contract: plan, bounded run, compression and stats', async
 
   const detail = await dispatch('GET', `/api/aura/brain/${id}`);
   assert.ok(detail.body.compressedContext.length <= 1200);
+});
+
+test('Brain and Study plans/sessions are isolated across authenticated users', async () => {
+  auraBrain.reset();
+  const { app, dispatch } = createFakeAuraApp();
+  const ctx = createAuraContext();
+  ctx.studySessions = new Map();
+  ctx.studySessionOwners = new Map();
+  registerAuraRoutes(app, ctx);
+
+  const asA = { headers: { 'x-test-uid': 'user-a' } };
+  const asB = { headers: { 'x-test-uid': 'user-b' } };
+  const planA = await dispatch('POST', '/api/aura/brain/plan', { ...asA, body: { goal: 'Explain algebra' } });
+  const studyA = await dispatch('POST', '/api/aura/study/session', { ...asA, body: { topic: 'Private algebra notes' } });
+  const planAId = planA.body.plan.id as string;
+  const studyAId = studyA.body.session.id as string;
+
+  const planB = await dispatch('POST', '/api/aura/brain/plan', { ...asB, body: { goal: 'Explain geometry' } });
+  const studyB = await dispatch('POST', '/api/aura/study/session', { ...asB, body: { topic: 'Private geometry notes' } });
+  const planBId = planB.body.plan.id as string;
+  const studyBId = studyB.body.session.id as string;
+
+  const plansB = await dispatch('GET', '/api/aura/brain', asB);
+  assert.deepEqual(plansB.body.plans.map((plan: any) => plan.id), [planBId]);
+  assert.equal(plansB.body.stats.total, 1);
+  const studiesB = await dispatch('GET', '/api/aura/study', asB);
+  assert.deepEqual(studiesB.body.sessions.map((session: any) => session.id), [studyBId]);
+
+  for (const [method, path, body] of [
+    ['GET', `/api/aura/brain/${planAId}`, undefined],
+    ['POST', `/api/aura/brain/${planAId}/run`, {}],
+    ['POST', `/api/aura/brain/${planAId}/cancel`, {}],
+    ['GET', `/api/aura/study/${studyAId}`, undefined],
+    ['POST', `/api/aura/study/${studyAId}/note`, { text: 'cross-account write' }],
+    ['POST', `/api/aura/study/${studyAId}/summary`, {}],
+    ['POST', `/api/aura/study/${studyAId}/quiz`, { count: 1 }],
+    ['POST', `/api/aura/study/${studyAId}/answer`, { questionId: 'q1', answer: 'x' }],
+  ] as const) {
+    const response = await dispatch(method, path, { ...asB, body });
+    assert.equal(response.statusCode, 404, `${method} ${path} must hide another user's private object`);
+  }
+
+  const plansA = await dispatch('GET', '/api/aura/brain', asA);
+  assert.deepEqual(plansA.body.plans.map((plan: any) => plan.id), [planAId]);
+  assert.equal(plansA.body.plans[0].state, 'planning', 'failed cross-user run/cancel must not mutate User A plan');
+  const studiesA = await dispatch('GET', '/api/aura/study', asA);
+  assert.deepEqual(studiesA.body.sessions.map((session: any) => session.id), [studyAId]);
+  assert.equal(studiesA.body.sessions[0].topic, 'Private algebra notes');
+  const healthB = await dispatch('GET', '/api/aura/security/health', asB);
+  assert.equal(healthB.body.brain.total, 1, 'general health must not reveal another account’s Brain plans');
 });
 
 // ---------------------------------------------------------------- Phase 8 --

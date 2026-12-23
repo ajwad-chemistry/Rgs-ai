@@ -37,7 +37,7 @@
     <button type="button" class="boot-skip" id="boot-skip" aria-label="Skip intro sequence">Skip Intro</button>
   </div>
 
-  <main class="app-frame" id="app" data-state="idle" data-live="false">
+  <main class="app-frame" id="app" data-state="idle" data-live="false" data-ayesha-active="false">
     <header class="topbar">
       <div class="top-left">
         <button type="button" class="top-pill-btn" id="top-inbox-btn" aria-label="Open Inbox and Announcements">
@@ -66,12 +66,22 @@
     <div class="hairline" aria-hidden="true"></div>
 
     <section class="hero-stage" aria-label="AURA IRIS reactor core">
-      <div class="hero-wrap" id="hero-wrap" role="button" tabindex="0" aria-label="Tap orb to speak with Zoya, swipe to rotate.">
+      <div class="hero-wrap" id="hero-wrap" role="button" tabindex="0" aria-label="Tap the orb to speak with Zoya, swipe to rotate.">
         <span class="hud-bracket hud-tl" aria-hidden="true"></span>
         <span class="hud-bracket hud-tr" aria-hidden="true"></span>
         <span class="hud-bracket hud-bl" aria-hidden="true"></span>
         <span class="hud-bracket hud-br" aria-hidden="true"></span>
         <canvas id="iris-canvas"></canvas>
+        <div class="ayesha-character-stage" id="ayesha-character-stage" aria-hidden="true">
+          <div class="ayesha-character-glow"></div>
+          <img class="ayesha-character-fallback" src="./ayesha-activation-poster.jpg" alt="">
+          <canvas id="ayesha-character-canvas"></canvas>
+          <div class="ayesha-character-nameplate">
+            <span>AYESHA V7</span>
+            <small>3D COMPANION · READY</small>
+          </div>
+          <div class="ayesha-character-preview-note">VISUAL PREVIEW · PIN STILL REQUIRED</div>
+        </div>
         <span class="swipe-hint" id="swipe-hint" aria-hidden="true">TAP ORB TO SPEAK · SWIPE TO ROTATE</span>
       </div>
       <div class="orb-voice-hud" id="orb-voice-hud" aria-live="polite">
@@ -542,6 +552,9 @@
                 <option value="boyfriend">Abubakkar (Friendly Dost)</option>
                 <option value="jarvis_pro">Rasheed (Executive &amp; Tech Pro)</option>
               </select>
+            </div>
+            <div class="privacy-note ayesha-exclusive-status" id="ayesha-exclusive-status" role="status" hidden>
+              AYESHA V7 ACTIVE — Sirf Ayesha jawab degi; doosri personalities mix nahi hongi. Personality selector se switch karne par Ayesha mode band ho jayega.
             </div>
             <div class="sheet-row">
               <span class="sheet-label">Enable Ayesha Personality</span>
@@ -1380,8 +1393,11 @@
       }
 
       function setOrbVoiceHud(tag, text, linkUrl, linkLabel) {
-        if (orbVoiceTagEl && tag) orbVoiceTagEl.textContent = String(tag);
-        if (orbVoiceTextEl && text) orbVoiceTextEl.textContent = String(text);
+        const ayeshaIsActive = appEl && appEl.dataset.ayeshaActive === 'true';
+        const visibleTag = ayeshaIsActive && tag ? String(tag).replace(/\bZOYA\b/gi, 'AYESHA') : String(tag || '');
+        const visibleText = ayeshaIsActive && text ? String(text).replace(/\bZOYA\b/gi, 'Ayesha') : String(text || '');
+        if (orbVoiceTagEl && tag) orbVoiceTagEl.textContent = visibleTag;
+        if (orbVoiceTextEl && text) orbVoiceTextEl.textContent = visibleText;
         if (orbVoiceLinkEl) {
           if (linkUrl) {
             orbVoiceLinkEl.href = linkUrl;
@@ -1398,6 +1414,16 @@
       let waveBarCount = 25;
       let voiceAiEnabled = true;
       let soundEnabled = true;
+      if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.getPermissionStatus === 'function') {
+        try {
+          const nativeStatus = JSON.parse(window.NAYRA_NATIVE.getPermissionStatus());
+          if (nativeStatus && typeof nativeStatus.soundOutput === 'boolean') soundEnabled = nativeStatus.soundOutput;
+        } catch (_) {}
+      }
+      if (soundToggle) {
+        soundToggle.setAttribute('aria-pressed', String(soundEnabled));
+        soundToggle.textContent = soundEnabled ? 'On' : 'Off';
+      }
 
       // Synthesized Web Audio FX Engine (zero external assets)
       const soundEngine = {
@@ -4172,6 +4198,7 @@
           }
         },
         async playWavBase64(base64, isCurrent) {
+          if (!soundEnabled) return false;
           const ac = soundEngine.ensure();
           if (!ac) return false;
           try {
@@ -4180,9 +4207,9 @@
             const bytes = new Uint8Array(len);
             for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
             const audioBuf = await ac.decodeAudioData(bytes.buffer.slice(0));
-            if ((isCurrent && !isCurrent()) || document.hidden) return false;
+            if (!soundEnabled || (isCurrent && !isCurrent()) || document.hidden) return false;
             if (ac.state === 'suspended') await ac.resume();
-            if (ac.state !== 'running' || (isCurrent && !isCurrent())) return false;
+            if (!soundEnabled || ac.state !== 'running' || (isCurrent && !isCurrent())) return false;
             return await new Promise((resolve) => {
               this.stopPlayback();
               const src = ac.createBufferSource();
@@ -4410,6 +4437,7 @@
             try {
               setTicker('CONNECTING GEMINI LIVE AUDIO…');
               setOrbVoiceHud('CONNECTING LIVE VOICE', 'Requesting microphone and opening the secure voice session…');
+              if (window.NAYRA_CLOUD.setLiveVoiceMuted) window.NAYRA_CLOUD.setLiveVoiceMuted(!soundEnabled);
               const liveStartPromise = window.NAYRA_CLOUD.startLiveVoice({
                 onReady: (model) => {
                   if (!isLiveAttemptCurrent()) return;
@@ -4813,7 +4841,7 @@
           syncPromptPendingState(true);
 
           try {
-            const deviceContext = await deviceActionCtrl.getContextSnapshot();
+            const deviceContext = await deviceActionCtrl.getContextSnapshot(clean);
             if (!isCurrent()) return;
             const res = await cloudFetch('/api/assistant/chat', {
               method: 'POST',
@@ -4832,14 +4860,18 @@
             const reply = (data.reply || '').trim();
             if (!reply) throw new Error('Empty reply from assistant');
 
-            this.history.push({ role: 'user', text: clean });
-            this.history.push({ role: 'model', text: reply });
-            if (this.history.length > 16) this.history = this.history.slice(-16);
-
-            if (data.state) mayaCtrl.applyServerState(data.state);
-            void syncCloudMutations(data);
-            if (Array.isArray(data.autoLearned) && data.autoLearned.length) {
-              setTicker(`AUTO-LEARNED · ${data.autoLearned.map((m) => m.title).join(', ').toUpperCase().slice(0, 42)}`);
+            const isEphemeralSessionTurn = data.ephemeralSessionContext === true;
+            if (isEphemeralSessionTurn) {
+              this.history = [];
+            } else {
+              this.history.push({ role: 'user', text: clean });
+              this.history.push({ role: 'model', text: reply });
+              if (this.history.length > 16) this.history = this.history.slice(-16);
+              if (data.state) mayaCtrl.applyServerState(data.state);
+              void syncCloudMutations(data);
+              if (Array.isArray(data.autoLearned) && data.autoLearned.length) {
+                setTicker(`AUTO-LEARNED · ${data.autoLearned.map((m) => m.title).join(', ').toUpperCase().slice(0, 42)}`);
+              }
             }
             if (Array.isArray(data.actions) && data.actions.length) {
               await deviceActionCtrl.executeAll(data.actions);
@@ -4848,11 +4880,11 @@
 
             showChatTyping(false);
             this.setPhase('RESPONDING');
-            appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName, Date.now());
-            if (typeof convCtrl !== 'undefined') convCtrl.refresh();
+            appendChatMessage('model', reply, !reducedMotion, data.sources, data.providerName, Date.now(), undefined, isEphemeralSessionTurn);
+            if (!isEphemeralSessionTurn && typeof convCtrl !== 'undefined') convCtrl.refresh();
 
             // A response is generated now; TTS remains THINKING until actual playback starts.
-            const shouldSpeak = (soundEnabled || this.startedFromVoice) && !document.hidden;
+            const shouldSpeak = soundEnabled && !document.hidden;
             let played = false;
             if (shouldSpeak) {
               try {
@@ -4934,11 +4966,11 @@
           const expectedEpoch = operationId === undefined ? this.operationEpoch.current : operationId;
           const ttsGeneration = ++this.ttsGeneration;
           const isCurrent = () => this.operationEpoch.isCurrent(expectedEpoch) && this.ttsGeneration === ttsGeneration;
-          if (!isCurrent() || document.hidden || (!soundEnabled && !this.startedFromVoice)) return Promise.resolve(false);
+          if (!isCurrent() || document.hidden || !soundEnabled) return Promise.resolve(false);
 
           return new Promise((resolve) => {
             const playBrowser = () => {
-              if (!isCurrent() || document.hidden || (!soundEnabled && !this.startedFromVoice) ||
+              if (!isCurrent() || document.hidden || !soundEnabled ||
                   !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
                 resolve(false);
                 return;
@@ -5252,8 +5284,88 @@
         onNativeClearChats: function () {
           const btn = document.getElementById('chat-clear-btn');
           if (btn) btn.click();
+        },
+        onIrisEvent: function (name, payload) {
+          const eventName = String(name || '').slice(0, 80);
+          const data = payload && typeof payload === 'object' ? payload : {};
+          const session = window.AURA_IRIS_SESSION || (window.AURA_IRIS_SESSION = { notifications: [], callSummaries: [] });
+          if (eventName === 'notification_posted' && data.key) {
+            session.notifications = [data, ...(session.notifications || []).filter((item) => item && item.key !== data.key)].slice(0, 48);
+          } else if (eventName === 'notification_removed' && data.key) {
+            session.notifications = (session.notifications || []).filter((item) => item && item.key !== data.key);
+          } else if (eventName === 'notification_stream' && data.enabled === false) {
+            session.notifications = [];
+          } else if (eventName === 'notification_listener' && data.connected === false) {
+            session.notifications = [];
+          } else if (eventName === 'call_listener' && data.enabled === false) {
+            session.callSummaries = [];
+          } else if (eventName === 'call_state' && data.state === 'idle' && data.summary) {
+            session.callSummaries = [String(data.summary), ...(session.callSummaries || [])].slice(0, 10);
+          } else if (eventName === 'call_summary' && Array.isArray(data.summaries)) {
+            session.callSummaries = data.summaries.slice(-10).map((item) => String(item).slice(0, 120));
+          } else if (eventName === 'notification_snapshot' && Array.isArray(data.items)) {
+            session.notifications = data.items.slice(0, 48);
+          }
+          if (eventName === 'weather_result') {
+            const message = data.ok ? String(data.summary || 'Weather result received.') : String(data.error || 'Weather lookup failed.');
+            setTicker(message.toUpperCase().slice(0, 64));
+            appendDeviceCard(message, '', '', false);
+          } else if (eventName === 'location_result') {
+            const message = data.ok
+              ? `Location for this request: ${Number(data.latitude).toFixed(2)}, ${Number(data.longitude).toFixed(2)} (about ${Math.round(Number(data.accuracyMeters) || 0)} m accuracy).`
+              : String(data.error || 'Location is unavailable.');
+            setTicker(message.toUpperCase().slice(0, 64));
+            appendDeviceCard(message, '', '', false);
+          } else if (eventName === 'calendar_read') {
+            const rows = Array.isArray(data.events) ? data.events.slice(0, 8) : [];
+            const summary = rows.length
+              ? rows.map((item) => `${String(item.title || 'Untitled')} · ${new Date(Number(item.begin) || 0).toLocaleString()}`).join(' | ')
+              : (data.ok ? 'No upcoming calendar events were found.' : String(data.error || 'Calendar could not be read.'));
+            setTicker('CALENDAR RESULTS READY');
+            appendDeviceCard(summary.slice(0, 1000), '', '', false);
+          } else if (eventName === 'manifest_analysis') {
+            if (data.status === 'apk_picker_opened') {
+              setTicker('SELECT AN APK TO ANALYZE');
+            } else {
+              const message = data.ok
+                ? `Manifest: ${String(data.packageName || 'unknown package')} · version ${String(data.versionName || 'unknown')} · target SDK ${Number(data.targetSdk) || 0}`
+                : String(data.error || data.status || 'Manifest analysis finished.');
+              setTicker(message.toUpperCase().slice(0, 64));
+              appendDeviceCard(message, '', '', false);
+            }
+          } else if (eventName === 'notification_reply') {
+            setTicker(data.sent ? 'DIRECT REPLY SENT' : 'DIRECT REPLY FAILED');
+          } else if (eventName === 'whatsapp_compose') {
+            const message = data.opened
+              ? `WhatsApp draft opened for ${String(data.recipient || 'the selected contact')}. Review and send manually in WhatsApp.`
+              : String(data.error || 'WhatsApp draft could not be opened.');
+            setTicker(message.toUpperCase().slice(0, 64));
+            appendDeviceCard(message, '', '', false);
+          } else if (eventName === 'device_alarm' || eventName === 'calendar_write') {
+            const message = data.ok ? 'System editor opened. Review and save in the Android app.' : String(data.error || 'The system editor could not be opened.');
+            setTicker(message.toUpperCase().slice(0, 64));
+            appendDeviceCard(message, '', '', false);
+          } else if (eventName === 'device_media_open' || eventName === 'device_call') {
+            const message = data.error || (data.opened || data.ok ? 'Android action opened or requested.' : 'Android action was not completed.');
+            setTicker(String(message).toUpperCase().slice(0, 64));
+          } else if (eventName === 'app_install') {
+            setTicker(data.status === 'installer_opened' ? 'ANDROID PACKAGE INSTALLER OPENED — CONFIRM THERE' : String(data.error || data.status || 'INSTALL CANCELLED').toUpperCase().slice(0, 64));
+          } else if (eventName === 'call_listener') {
+            setTicker(data.enabled ? 'CALL STATE LISTENING ENABLED' : 'CALL STATE LISTENING STOPPED');
+          } else if (eventName === 'notification_stream') {
+            setTicker(data.enabled ? 'NOTIFICATION STREAM ENABLED' : 'NOTIFICATION STREAM STOPPED');
+          } else if (eventName === 'screen_capture') {
+            setTicker(data.active ? 'SCREEN CAPTURE ACTIVE — STOP FROM NOTIFICATION' : 'SCREEN CAPTURE STOPPED');
+          } else if (eventName === 'screen_capture_error' || eventName === 'audio_stream_error') {
+            setTicker(String(data.error || 'IRIS MODULE ERROR').toUpperCase().slice(0, 64));
+          }
+          // Deliberately session-only: no localStorage, cloud sync, chat-history append, or analytics.
+          window.dispatchEvent(new CustomEvent('aura:iris-event', { detail: { name: eventName, payload: data } }));
         }
       };
+      if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.set_iris_sound_enabled === 'function') {
+        try { window.NAYRA_NATIVE.set_iris_sound_enabled(soundEnabled); } catch (_) {}
+      }
 
       // Obsidian Neural Log Drawer + Streaming Reveal + Code Highlighting
       let logCount = 0;
@@ -5347,7 +5459,7 @@
         }
       }
 
-      function appendChatMessage(role, text, animateStream, sources, providerName, createdAtMs, retryPrompt) {
+      function appendChatMessage(role, text, animateStream, sources, providerName, createdAtMs, retryPrompt, ephemeralSessionOnly = false) {
         chatEmpty.style.display = 'none';
         logCount++;
         tickerCountEl.textContent = String(logCount);
@@ -5468,36 +5580,38 @@
           });
           actions.appendChild(speakMsg);
 
-          const regenMsg = document.createElement('button');
-          regenMsg.type = 'button';
-          regenMsg.className = 'chat-act-btn';
-          regenMsg.textContent = 'Regenerate';
-          regenMsg.addEventListener('click', async () => {
-            soundEngine.unlock();
-            showChatTyping(true);
-            syncPromptPendingState(true);
-            setState('thinking');
-            try {
-              const r = await cloudFetch('/api/assistant/regenerate', { method: 'POST' });
-              const d = await r.json();
-              syncPromptPendingState(false);
-              showChatTyping(false);
-              if (!r.ok) throw new Error(d.error || 'Could not regenerate');
-              if (d.state) mayaCtrl.applyServerState(d.state);
-              if (typeof convCtrl !== 'undefined' && d.activeConversationId) {
-                await convCtrl.activate(d.activeConversationId, true);
-              } else {
-                appendChatMessage('model', d.reply, !reducedMotion, d.sources, d.providerName, Date.now());
+          if (!ephemeralSessionOnly) {
+            const regenMsg = document.createElement('button');
+            regenMsg.type = 'button';
+            regenMsg.className = 'chat-act-btn';
+            regenMsg.textContent = 'Regenerate';
+            regenMsg.addEventListener('click', async () => {
+              soundEngine.unlock();
+              showChatTyping(true);
+              syncPromptPendingState(true);
+              setState('thinking');
+              try {
+                const r = await cloudFetch('/api/assistant/regenerate', { method: 'POST' });
+                const d = await r.json();
+                syncPromptPendingState(false);
+                showChatTyping(false);
+                if (!r.ok) throw new Error(d.error || 'Could not regenerate');
+                if (d.state) mayaCtrl.applyServerState(d.state);
+                if (typeof convCtrl !== 'undefined' && d.activeConversationId) {
+                  await convCtrl.activate(d.activeConversationId, true);
+                } else {
+                  appendChatMessage('model', d.reply, !reducedMotion, d.sources, d.providerName, Date.now());
+                }
+                setState('idle');
+              } catch (err) {
+                syncPromptPendingState(false);
+                showChatTyping(false);
+                setTicker((err && err.message ? err.message : 'REGENERATE FAILED').toUpperCase().slice(0, 48));
+                setState('idle');
               }
-              setState('idle');
-            } catch (err) {
-              syncPromptPendingState(false);
-              showChatTyping(false);
-              setTicker((err && err.message ? err.message : 'REGENERATE FAILED').toUpperCase().slice(0, 48));
-              setState('idle');
-            }
-          });
-          actions.appendChild(regenMsg);
+            });
+            actions.appendChild(regenMsg);
+          }
         }
 
         if (role === 'error' && retryPrompt) {
@@ -5606,11 +5720,33 @@
         torchActive: false,
         wakeLockSentinel: null,
         cachedBattery: null,
-        async getContextSnapshot() {
+        async getContextSnapshot(userMessage = '') {
           const snap = {
             online: navigator.onLine,
             localTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           };
+          const asked = String(userMessage || '').toLowerCase();
+          const irisSession = window.AURA_IRIS_SESSION || {};
+          const asksForRecentMessages =
+            /\b(?:show|read|check|list|summari[sz]e|tell me|any|latest|recent|new|unread)\b.{0,48}\b(?:notifications?|messages?|texts?|sms)\b/i.test(asked) ||
+            /\b(?:who|what)\s+(?:messaged|texted|sent me)\b/i.test(asked) ||
+            /\bwhat did\b.{0,48}\b(?:say|text|message)\b/i.test(asked) ||
+            /\b(?:read|show|check)\s+(?:my\s+)?whatsapp\b/i.test(asked) ||
+            /\b(?:whatsapp|sms)\s+(?:messages?|texts?)\b/i.test(asked) &&
+              /\b(?:read|show|check|list|who|what|latest|recent|new|unread)\b/i.test(asked);
+          if (asksForRecentMessages && Array.isArray(irisSession.notifications)) {
+            snap.recentNotifications = irisSession.notifications.slice(0, 2).map((item) => ({
+              app: String(item.appLabel || '').slice(0, 48),
+              sender: String(item.title || '').slice(0, 60),
+              text: String(item.text || '').slice(0, 180)
+            }));
+          }
+          const asksForRecentCalls =
+            /\b(?:show|read|check|list|summari[sz]e|tell me|latest|recent|missed|new)\b.{0,48}\b(?:calls?|call summaries?)\b/i.test(asked) ||
+            /\bwho\s+called(?:\s+me)?\b/i.test(asked);
+          if (asksForRecentCalls && Array.isArray(irisSession.callSummaries)) {
+            snap.recentCallSummaries = irisSession.callSummaries.slice(0, 3).map((item) => String(item).slice(0, 120));
+          }
           if (navigator.getBattery) {
             try {
               const bat = await navigator.getBattery();
@@ -5672,9 +5808,81 @@
           } catch (_) {}
           return Boolean(this.wakeLockSentinel);
         },
+        dispatchIrisNative(act) {
+          const native = window.NAYRA_NATIVE;
+          if (!native) { setTicker('IRIS MODULES REQUIRE THE ANDROID APP'); return; }
+          const rawTarget = typeof act.target === 'string' ? act.target.trim() : '';
+          let parsedTarget = null;
+          try { parsedTarget = rawTarget ? JSON.parse(rawTarget) : null; } catch (_) {}
+          const payload = parsedTarget && typeof parsedTarget === 'object' && !Array.isArray(parsedTarget) ? parsedTarget : {};
+          const bareTarget = payload === parsedTarget ? '' : rawTarget;
+          const text = String(act.text || '');
+          const value = (key, fallback = '') => payload[key] == null ? String(fallback || '') : String(payload[key]);
+          const parseObject = (raw) => {
+            try {
+              const value = typeof raw === 'string' ? JSON.parse(raw) : raw;
+              return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+            } catch (_) { return {}; }
+          };
+          const emitResult = (name, raw) => {
+            let result = raw;
+            try { result = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) {}
+            const detail = result && typeof result === 'object' ? result : { value: result };
+            const hook = window.NAYRA_NATIVE_HOOKS && window.NAYRA_NATIVE_HOOKS.onIrisEvent;
+            if (typeof hook === 'function') hook(name, detail);
+            else window.dispatchEvent(new CustomEvent('aura:iris-event', { detail: { name, payload: detail } }));
+          };
+          let method = null;
+          let args = [];
+          let eventName = act.action;
+          switch (act.action) {
+            case 'iris_call_intercept_listen': method = native.call_intercept_listen; args = [payload.announce === true && soundEnabled, false]; break;
+            case 'iris_call_intercept_stop': method = native.call_intercept_stop; break;
+            case 'iris_call_summary': method = native.call_summary; eventName = 'call_summary'; break;
+            case 'iris_notification_read_stream': method = native.notification_read_stream; args = [JSON.stringify(Array.isArray(payload.filterApps) ? payload.filterApps.slice(0, 32) : []), payload.readAloud === true && soundEnabled]; break;
+            case 'iris_notification_stream_stop': method = native.notification_stream_stop; break;
+            case 'iris_notification_snapshot': method = native.notification_snapshot; args = [JSON.stringify(Array.isArray(payload.filterApps) ? payload.filterApps.slice(0, 32) : [])]; eventName = 'notification_snapshot'; break;
+            case 'iris_notification_reply': method = native.notification_reply; args = [value('key', value('notificationKey', bareTarget)), text]; break;
+            case 'iris_tts_speak':
+              if (!soundEnabled) { setTicker('SPEECH OUTPUT IS OFF IN YOUR SETTINGS'); return; }
+              method = native.tts_speak; args = [text, payload.interrupt === true]; break;
+            case 'iris_audio_start_stream': method = native.audio_start_stream; args = [16000, 1, 'PCM_S16LE']; break;
+            case 'iris_audio_stop_stream': method = native.audio_stop_stream; break;
+            case 'iris_audio_route': method = native.audio_route; args = [value('route', bareTarget || 'speaker')]; break;
+            case 'iris_whatsapp_compose': method = native.whatsapp_compose; args = [value('contact', bareTarget), text, false]; break;
+            case 'iris_overlay_bubble': method = native.overlay_bubble_show; args = [payload.visible === true, value('position', 'left')]; break;
+            case 'iris_autostart_on_boot': method = native.autostart_on_boot; args = [payload.enabled === true]; break;
+            case 'iris_oem_battery_exempt': method = native.oem_battery_exempt_request; args = [value('oem', bareTarget || 'auto')]; break;
+            case 'iris_screen_capture_start': method = native.screen_capture_start; args = [Math.min(2, Math.max(1, Number(payload.fps) || 2)), value('purpose', 'Visual context')]; break;
+            case 'iris_screen_capture_stop': method = native.screen_capture_stop; break;
+            case 'iris_device_call': method = native.device_call; args = [value('action', 'dial'), value('target', bareTarget || text)]; break;
+            case 'iris_device_alarms': {
+              const options = payload.options && typeof payload.options === 'object' ? payload.options : parseObject(text);
+              method = native.device_alarms; args = [value('action', ''), JSON.stringify(options)]; break;
+            }
+            case 'iris_device_media_open': method = native.device_media_open; args = [value('kind', ''), value('query', bareTarget || text)]; break;
+            case 'iris_device_location_weather': method = native.device_location_weather; args = [value('action', ''), value('destination', bareTarget || text), String(mayaCtrl && mayaCtrl.state && mayaCtrl.state.profile && mayaCtrl.state.profile.locationMode || 'none')]; break;
+            case 'iris_app_install_intent': method = native.app_install_intent; args = [bareTarget]; break;
+            case 'iris_manifest_analyze': method = native.rea_manifest_analyze; args = ['', value('mode', 'summary')]; eventName = 'manifest_analysis'; break;
+            case 'iris_ghidra_bridge': method = native.rea_ghidra_bridge; args = [value('binary', ''), value('action', 'analyze')]; break;
+            case 'iris_hopper_bridge': method = native.rea_hopper_bridge; args = [value('binary', ''), value('script', '')]; break;
+            case 'iris_mitmproxy_capture': method = native.rea_mitmproxy_capture; args = [value('target', ''), Math.min(300, Math.max(1, Number(payload.durationSeconds) || 10)), value('filters', '')]; break;
+            case 'iris_lldb_tracer': method = native.rea_lldb_tracer; args = [value('process', ''), value('breakpoints', ''), Math.min(300, Math.max(1, Number(payload.durationSeconds) || 10))]; break;
+            default: setTicker('UNKNOWN IRIS MODULE'); return;
+          }
+          if (typeof method !== 'function') { setTicker('IRIS MODULE UNAVAILABLE IN THIS APP VERSION'); return; }
+          try {
+            const result = method.apply(native, args);
+            emitResult(eventName, result);
+            setTicker(`${act.action.replace(/^iris_/, '').replace(/_/g, ' ').toUpperCase()} REQUESTED`);
+          } catch (_) {
+            setTicker('IRIS MODULE REQUEST FAILED');
+          }
+        },
         async execute(act) {
           if (!act || !act.action) return;
           const a = act.action;
+          if (a.startsWith('iris_')) { this.dispatchIrisNative(act); return; }
           if (['call_number','whatsapp_message','send_whatsapp_message','call_contact','search_youtube','search_and_play_youtube'].includes(a)) { setTicker('SOCIAL / CALL LINKS DISABLED'); return; }
           if (a === 'flashlight_on') {
             await this.setTorch(true);
@@ -5709,7 +5917,14 @@
               setTicker('LOCATION POLICY IS OFF · ENABLE IN ACCOUNT SETTINGS');
               return;
             }
-            if (navigator.geolocation) {
+            if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.device_location_weather === 'function') {
+              try {
+                window.NAYRA_NATIVE.device_location_weather('get_location', '', locMode);
+                setTicker('NATIVE LOCATION CONFIRMATION REQUIRED');
+              } catch (_) { setTicker('LOCATION REQUEST FAILED'); }
+              return;
+            }
+            if (navigator.geolocation && window.confirm(`Share your ${locMode} location for this request? Coordinates will not be saved.`)) {
               navigator.geolocation.getCurrentPosition(
                 (pos) => {
                   const precision = locMode === 'approximate' ? 2 : 5;
@@ -5883,6 +6098,10 @@
             if (nextUid !== lastAuthUid) {
               lastAuthUid = nextUid;
               this.chatHydrated = false;
+              if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.clear_iris_session === 'function') {
+                try { window.NAYRA_NATIVE.clear_iris_session(); } catch (_) {}
+              }
+              window.AURA_IRIS_SESSION = { notifications: [], callSummaries: [] };
               this.state.chatHistory = [];
               this.state.memories = [];
               this.state.tasks = [];
@@ -6006,8 +6225,35 @@
         },
         renderAll() {
           const p = this.state.profile;
-          const displayName = (p.assistantName || 'Zoya').toUpperCase();
-          brandNayraEl.textContent = displayName;
+          const studio = { ...mayaCtrl.state.profile.personalityStudio, ...(p.personalityStudio || {}) };
+          const ayeshaActive = p.personalityUnlocked === true &&
+            p.personality === 'girlfriend' &&
+            p.enabledPersonalities?.girlfriend !== false &&
+            studio.personalityEnabled !== false;
+          const displayName = ayeshaActive ? (studio.personalityName || 'Ayesha') : (p.assistantName || 'Zoya');
+          brandNayraEl.textContent = displayName.toUpperCase();
+          if (appEl) {
+            appEl.dataset.ayeshaActive = String(ayeshaActive);
+            appEl.dataset.activePersonality = ayeshaActive ? 'ayesha' : String(p.personality || 'zoya');
+            const presentation = ayeshaActive ? 'ayesha' : 'zoya';
+            if (appEl.dataset.voicePresentation !== presentation) {
+              appEl.dataset.voicePresentation = presentation;
+              if (orbVoiceTagEl) orbVoiceTagEl.textContent = ayeshaActive ? 'AYESHA V7 · 3D CHARACTER ACTIVE' : 'ZOYA ORB VOICE READY';
+              if (orbVoiceTextEl) orbVoiceTextEl.textContent = ayeshaActive
+                ? 'Ayesha is active. Tap her 3D character or the mic to speak.'
+                : 'Tap the glowing Orb or mic and speak — Zoya will talk back right here.';
+            }
+          }
+          if (heroWrap) heroWrap.setAttribute('aria-label', ayeshaActive
+            ? 'Tap Ayesha to speak with your 3D companion.'
+            : 'Tap the orb to speak with Zoya, swipe to rotate.');
+          if (swipeHintEl) swipeHintEl.textContent = ayeshaActive
+            ? 'TAP AYESHA TO SPEAK · 3D COMPANION'
+            : 'TAP ORB TO SPEAK · SWIPE TO ROTATE';
+          const homeChatInput = document.getElementById('home-chat-input');
+          if (homeChatInput) homeChatInput.placeholder = `Ask ${displayName} anything...`;
+          const ayeshaExclusiveStatus = document.getElementById('ayesha-exclusive-status');
+          if (ayeshaExclusiveStatus) ayeshaExclusiveStatus.hidden = !ayeshaActive;
 
           const modeSel = document.getElementById('zoya-mode-select');
           if (modeSel) modeSel.value = p.auraMode || 'normal';
@@ -6040,7 +6286,6 @@
           if (pinInput) pinInput.disabled = personalityUnlocked;
           if (unlockBtn) unlockBtn.disabled = personalityUnlocked;
           if (lockBtn) lockBtn.disabled = !personalityUnlocked;
-          const studio = { ...mayaCtrl.state.profile.personalityStudio, ...(p.personalityStudio || {}) };
           const studioControls = ['studio-version-select', 'studio-name', 'studio-language', 'studio-default-language', 'studio-memory-toggle', 'studio-enabled-toggle', 'studio-submode', 'studio-humor', 'studio-drama', 'studio-explanation', 'studio-emoji', 'studio-creativity', 'studio-sarcasm', 'studio-social', 'studio-energy', 'studio-cultural', 'studio-length', 'studio-save', 'studio-restore'];
           studioControls.forEach((id) => {
             const control = document.getElementById(id);
@@ -6557,6 +6802,12 @@
         soundEnabled = !soundEnabled;
         if (!soundEnabled) audioCtrl.stopPlayback();
         else soundEngine.playTap(1.1);
+        if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.set_iris_sound_enabled === 'function') {
+          try { window.NAYRA_NATIVE.set_iris_sound_enabled(soundEnabled); } catch (_) {}
+        }
+        if (window.NAYRA_CLOUD && typeof window.NAYRA_CLOUD.setLiveVoiceMuted === 'function') {
+          try { window.NAYRA_CLOUD.setLiveVoiceMuted(!soundEnabled); } catch (_) {}
+        }
         soundToggle.setAttribute('aria-pressed', String(soundEnabled));
         soundToggle.textContent = soundEnabled ? 'On' : 'Off';
       });
@@ -7947,7 +8198,8 @@
 
       document.getElementById('zoya-test-voice-btn').addEventListener('click', async () => {
         soundEngine.unlock();
-        await voiceCtrl.speakFallback('Assalam-o-Alaikum! Main Zoya hoon, AURA AI se. Tap the orb anytime to talk.');
+        const activeName = appEl && appEl.dataset.ayeshaActive === 'true' ? 'Ayesha' : 'Zoya';
+        await voiceCtrl.speakFallback(`Assalam-o-Alaikum! Main ${activeName} hoon, AURA AI se. Tap ${activeName === 'Ayesha' ? 'my 3D character' : 'the orb'} anytime to talk.`);
       });
 
       document.getElementById('zoya-clear-chat-btn').addEventListener('click', () => {

@@ -2,9 +2,14 @@ package ai.nayra.app
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -14,6 +19,9 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -27,7 +35,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.util.Base64
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -35,10 +46,166 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 class AuraVoiceService : Service() {
+    companion object {
+        const val ACTION_START_PCM_STREAM = "ai.nayra.app.ACTION_START_PCM_STREAM"
+        const val ACTION_STOP_PCM_STREAM = "ai.nayra.app.ACTION_STOP_PCM_STREAM"
+        private const val CHANNEL_ID = "aura_audio_stream"
+        private const val NOTIFICATION_ID = 4301
+        private const val SAMPLE_RATE_HZ = 16_000
+        private const val CHUNK_BYTES = 3_200 // 100 ms, mono PCM s16le
+    }
+
+    @Volatile private var capturing = false
+    private var recorder: AudioRecord? = null
+    private var captureThread: Thread? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START_PCM_STREAM -> startPcmStream()
+            ACTION_STOP_PCM_STREAM -> stopPcmStream(stopService = true)
+            else -> stopSelf(startId)
+        }
+        // Audio capture is opt-in and session-scoped; the service is never restored after process death.
         return START_NOT_STICKY
+    }
+
+    @SuppressLint("ForegroundServiceType")
+    private fun startPcmStream() {
+        if (capturing) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.RECORD_AUDIO,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            IrisEventBus.emit("audio_stream_error", JSONObject().put("error", "Microphone permission is not granted."))
+            stopSelf()
+            return
+        }
+
+        createNotificationChannel()
+        val stopIntent = PendingIntent.getService(
+            this,
+            4302,
+            Intent(this, AuraVoiceService::class.java).setAction(ACTION_STOP_PCM_STREAM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("AURA audio stream active")
+            .setContentText("16 kHz microphone stream · session only")
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
+            .build()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            IrisEventBus.emit("audio_stream_error", JSONObject().put("error", "Android could not start the microphone foreground service."))
+            stopSelf()
+            return
+        }
+
+        val minimum = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE_HZ,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minimum <= 0) {
+            IrisEventBus.emit("audio_stream_error", JSONObject().put("error", "16 kHz microphone capture is unavailable on this device."))
+            stopPcmStream(stopService = true)
+            return
+        }
+        val bufferSize = maxOf(minimum, CHUNK_BYTES * 2)
+        val audioRecord = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE_HZ,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferSize,
+            )
+        } catch (_: Exception) {
+            null
+        }
+        if (audioRecord == null || audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { audioRecord?.release() }
+            IrisEventBus.emit("audio_stream_error", JSONObject().put("error", "Could not initialize microphone capture."))
+            stopPcmStream(stopService = true)
+            return
+        }
+
+        try {
+            audioRecord.startRecording()
+        } catch (_: Exception) {
+            runCatching { audioRecord.release() }
+            IrisEventBus.emit("audio_stream_error", JSONObject().put("error", "Microphone capture did not start."))
+            stopPcmStream(stopService = true)
+            return
+        }
+        recorder = audioRecord
+        capturing = true
+        IrisEventBus.emit("audio_stream", JSONObject().put("enabled", true).put("sampleRate", SAMPLE_RATE_HZ).put("channels", 1).put("format", "PCM_S16LE"))
+
+        captureThread = Thread({
+            val buffer = ByteArray(CHUNK_BYTES)
+            while (capturing && !Thread.currentThread().isInterrupted) {
+                val count = try {
+                    audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                } catch (_: Exception) {
+                    -1
+                }
+                if (count > 0 && IrisEventBus.hasSubscribers()) {
+                    val chunk = if (count == buffer.size) buffer else buffer.copyOf(count)
+                    IrisEventBus.emit(
+                        "audio_pcm",
+                        JSONObject()
+                            .put("sampleRate", SAMPLE_RATE_HZ)
+                            .put("channels", 1)
+                            .put("format", "PCM_S16LE")
+                            .put("data", Base64.encodeToString(chunk, Base64.NO_WRAP)),
+                    )
+                } else if (count < 0) {
+                    break
+                }
+            }
+        }, "AuraPcmCapture").apply { isDaemon = true; start() }
+    }
+
+    private fun stopPcmStream(stopService: Boolean) {
+        capturing = false
+        runCatching { recorder?.stop() }
+        runCatching { captureThread?.join(350) }
+        runCatching { recorder?.release() }
+        recorder = null
+        captureThread = null
+        IrisEventBus.emit("audio_stream", JSONObject().put("enabled", false))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        if (stopService) stopSelf()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "AURA audio streaming", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Visible while a user-started microphone PCM stream is active." },
+        )
+    }
+
+    override fun onDestroy() {
+        stopPcmStream(stopService = false)
+        super.onDestroy()
     }
 }
 
@@ -556,24 +723,51 @@ class AuraNotificationListenerService : NotificationListenerService() {
         @Volatile
         var isConnected: Boolean = false
             private set
+        @Volatile
+        var instance: AuraNotificationListenerService? = null
+            private set
     }
 
     override fun onListenerConnected() {
-        isConnected = true
         super.onListenerConnected()
+        instance = this
+        isConnected = true
+        IrisSessionStore.configureFromPrefs(applicationContext)
+        // Current items are available only in this process session; they are not read aloud on reconnect.
+        runCatching { activeNotifications?.forEach { IrisSessionStore.ingest(applicationContext, it, emitEvent = false) } }
+        IrisEventBus.emit("notification_listener", JSONObject().put("connected", true))
     }
 
     override fun onListenerDisconnected() {
         isConnected = false
+        instance = null
+        IrisSessionStore.clear()
+        IrisEventBus.emit("notification_listener", JSONObject().put("connected", false))
         super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        // Explicit user-enabled notification listener hook; passive unless queried by user.
+        if (sbn == null) return
+        val included = IrisSessionStore.ingest(applicationContext, sbn)
+        if (!included) return
+        if (IrisSessionStore.isReadAloudEnabled(applicationContext)) {
+            val notification = sbn.notification ?: return
+            if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
+            val extras = notification.extras ?: return
+            val title = (extras.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE)
+                ?: extras.getCharSequence(android.app.Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
+            val text = (extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)
+                ?: extras.getCharSequence(android.app.Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+            val shortText = text.take(140)
+            val spoken = listOf(title.ifBlank { "New notification" }, shortText)
+                .filter { it.isNotBlank() }
+                .joinToString(": ")
+            if (spoken.isNotBlank()) IrisTtsManager.speak(applicationContext, spoken, interrupt = false)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        // No-op when user has not requested active notification tracking.
+        sbn?.key?.let { IrisSessionStore.remove(it) }
     }
 }
 

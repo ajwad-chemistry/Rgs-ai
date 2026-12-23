@@ -11,6 +11,11 @@ import crypto from 'node:crypto';
 import type { VerifiedActor } from '../authAndBridge';
 import { getPersonalityTag, type PersonalityStudioConfig, type PersonalityType } from '../personalities';
 import { resolveAccountAccessState, type AccountAccessState } from './security';
+import {
+  activeModerationDecision,
+  unknownModerationDecision,
+  type ServerModerationDecision,
+} from './moderationPolicy';
 
 export interface SupabaseBridgeConfig {
   url: string;
@@ -35,7 +40,7 @@ export interface SyncedProfileRecord {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  status: 'active' | 'suspended' | 'banned';
+  status: 'active' | 'suspended' | 'banned' | 'unknown';
   banReason: string | null;
   suspendReason: string | null;
   suspendExpiresAt: string | null;
@@ -56,13 +61,7 @@ export interface SyncedProfileRecord {
   source: 'supabase' | 'local';
 }
 
-export interface ServerModerationDecision {
-  blocked: boolean;
-  status: 'active' | 'suspended' | 'banned';
-  reason: string | null;
-  expiresAt: string | null;
-  autoRestored?: boolean;
-}
+export type { ServerModerationDecision } from './moderationPolicy';
 
 export function getSupabaseBridgeConfig(): SupabaseBridgeConfig | null {
   const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -80,13 +79,13 @@ export function evaluateEffectiveModerationRow(
   } | null | undefined,
   nowMs: number = Date.now(),
 ): ServerModerationDecision {
-  if (!row) {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
-  }
-  const rawStatus = String(row.status || 'active').toLowerCase();
+  if (!row) return activeModerationDecision();
+  const rawStatus = String(row.status ?? '').trim().toLowerCase();
+  if (!rawStatus || rawStatus === 'active') return activeModerationDecision();
   if (rawStatus === 'banned') {
     return {
       blocked: true,
+      state: 'blocked',
       status: 'banned',
       reason: String(row.ban_reason || 'Account permanently banned by Super Admin.'),
       expiresAt: null,
@@ -96,22 +95,17 @@ export function evaluateEffectiveModerationRow(
     const expStr = row.suspend_expires_at ? String(row.suspend_expires_at) : null;
     const expMs = expStr ? Date.parse(expStr) : NaN;
     if (expStr && Number.isFinite(expMs) && expMs <= nowMs) {
-      return {
-        blocked: false,
-        status: 'active',
-        reason: null,
-        expiresAt: null,
-        autoRestored: true,
-      };
+      return activeModerationDecision({ autoRestored: true });
     }
     return {
       blocked: true,
+      state: 'blocked',
       status: 'suspended',
       reason: String(row.suspend_reason || 'Account temporarily suspended by Super Admin.'),
       expiresAt: expStr,
     };
   }
-  return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  return unknownModerationDecision();
 }
 
 async function supabaseRestFetch(
@@ -427,21 +421,39 @@ async function syncFirebaseActorToSupabaseInner(
   };
 }
 
+export interface ModerationPersistenceWriteResult {
+  configured: boolean;
+  persisted: boolean;
+  auditLogged: boolean;
+  reason?: string;
+}
+
 export async function checkSupabaseModeration(
   firebaseUid: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ServerModerationDecision> {
+  if (firebaseUid === 'local-preview') return activeModerationDecision();
   const cfg = getSupabaseBridgeConfig();
-  if (!cfg || !firebaseUid || firebaseUid === 'local-preview') {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
-  }
+  if (!cfg || !firebaseUid) return unknownModerationDecision();
   try {
-    const profile = await findProfileByFirebaseUid(cfg, firebaseUid, fetchImpl);
-    if (!profile) {
-      return { blocked: false, status: 'active', reason: null, expiresAt: null };
-    }
+    const q = encodeURIComponent(firebaseUid);
+    const resp = await supabaseRestFetch(
+      cfg,
+      `/rest/v1/profiles?firebase_uid=eq.${q}&limit=1`,
+      { method: 'GET' },
+      fetchImpl,
+    );
+    if (!resp.ok) return unknownModerationDecision();
+    const rows = await resp.json() as Array<Record<string, any>>;
+    if (!Array.isArray(rows)) return unknownModerationDecision();
+    if (rows.length === 0) return activeModerationDecision();
+    const profile = rows[0];
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return unknownModerationDecision();
+
     const decision = evaluateEffectiveModerationRow(profile);
     if (decision.autoRestored) {
+      // Expiry is enforced from the timestamp even when the best-effort cleanup
+      // patch fails; a cleanup failure must not silently change the decision.
       await supabaseRestFetch(
         cfg,
         `/rest/v1/profiles?id=eq.${encodeURIComponent(String(profile.id))}`,
@@ -455,15 +467,15 @@ export async function checkSupabaseModeration(
           }),
         },
         fetchImpl,
-      ).catch(() => {});
+      ).catch(() => undefined);
     }
     return decision;
   } catch {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+    return unknownModerationDecision();
   }
 }
 
-export async function persistSupabaseModeration(
+export async function writeSupabaseModeration(
   targetUid: string,
   input: {
     status: 'active' | 'banned' | 'suspended';
@@ -473,12 +485,15 @@ export async function persistSupabaseModeration(
     actorRole?: string | null;
   },
   fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<ModerationPersistenceWriteResult> {
   const cfg = getSupabaseBridgeConfig();
-  if (!cfg || !targetUid) return false;
+  if (!cfg) return { configured: false, persisted: false, auditLogged: false, reason: 'not_configured' };
+  if (!targetUid) return { configured: true, persisted: false, auditLogged: false, reason: 'invalid_target' };
+
   try {
     const profile = await resolveProfileByAnyUid(cfg, targetUid, fetchImpl);
-    if (!profile) return false;
+    if (!profile) return { configured: true, persisted: false, auditLogged: false, reason: 'profile_lookup_failed_or_not_found' };
+
     const body: Record<string, unknown> = {
       status: input.status,
       updated_at: new Date().toISOString(),
@@ -490,42 +505,75 @@ export async function persistSupabaseModeration(
     } else if (input.status === 'suspended') {
       body.suspend_reason = input.reason || 'Temporarily suspended';
       body.suspend_expires_at = input.expiresAt ? new Date(input.expiresAt).toISOString() : null;
+      body.ban_reason = null;
     } else {
       body.ban_reason = null;
       body.suspend_reason = null;
       body.suspend_expires_at = null;
     }
-    const resp = await supabaseRestFetch(
+
+    const writeResp = await supabaseRestFetch(
       cfg,
       `/rest/v1/profiles?id=eq.${encodeURIComponent(String(profile.id))}`,
-      { method: 'PATCH', body: JSON.stringify(body) },
-      fetchImpl,
-    );
-    await supabaseRestFetch(
-      cfg,
-      '/rest/v1/admin_audit_logs',
       {
-        method: 'POST',
-        body: JSON.stringify({
-          actor_uid: input.actorUid && /^[0-9a-f-]{36}$/i.test(input.actorUid) ? input.actorUid : null,
-          actor_role: input.actorRole || 'super_admin',
-          action: `moderate_${input.status}`,
-          target_uid: profile.id,
-          target_resource: `profiles:${profile.firebase_uid || targetUid}`,
-          metadata: {
-            status: input.status,
-            reason: input.reason || null,
-            expiresAt: input.expiresAt || null,
-            auraUid: profile.aura_uid || null,
-          },
-        }),
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(body),
       },
       fetchImpl,
-    ).catch(() => {});
-    return resp.ok;
+    );
+    const updatedRows = writeResp.ok
+      ? await writeResp.json().catch(() => []) as Array<Record<string, any>>
+      : [];
+    const persisted = writeResp.ok && Array.isArray(updatedRows) && updatedRows.length > 0;
+
+    let auditLogged = false;
+    try {
+      const auditResp = await supabaseRestFetch(
+        cfg,
+        '/rest/v1/admin_audit_logs',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            actor_uid: input.actorUid && /^[0-9a-f-]{36}$/i.test(input.actorUid) ? input.actorUid : null,
+            actor_role: input.actorRole || 'super_admin',
+            action: `moderate_${input.status}`,
+            target_uid: profile.id,
+            target_resource: `profiles:${profile.firebase_uid || targetUid}`,
+            metadata: {
+              status: input.status,
+              reason: input.reason || null,
+              expiresAt: input.expiresAt || null,
+              auraUid: profile.aura_uid || null,
+              persistenceOutcome: persisted ? 'persisted' : 'failed',
+            },
+          }),
+        },
+        fetchImpl,
+      );
+      auditLogged = auditResp.ok;
+    } catch {
+      auditLogged = false;
+    }
+
+    return {
+      configured: true,
+      persisted,
+      auditLogged,
+      ...(!persisted ? { reason: writeResp.ok ? 'no_rows_updated' : `http_${writeResp.status}` } : {}),
+    };
   } catch {
-    return false;
+    return { configured: true, persisted: false, auditLogged: false, reason: 'backend_error_or_timeout' };
   }
+}
+
+/** Backwards-compatible boolean wrapper for existing call sites. */
+export async function persistSupabaseModeration(
+  targetUid: string,
+  input: Parameters<typeof writeSupabaseModeration>[1],
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  return (await writeSupabaseModeration(targetUid, input, fetchImpl)).persisted;
 }
 
 export async function recordSupabaseUsageAndLog(

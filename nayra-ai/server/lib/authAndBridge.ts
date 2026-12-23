@@ -47,15 +47,24 @@ export interface SyncMutation {
   data?: Record<string, unknown>;
 }
 
-const BRIDGE_SECRET = crypto
-  .createHash('sha256')
-  .update(
-    process.env.BRIDGE_TOKEN_SECRET ||
-      process.env.PROVIDER_VAULT_SECRET ||
-      process.env.GEMINI_API_KEY ||
-      crypto.randomBytes(32),
-  )
-  .digest();
+export function deriveBridgeSigningSecret(env: NodeJS.ProcessEnv = process.env): Buffer {
+  const configured = String(env.BRIDGE_TOKEN_SECRET || env.PROVIDER_VAULT_SECRET || '').trim();
+  if (configured) {
+    if (env.NODE_ENV === 'production' && Buffer.byteLength(configured) < 32) {
+      throw new Error('Production device pairing requires BRIDGE_TOKEN_SECRET (or legacy PROVIDER_VAULT_SECRET) with at least 32 bytes.');
+    }
+    return crypto.createHash('sha256').update(configured).digest();
+  }
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Production device pairing requires a stable BRIDGE_TOKEN_SECRET.');
+  }
+  return crypto.randomBytes(32);
+}
+
+const BRIDGE_SECRET = deriveBridgeSigningSecret();
+const DEVICE_TOKEN_TTL_MS = 30 * 24 * 60 * 60_000;
+const LEGACY_DEVICE_TOKEN_TTL_MS = DEVICE_TOKEN_TTL_MS;
+const WEBSOCKET_TICKET_TTL_MS = 30_000;
 
 // Cache Google SecureToken x509 public certs for Firebase JWT RS256 verification
 let certCache: { certs: Record<string, string>; expiresAt: number } = {
@@ -162,6 +171,9 @@ export interface DeviceTokenPayload {
   deviceName: string;
   platform: 'android' | 'web';
   issuedAt: number;
+  /** Existing signed tokens without expiresAt are accepted only for one legacy TTL from issuedAt. */
+  expiresAt?: number;
+  tokenId?: string;
 }
 
 export function signDeviceToken(payload: DeviceTokenPayload, secret: Buffer = BRIDGE_SECRET): string {
@@ -170,9 +182,13 @@ export function signDeviceToken(payload: DeviceTokenPayload, secret: Buffer = BR
   return `nayra_dev_${encoded}.${sig}`;
 }
 
-export function verifyDeviceToken(token: string, secret: Buffer = BRIDGE_SECRET): DeviceTokenPayload | null {
+export function verifyDeviceToken(
+  token: string,
+  secret: Buffer = BRIDGE_SECRET,
+  now = Date.now(),
+): DeviceTokenPayload | null {
   const clean = token.trim();
-  if (!clean.startsWith('nayra_dev_')) return null;
+  if (clean.length > 4096 || !clean.startsWith('nayra_dev_')) return null;
   const raw = clean.slice('nayra_dev_'.length);
   const dot = raw.indexOf('.');
   if (dot <= 0) return null;
@@ -186,32 +202,114 @@ export function verifyDeviceToken(token: string, secret: Buffer = BRIDGE_SECRET)
     const b = Buffer.from(expectedSig, 'utf8');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as DeviceTokenPayload;
-    if (!parsed?.uid || !parsed?.deviceId || !parsed?.deviceName) return null;
-    return parsed;
+    if (
+      typeof parsed?.uid !== 'string' || !parsed.uid.trim() || parsed.uid.length > 128 ||
+      typeof parsed?.deviceId !== 'string' || !parsed.deviceId.trim() || parsed.deviceId.length > 128 ||
+      typeof parsed?.deviceName !== 'string' || !parsed.deviceName.trim() || parsed.deviceName.length > 64 ||
+      (parsed.platform !== 'android' && parsed.platform !== 'web') ||
+      !Number.isFinite(parsed.issuedAt) || parsed.issuedAt < 0 ||
+      (parsed.expiresAt !== undefined && !Number.isFinite(parsed.expiresAt)) ||
+      (parsed.tokenId !== undefined && (typeof parsed.tokenId !== 'string' || parsed.tokenId.length > 128))
+    ) return null;
+    if (parsed.issuedAt > now + 5 * 60_000 || parsed.issuedAt < now - LEGACY_DEVICE_TOKEN_TTL_MS) return null;
+    const expiresAt = parsed.expiresAt === undefined
+      ? parsed.issuedAt + LEGACY_DEVICE_TOKEN_TTL_MS
+      : Number(parsed.expiresAt);
+    if (expiresAt <= now || expiresAt <= parsed.issuedAt || expiresAt > parsed.issuedAt + DEVICE_TOKEN_TTL_MS) return null;
+    return { ...parsed, expiresAt };
   } catch {
     return null;
   }
 }
 
-export async function resolveActorFromRequest(
-  req: { headers?: Record<string, string | string[] | undefined>; url?: string },
-  projectId: string,
-): Promise<VerifiedActor> {
-  const authHeader = req.headers?.authorization;
-  const rawAuth = Array.isArray(authHeader) ? authHeader[0] : authHeader || '';
-  let bearer = rawAuth.replace(/^Bearer\s+/i, '').trim();
+export type WebSocketPurpose = 'bridge' | 'live';
 
-  if (!bearer && req.url) {
-    try {
-      const parsed = new URL(req.url, 'http://localhost');
-      bearer = (parsed.searchParams.get('token') || '').trim();
-    } catch {
-      // ignore malformed URL
+interface StoredWebSocketTicket {
+  actor: VerifiedActor;
+  purpose: WebSocketPurpose;
+  expiresAt: number;
+}
+
+/** Process-local, short-lived, single-use credentials exchanged over HTTPS. */
+export class WebSocketTicketStore {
+  private readonly tickets = new Map<string, StoredWebSocketTicket>();
+
+  private key(ticket: string): string {
+    return crypto.createHash('sha256').update(ticket).digest('hex');
+  }
+
+  private prune(now: number): void {
+    for (const [key, entry] of this.tickets) {
+      if (entry.expiresAt <= now) this.tickets.delete(key);
+    }
+    while (this.tickets.size > 10_000) {
+      const oldest = this.tickets.keys().next().value;
+      if (oldest === undefined) break;
+      this.tickets.delete(oldest);
     }
   }
 
+  issue(actor: VerifiedActor, purpose: WebSocketPurpose, now = Date.now()): { ticket: string; expiresAt: number } {
+    this.prune(now);
+    const ticket = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = now + WEBSOCKET_TICKET_TTL_MS;
+    this.tickets.set(this.key(ticket), { actor: { ...actor }, purpose, expiresAt });
+    this.prune(now);
+    return { ticket, expiresAt };
+  }
+
+  consume(ticket: string, purpose: WebSocketPurpose, now = Date.now()): VerifiedActor | null {
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(ticket)) return null;
+    const key = this.key(ticket);
+    const entry = this.tickets.get(key);
+    this.tickets.delete(key);
+    if (!entry || entry.expiresAt <= now || entry.purpose !== purpose) return null;
+    return { ...entry.actor };
+  }
+}
+
+export const webSocketTicketStore = new WebSocketTicketStore();
+
+export interface ResolveActorOptions {
+  /** The server supplies a revocation-aware verifier for its persisted devices. */
+  deviceTokenVerifier?: (token: string) => DeviceTokenPayload | null;
+  /** Rechecks device persistence after a single-use ticket is consumed. */
+  deviceActorVerifier?: (actor: VerifiedActor) => boolean;
+}
+
+export async function resolveActorFromRequest(
+  req: { headers?: Record<string, string | string[] | undefined>; url?: string },
+  projectId: string,
+  options: ResolveActorOptions = {},
+): Promise<VerifiedActor> {
+  const protocolHeader = req.headers?.['sec-websocket-protocol'];
+  const rawProtocols = Array.isArray(protocolHeader) ? protocolHeader.join(',') : protocolHeader || '';
+  const ticketProtocol = rawProtocols.split(',').map((value) => value.trim()).find((value) => value.startsWith('aura-ticket.'));
+  if (ticketProtocol) {
+    let purpose: WebSocketPurpose = 'bridge';
+    try {
+      const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+      if (pathname === '/ws/live') purpose = 'live';
+    } catch {
+      throw new Error('Invalid WebSocket authentication request.');
+    }
+    const actor = webSocketTicketStore.consume(ticketProtocol.slice('aura-ticket.'.length), purpose);
+    if (actor) {
+      if (actor.authMode === 'device_token' && options.deviceActorVerifier && !options.deviceActorVerifier(actor)) {
+        throw new Error('Paired device is no longer authorized.');
+      }
+      return actor;
+    }
+    throw new Error('Invalid or expired WebSocket ticket.');
+  }
+
+  const authHeader = req.headers?.authorization;
+  const rawAuth = Array.isArray(authHeader) ? authHeader[0] : authHeader || '';
+  const bearer = rawAuth.replace(/^Bearer\s+/i, '').trim();
+
   if (bearer) {
-    const devPayload = verifyDeviceToken(bearer);
+    const verifyDevice = options.deviceTokenVerifier || verifyDeviceToken;
+    const devPayload = verifyDevice(bearer);
     if (devPayload) {
       return {
         uid: devPayload.uid,
@@ -241,34 +339,81 @@ interface ActivePairingCode {
   expiresAt: number;
 }
 
+interface PairingRateBucket {
+  attempts: number;
+  resetAt: number;
+}
+
+export class PairingRateLimitError extends Error {
+  constructor() {
+    super('Pairing rate limit reached. Wait before trying again.');
+    this.name = 'PairingRateLimitError';
+  }
+}
+
+const PAIRING_CREATE_WINDOW_MS = 10 * 60_000;
+const PAIRING_REDEEM_WINDOW_MS = 5 * 60_000;
+
 export class PairingManager {
   private codes = new Map<string, ActivePairingCode>();
+  private rateLimits = new Map<string, PairingRateBucket>();
   private ttlMs: number;
   private secret: Buffer;
+  private isDevicePersisted?: (uid: string, deviceId: string) => boolean;
 
-  constructor(ttlMs = 5 * 60_000, secret: Buffer = BRIDGE_SECRET) {
+  constructor(
+    ttlMs = 5 * 60_000,
+    secret: Buffer = BRIDGE_SECRET,
+    isDevicePersisted?: (uid: string, deviceId: string) => boolean,
+  ) {
     this.ttlMs = ttlMs;
     this.secret = secret;
+    this.isDevicePersisted = isDevicePersisted;
   }
 
-  private pruneExpired() {
-    const now = Date.now();
+  private pruneExpired(now = Date.now()) {
     for (const [code, item] of this.codes.entries()) {
-      if (item.expiresAt <= now) {
-        this.codes.delete(code);
-      }
+      if (item.expiresAt <= now) this.codes.delete(code);
+    }
+    for (const [key, bucket] of this.rateLimits.entries()) {
+      if (bucket.resetAt <= now) this.rateLimits.delete(key);
+    }
+    while (this.rateLimits.size > 10_000) {
+      const oldest = this.rateLimits.keys().next().value;
+      if (oldest === undefined) break;
+      this.rateLimits.delete(oldest);
     }
   }
 
-  createCode(uid: string): { code: string; expiresAt: number } {
-    this.pruneExpired();
+  private allowAttempt(key: string, limit: number, windowMs: number, now: number): boolean {
+    this.pruneExpired(now);
+    const current = this.rateLimits.get(key);
+    if (!current || current.resetAt <= now) {
+      this.rateLimits.set(key, { attempts: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (current.attempts >= limit) return false;
+    current.attempts++;
+    return true;
+  }
+
+  createCode(uid: string, rateKey = 'unknown', now = Date.now()): { code: string; expiresAt: number } {
+    const safeUid = String(uid || '').trim();
+    if (!safeUid || safeUid.length > 128) throw new Error('A valid account is required to create a pairing code.');
+    const safeRateKey = String(rateKey || 'unknown').slice(0, 128);
+    if (
+      !this.allowAttempt(`create:uid:${safeUid}`, 5, PAIRING_CREATE_WINDOW_MS, now) ||
+      !this.allowAttempt(`create:source:${safeRateKey}`, 20, PAIRING_CREATE_WINDOW_MS, now)
+    ) throw new PairingRateLimitError();
+
+    this.pruneExpired(now);
     let countForUid = 0;
     for (const item of this.codes.values()) {
-      if (item.uid === uid) countForUid++;
+      if (item.uid === safeUid) countForUid++;
     }
     if (countForUid >= 5) {
       for (const [k, item] of this.codes.entries()) {
-        if (item.uid === uid) {
+        if (item.uid === safeUid) {
           this.codes.delete(k);
           break;
         }
@@ -276,28 +421,54 @@ export class PairingManager {
     }
 
     let code = '';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 32; i++) {
       const candidate = String(crypto.randomInt(100000, 1000000));
       if (!this.codes.has(candidate)) {
         code = candidate;
         break;
       }
     }
-    if (!code) code = String(crypto.randomInt(100000, 1000000));
+    if (!code) throw new Error('Could not allocate a pairing code.');
 
-    const expiresAt = Date.now() + this.ttlMs;
-    this.codes.set(code, { code, uid, expiresAt });
+    const expiresAt = now + this.ttlMs;
+    this.codes.set(code, { code, uid: safeUid, expiresAt });
     return { code, expiresAt };
+  }
+
+  /** Counts each attempt before doing moderation or other backend work. */
+  getPendingOwner(code: string, rateKey = 'unknown', now = Date.now()): string | null {
+    const safeRateKey = String(rateKey || 'unknown').slice(0, 128);
+    if (!this.allowAttempt(`redeem:source:${safeRateKey}`, 10, PAIRING_REDEEM_WINDOW_MS, now)) {
+      throw new PairingRateLimitError();
+    }
+    const clean = String(code || '').trim();
+    if (!/^\d{6}$/.test(clean)) return null;
+    const entry = this.codes.get(clean);
+    if (!entry || entry.expiresAt <= now) return null;
+    return entry.uid;
+  }
+
+  invalidateCode(code: string): void {
+    this.codes.delete(String(code || '').trim());
   }
 
   redeemCode(
     code: string,
     opts: { deviceName: string; platform?: 'android' | 'web'; capabilities?: string[] },
+    rateKey = 'unknown',
+    attemptAlreadyChecked = false,
   ): { device: PairedDeviceRecord; deviceToken: string; uid: string } | null {
-    this.pruneExpired();
-    const clean = code.trim();
+    const now = Date.now();
+    if (!attemptAlreadyChecked) {
+      const safeRateKey = String(rateKey || 'unknown').slice(0, 128);
+      if (!this.allowAttempt(`redeem:source:${safeRateKey}`, 10, PAIRING_REDEEM_WINDOW_MS, now)) {
+        throw new PairingRateLimitError();
+      }
+    }
+    this.pruneExpired(now);
+    const clean = String(code || '').trim();
     const entry = this.codes.get(clean);
-    if (!entry || entry.expiresAt <= Date.now()) {
+    if (!entry || entry.expiresAt <= now) {
       return null;
     }
     this.codes.delete(clean);
@@ -309,7 +480,6 @@ export class PairingManager {
       ? opts.capabilities.map((c) => String(c).trim().slice(0, 60)).filter(Boolean).slice(0, 25)
       : ['torch', 'media', 'volume', 'brightness', 'ui_accessibility'];
 
-    const now = Date.now();
     const device: PairedDeviceRecord = {
       id: deviceId,
       deviceName,
@@ -327,6 +497,8 @@ export class PairingManager {
         deviceName,
         platform,
         issuedAt: now,
+        expiresAt: now + DEVICE_TOKEN_TTL_MS,
+        tokenId: crypto.randomUUID(),
       },
       this.secret,
     );
@@ -334,8 +506,16 @@ export class PairingManager {
     return { device, deviceToken, uid: entry.uid };
   }
 
+  verifyDeviceActor(actor: VerifiedActor): boolean {
+    if (actor.authMode !== 'device_token') return true;
+    return Boolean(actor.deviceId && (!this.isDevicePersisted || this.isDevicePersisted(actor.uid, actor.deviceId)));
+  }
+
   verifyToken(token: string): DeviceTokenPayload | null {
-    return verifyDeviceToken(token, this.secret);
+    const payload = verifyDeviceToken(token, this.secret);
+    if (!payload) return null;
+    if (this.isDevicePersisted && !this.isDevicePersisted(payload.uid, payload.deviceId)) return null;
+    return payload;
   }
 }
 
@@ -349,9 +529,12 @@ interface BridgeClient {
   connectedAt: number;
 }
 
+export type BridgeCommandOutcome = 'completed' | 'failed' | 'cancelled' | 'unknown';
+
 interface PendingCommand {
-  resolve: (value: { ok: boolean; status: string; data?: unknown }) => void;
+  resolve: (value: { ok: boolean; status: string; data?: unknown; outcome: BridgeCommandOutcome }) => void;
   timer: NodeJS.Timeout;
+  removeAbortListener?: () => void;
 }
 
 export class BridgeHub {
@@ -399,15 +582,18 @@ export class BridgeHub {
       if (set.size === 0) this.clientsByUid.delete(client.uid);
     }
     const stillOnline = Array.from(set || []).some((c) => c.deviceId === client.deviceId);
-    this.persistDeviceCallback?.(client.uid, {
-      id: client.deviceId,
-      deviceName: client.deviceName,
-      platform: client.platform,
-      capabilities: client.capabilities,
-      createdAt: client.connectedAt,
-      lastSeenAt: Date.now(),
-      online: stillOnline,
-    });
+    const wasPersisted = this.listPersistedDevicesCallback?.(client.uid).some((device) => device.id === client.deviceId) ?? true;
+    if (wasPersisted) {
+      this.persistDeviceCallback?.(client.uid, {
+        id: client.deviceId,
+        deviceName: client.deviceName,
+        platform: client.platform,
+        capabilities: client.capabilities,
+        createdAt: client.connectedAt,
+        lastSeenAt: Date.now(),
+        online: stillOnline,
+      });
+    }
     this.broadcastEvent(client.uid, {
       type: 'bridge:devices',
       devices: this.getDevices(client.uid),
@@ -424,6 +610,7 @@ export class BridgeHub {
     if (live) {
       for (const c of live) {
         const existing = byId.get(c.deviceId);
+        if (this.listPersistedDevicesCallback && !existing) continue;
         byId.set(c.deviceId, {
           id: c.deviceId,
           deviceName: c.deviceName,
@@ -444,6 +631,24 @@ export class BridgeHub {
     return Array.from(set).filter((c) => c.platform === 'android' && c.ws.readyState === WebSocket.OPEN);
   }
 
+  disconnectDevice(uid: string, deviceId: string): void {
+    const set = this.clientsByUid.get(uid);
+    if (!set) return;
+    for (const client of set) {
+      if (client.deviceId !== deviceId) continue;
+      try {
+        client.ws.close(1008, 'Device pairing revoked');
+        const ws = client.ws;
+        const terminateTimer = setTimeout(() => {
+          if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+        }, 1000);
+        terminateTimer.unref?.();
+      } catch {
+        try { client.ws.terminate(); } catch { /* Ignore already-closed sockets. */ }
+      }
+    }
+  }
+
   broadcastEvent(uid: string, event: Record<string, unknown>) {
     const set = this.clientsByUid.get(uid);
     if (!set) return;
@@ -459,8 +664,9 @@ export class BridgeHub {
     const pending = this.pendingCommands.get(commandId);
     if (!pending) return;
     clearTimeout(pending.timer);
+    pending.removeAbortListener?.();
     this.pendingCommands.delete(commandId);
-    pending.resolve({ ok, status, data });
+    pending.resolve({ ok, status, data, outcome: ok ? 'completed' : 'failed' });
   }
 
   async dispatchToAndroid(
@@ -468,7 +674,11 @@ export class BridgeHub {
     action: string,
     args: Record<string, unknown>,
     targetDeviceId?: string,
-  ): Promise<{ delivered: boolean; ok: boolean; status: string; targetDevice?: string; data?: unknown }> {
+    signal?: AbortSignal,
+  ): Promise<{ delivered: boolean; ok: boolean; status: string; outcome: BridgeCommandOutcome; targetDevice?: string; data?: unknown }> {
+    if (signal?.aborted) {
+      return { delivered: false, ok: false, outcome: 'cancelled', status: 'Cancelled before sending a device command.' };
+    }
     const androids = this.getOnlineAndroidClients(uid);
     const chosen = targetDeviceId
       ? androids.find((c) => c.deviceId === targetDeviceId) || androids[0]
@@ -478,42 +688,67 @@ export class BridgeHub {
       return {
         delivered: false,
         ok: false,
+        outcome: 'failed',
         status: 'No paired Android device is currently connected over WebSocket bridge.',
       };
     }
 
     const commandId = `cmd-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
     return new Promise((resolve) => {
+      const finish = (result: { delivered: boolean; ok: boolean; status: string; outcome: BridgeCommandOutcome; targetDevice?: string; data?: unknown }) => {
+        const pending = this.pendingCommands.get(commandId);
+        if (pending) {
+          clearTimeout(pending.timer);
+          pending.removeAbortListener?.();
+          this.pendingCommands.delete(commandId);
+        }
+        resolve(result);
+      };
       const timer = setTimeout(() => {
-        this.pendingCommands.delete(commandId);
-        resolve({
+        finish({
           delivered: true,
           ok: false,
+          outcome: 'unknown',
           targetDevice: chosen.deviceName,
-          status: `Command "${action}" sent to ${chosen.deviceName}, awaiting device execution acknowledgement.`,
+          status: cancellationRequested
+            ? `Cancellation was requested after command delivery to ${chosen.deviceName}, but no acknowledgement arrived; the external outcome is unknown.`
+            : `Command "${action}" was sent to ${chosen.deviceName}, but no execution acknowledgement arrived. Its outcome is unknown.`,
         });
       }, 6500);
-
-      this.pendingCommands.set(commandId, {
+      timer.unref?.();
+      let cancellationRequested = false;
+      const onAbort = () => {
+        // We cannot claim to stop a device action after delivery; continue waiting
+        // for an acknowledgement so a late result can reconcile outcome_unknown.
+        cancellationRequested = true;
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      const pending: PendingCommand = {
         timer,
-        resolve: (ack) =>
-          resolve({
-            delivered: true,
-            ok: ack.ok,
-            targetDevice: chosen.deviceName,
-            status: ack.status,
-            data: ack.data,
-          }),
-      });
-
-      chosen.ws.send(
-        JSON.stringify({
-          type: 'device:command',
-          commandId,
-          action,
-          args,
+        removeAbortListener: () => signal?.removeEventListener('abort', onAbort),
+        resolve: (ack) => finish({
+          delivered: true,
+          ok: ack.ok,
+          outcome: ack.outcome,
+          targetDevice: chosen.deviceName,
+          status: ack.status,
+          data: ack.data,
         }),
-      );
+      };
+      this.pendingCommands.set(commandId, pending);
+
+      try {
+        chosen.ws.send(JSON.stringify({ type: 'device:command', commandId, action, args }));
+      } catch {
+        // A send failure does not prove that a remote side effect did not begin.
+        finish({
+          delivered: true,
+          ok: false,
+          outcome: 'unknown',
+          targetDevice: chosen.deviceName,
+          status: `Could not confirm delivery of command "${action}" to ${chosen.deviceName}; its outcome is unknown.`,
+        });
+      }
     });
   }
 }
@@ -565,13 +800,21 @@ function getLiveAiClient(): GoogleGenAI | null {
 }
 
 export function attachUnifiedWebSockets(server: http.Server, ctx: LiveSessionContext) {
-  const bridgeWss = new WebSocketServer({ noServer: true });
-  const liveWss = new WebSocketServer({ noServer: true });
+  const safeProtocol = (protocols: Set<string>) => protocols.has('aura-v1') ? 'aura-v1' : false;
+  const bridgeWss = new WebSocketServer({ noServer: true, handleProtocols: safeProtocol });
+  const liveWss = new WebSocketServer({ noServer: true, handleProtocols: safeProtocol });
+  const authorizedActors = new WeakMap<IncomingMessage, VerifiedActor>();
+  const actorOptions: ResolveActorOptions = {
+    deviceTokenVerifier: (token) => ctx.pairingManager.verifyToken(token),
+    deviceActorVerifier: (actor) => ctx.pairingManager.verifyDeviceActor(actor),
+  };
+  const resolveSocketActor = (req: IncomingMessage) =>
+    authorizedActors.get(req) ? Promise.resolve(authorizedActors.get(req)!) : resolveActorFromRequest(req, ctx.projectId, actorOptions);
 
   bridgeWss.on('connection', async (ws: WebSocket, req: IncomingMessage) => {
     let actor: VerifiedActor;
     try {
-      actor = await resolveActorFromRequest(req, ctx.projectId);
+      actor = await resolveSocketActor(req);
     } catch (err) {
       ws.send(JSON.stringify({ type: 'error', message: err instanceof Error ? err.message : 'Unauthorized' }));
       ws.close(1008, 'Unauthorized');
@@ -670,7 +913,7 @@ export function attachUnifiedWebSockets(server: http.Server, ctx: LiveSessionCon
   liveWss.on('connection', async (clientWs: WebSocket, req: IncomingMessage) => {
     let actor: VerifiedActor;
     try {
-      actor = await resolveActorFromRequest(req, ctx.projectId);
+      actor = await resolveSocketActor(req);
     } catch (err) {
       clientWs.send(JSON.stringify({ type: 'error', message: err instanceof Error ? err.message : 'Unauthorized' }));
       clientWs.close(1008, 'Unauthorized');
@@ -844,21 +1087,23 @@ export function attachUnifiedWebSockets(server: http.Server, ctx: LiveSessionCon
         return '';
       }
     })();
+    const target = pathname === '/ws/bridge' ? bridgeWss : pathname === '/ws/live' ? liveWss : null;
+    if (!target) return; // Leave Vite HMR or other upgrade paths untouched.
 
-    if (pathname === '/ws/bridge') {
-      bridgeWss.handleUpgrade(request, socket, head, (ws) => {
-        bridgeWss.emit('connection', ws, request);
-      });
-      return;
-    }
-
-    if (pathname === '/ws/live') {
-      liveWss.handleUpgrade(request, socket, head, (ws) => {
-        liveWss.emit('connection', ws, request);
-      });
-      return;
-    }
-
-    // Leave Vite HMR or other upgrade paths untouched if present
+    void (async () => {
+      try {
+        const actor = await resolveActorFromRequest(request, ctx.projectId, actorOptions);
+        authorizedActors.set(request, actor);
+        if (socket.destroyed) return;
+        target.handleUpgrade(request, socket, head, (ws) => {
+          target.emit('connection', ws, request);
+        });
+      } catch {
+        if (!socket.destroyed) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          socket.destroy();
+        }
+      }
+    })();
   });
 }

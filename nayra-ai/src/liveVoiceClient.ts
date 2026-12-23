@@ -34,7 +34,7 @@ function socketOrigin(): string {
   if (base) {
     try {
       const parsed = new URL(base, location.href);
-      const proto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      const proto = parsed.protocol === 'https:' || parsed.protocol === 'wss:' ? 'wss:' : 'ws:';
       return `${proto}//${parsed.host}`;
     } catch {
       // fall through to the page origin
@@ -42,6 +42,27 @@ function socketOrigin(): string {
   }
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${location.host}`;
+}
+
+async function requestWebSocketTicket(
+  token: string | null,
+  purpose: 'bridge' | 'live',
+): Promise<string> {
+  const origin = socketOrigin().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(`${origin}/api/bridge/socket-ticket`, {
+    method: 'POST',
+    headers,
+    credentials: 'omit',
+    cache: 'no-store',
+    body: JSON.stringify({ purpose }),
+  });
+  const body = await response.json().catch(() => ({})) as { ticket?: unknown; error?: unknown };
+  if (!response.ok || typeof body.ticket !== 'string' || !body.ticket) {
+    throw new Error(typeof body.error === 'string' ? body.error : `WebSocket authorization failed (${response.status}).`);
+  }
+  return body.ticket;
 }
 
 export interface LiveVoiceCallbacks {
@@ -69,19 +90,32 @@ export class GeminiLiveVoiceClient {
   private activeSources = new Set<AudioBufferSourceNode>();
   private playbackActive = false;
   private callbacks: LiveVoiceCallbacks = {};
+  private outputMuted = false;
+  private startEpoch = 0;
 
   get isActive(): boolean {
     return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
   }
 
+  setOutputMuted(muted: boolean) {
+    if (this.outputMuted === muted) return;
+    this.outputMuted = muted;
+    if (muted) {
+      this.clearPlaybackQueue();
+      this.callbacks.onOutputLevel?.(0);
+    }
+  }
+
   async start(token: string | null, callbacks: LiveVoiceCallbacks): Promise<void> {
     this.stop();
+    const startEpoch = this.startEpoch;
     this.callbacks = callbacks;
 
-    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
     let ws: WebSocket;
     try {
-      ws = new WebSocket(`${socketOrigin()}/ws/live${qs}`);
+      const ticket = await requestWebSocketTicket(token, 'live');
+      if (this.startEpoch !== startEpoch) return;
+      ws = new WebSocket(`${socketOrigin()}/ws/live`, ['aura-v1', `aura-ticket.${ticket}`]);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not open the Gemini Live connection.';
       this.callbacks.onError?.(message);
@@ -222,7 +256,7 @@ export class GeminiLiveVoiceClient {
   }
 
   private schedulePcm24k(base64: string) {
-    if (!this.outputCtx || this.outputCtx.state !== 'running') return;
+    if (this.outputMuted || !this.outputCtx || this.outputCtx.state !== 'running') return;
     let source: AudioBufferSourceNode | null = null;
     try {
       const samples = pcm16Base64ToFloat32(base64);
@@ -328,6 +362,7 @@ export class GeminiLiveVoiceClient {
   }
 
   stop() {
+    this.startEpoch++;
     if (this.ws) {
       const old = this.ws;
       this.ws = null;
@@ -344,47 +379,68 @@ export class GeminiLiveVoiceClient {
 export class BridgeSocketClient {
   private ws: WebSocket | null = null;
   private reconnectTimer: number | null = null;
+  private openEpoch = 0;
   private onEventCb?: (event: Record<string, unknown>) => void;
   private tokenGetter?: () => Promise<string | null>;
 
   connect(tokenGetter: () => Promise<string | null>, onEvent: (event: Record<string, unknown>) => void) {
     this.tokenGetter = tokenGetter;
     this.onEventCb = onEvent;
-    this.openSocket();
+    void this.openSocket();
+  }
+
+  private scheduleReconnect() {
+    if (this.reconnectTimer !== null) return;
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.openSocket();
+    }, 4000);
   }
 
   private async openSocket() {
-    if (this.reconnectTimer) {
+    if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      return;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+
+    const epoch = ++this.openEpoch;
+    try {
+      const token = this.tokenGetter ? await this.tokenGetter() : null;
+      const ticket = await requestWebSocketTicket(token, 'bridge');
+      if (epoch !== this.openEpoch) return;
+      const qs = new URLSearchParams({ platform: 'web', deviceName: 'NAYRA Web Core' });
+      const ws = new WebSocket(`${socketOrigin()}/ws/bridge?${qs.toString()}`, ['aura-v1', `aura-ticket.${ticket}`]);
+      this.ws = ws;
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data) as Record<string, unknown>;
+          this.onEventCb?.(msg);
+        } catch {
+          // ignore
+        }
+      };
+
+      ws.onclose = () => {
+        if (this.ws === ws) {
+          this.ws = null;
+          this.scheduleReconnect();
+        }
+      };
+    } catch (error) {
+      if (epoch !== this.openEpoch) return;
+      this.onEventCb?.({ type: 'error', message: error instanceof Error ? error.message : 'Bridge authorization failed.' });
+      this.scheduleReconnect();
     }
-    const token = this.tokenGetter ? await this.tokenGetter() : null;
-    const qs = new URLSearchParams({ platform: 'web', deviceName: 'NAYRA Web Core' });
-    if (token) qs.set('token', token);
-    const ws = new WebSocket(`${socketOrigin()}/ws/bridge?${qs.toString()}`);
-    this.ws = ws;
-
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data) as Record<string, unknown>;
-        this.onEventCb?.(msg);
-      } catch {
-        // ignore
-      }
-    };
-
-    ws.onclose = () => {
-      if (this.ws === ws) {
-        this.ws = null;
-        this.reconnectTimer = window.setTimeout(() => this.openSocket(), 4000);
-      }
-    };
   }
 
   reconnect() {
+    this.openEpoch++;
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.ws) {
       const old = this.ws;
       this.ws = null;
@@ -394,6 +450,6 @@ export class BridgeSocketClient {
         // ignore
       }
     }
-    this.openSocket();
+    void this.openSocket();
   }
 }

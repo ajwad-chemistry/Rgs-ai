@@ -10,9 +10,10 @@
  * A model-backed reasoner is INJECTED; the default refuses to fabricate a
  * reasoning result when no provider is configured.
  */
+import crypto from 'node:crypto';
 import { AURA_LIMITS } from './config';
 import { auraAudit } from './audit';
-import { auraToolRegistry, type ToolResult } from './tools';
+import { auraToolRegistry, type ToolOperationStatus, type ToolResult } from './tools';
 
 export type BrainIntent = 'question' | 'tool' | 'multi_step' | 'memory' | 'task' | 'study' | 'unknown';
 export type BrainState =
@@ -23,6 +24,7 @@ export type BrainState =
   | 'verifying'
   | 'recovering'
   | 'partially_completed'
+  | 'outcome_unknown'
   | 'completed'
   | 'failed'
   | 'cancelled';
@@ -33,9 +35,11 @@ export interface BrainStep {
   toolId?: string;
   args: Record<string, unknown>;
   missingParams?: string[];
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'outcome_unknown' | 'skipped';
   result?: string;
   error?: string;
+  toolOperationId?: string;
+  toolOperationStatus?: ToolOperationStatus;
   attempts: number;
   durationMs?: number;
   requiresConfirmation: boolean;
@@ -43,6 +47,8 @@ export interface BrainStep {
 
 export interface BrainPlan {
   id: string;
+  /** Authenticated owner of this private plan; never inferred from client input. */
+  ownerUid: string;
   goal: string;
   intent: BrainIntent;
   state: BrainState;
@@ -97,6 +103,7 @@ export function createPlan(
   goal: string,
   id: string,
   now = Date.now(),
+  ownerUid = 'local-preview',
 ): BrainPlan {
   const intent = detectIntent(goal);
   const chunks = goal.split(/\b(?:then|aur phir|uske baad|after that|and then)\b|;/i)
@@ -130,7 +137,10 @@ export function createPlan(
   const needsInput = steps.some((s) => Array.isArray(s.missingParams) && s.missingParams.length > 0);
   const needsConfirm = steps.some((s) => s.requiresConfirmation);
   return {
-    id, goal: goal.slice(0, 500), intent,
+    id,
+    ownerUid,
+    goal: goal.slice(0, 500),
+    intent,
     state: needsConfirm ? 'awaiting_confirmation' : needsInput ? 'awaiting_input' : 'planning',
     steps,
     createdAt: now, updatedAt: now, currentStep: 0,
@@ -178,43 +188,51 @@ const defaultReasoner: BrainReasoner = () => ({
 class AuraBrain {
   private readonly plans = new Map<string, BrainPlan>();
 
-  create(goal: string, id: string, now = Date.now()): BrainPlan {
-    const plan = createPlan(goal, id, now);
+  create(goal: string, id: string, now = Date.now(), ownerUid = 'local-preview'): BrainPlan {
+    const plan = createPlan(goal, id, now, ownerUid);
     if (this.plans.size >= 200) {
       const oldest = this.plans.keys().next().value;
       if (oldest) this.plans.delete(oldest);
     }
     this.plans.set(plan.id, plan);
-    auraAudit.record({ actor: 'brain', action: 'brain.plan', source: 'brain', target: plan.id, detail: `${plan.steps.length} steps / ${plan.intent}` });
+    auraAudit.record({ actor: ownerUid, action: 'brain.plan', source: 'brain', target: plan.id, detail: `${plan.steps.length} steps / ${plan.intent}` });
     return plan;
   }
 
-  get(id: string): BrainPlan | undefined { return this.plans.get(id); }
+  /** Missing and cross-owner IDs are intentionally indistinguishable to callers. */
+  get(id: string, ownerUid: string): BrainPlan | undefined {
+    const plan = this.plans.get(id);
+    return plan?.ownerUid === ownerUid ? plan : undefined;
+  }
 
-  list(limit = 20): BrainPlan[] { return [...this.plans.values()].slice(-limit); }
+  list(ownerUid: string, limit = 20): BrainPlan[] {
+    return [...this.plans.values()].filter((plan) => plan.ownerUid === ownerUid).slice(-limit);
+  }
 
-  stats(): { total: number; byState: Record<string, number>; completed: number; failed: number } {
+  stats(ownerUid?: string): { total: number; byState: Record<string, number>; completed: number; failed: number } {
+    const plans = [...this.plans.values()].filter((plan) => ownerUid === undefined || plan.ownerUid === ownerUid);
     const byState: Record<string, number> = {};
-    for (const p of this.plans.values()) byState[p.state] = (byState[p.state] ?? 0) + 1;
+    for (const p of plans) byState[p.state] = (byState[p.state] ?? 0) + 1;
     return {
-      total: this.plans.size,
+      total: plans.length,
       byState,
-      completed: [...this.plans.values()].filter((p) => p.state === 'completed').length,
-      failed: [...this.plans.values()].filter((p) => p.state === 'failed').length,
+      completed: plans.filter((p) => p.state === 'completed').length,
+      failed: plans.filter((p) => p.state === 'failed').length,
     };
   }
 
-  cancel(id: string, now = Date.now()): BrainPlan | undefined {
-    const plan = this.plans.get(id);
-    if (!plan || ['completed', 'failed', 'cancelled'].includes(plan.state)) return plan;
+  cancel(id: string, ownerUid: string, now = Date.now()): BrainPlan | undefined {
+    const plan = this.get(id, ownerUid);
+    if (!plan || ['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(plan.state)) return plan;
     plan.state = 'cancelled';
     plan.updatedAt = now;
     plan.finishedAt = now;
+    auraAudit.record({ actor: ownerUid, action: 'brain.cancel', source: 'brain', target: id, outcome: 'ok' });
     return plan;
   }
 
   async run(id: string, opts: RunPlanOptions): Promise<BrainPlan> {
-    const plan = this.plans.get(id);
+    const plan = this.get(id, opts.actor);
     if (!plan) throw new Error('Plan not found.');
     if (plan.state === 'completed' || plan.state === 'cancelled') return plan;
     if (plan.state === 'awaiting_input') {
@@ -231,6 +249,9 @@ class AuraBrain {
     const deadline = now + AURA_LIMITS.brainMaxWallMs;
     const reasoner = opts.reasoner ?? defaultReasoner;
     plan.state = 'executing';
+    plan.error = undefined;
+    plan.recoverySuggestion = undefined;
+    plan.finishedAt = undefined;
     plan.startedAt = now;
     plan.updatedAt = now;
 
@@ -250,10 +271,30 @@ class AuraBrain {
 
       let outcome: { ok: boolean; result?: string; error?: string; retryable?: boolean };
       if (step.toolId) {
+        const previousOperationStatus = step.toolOperationStatus;
+        const retryMarker = previousOperationStatus === 'failed' || previousOperationStatus === 'cancelled'
+          ? `-retry-${step.attempts}`
+          : '';
+        const idempotencyKey = `brain-${crypto.createHash('sha256').update(`${plan.id}\0${step.id}${retryMarker}`).digest('hex')}`;
+        step.toolOperationStatus = 'running';
         const toolOutcome: ToolResult = await auraToolRegistry.execute(step.toolId, step.args, {
           actor: opts.actor,
           confirmed: opts.confirmed === true,
+          idempotencyKey,
         });
+        step.toolOperationId = toolOutcome.operationId;
+        step.toolOperationStatus = toolOutcome.status;
+        if (toolOutcome.status === 'outcome_unknown') {
+          step.durationMs = Math.max(0, Date.now() - stepStart);
+          step.status = 'outcome_unknown';
+          step.error = toolOutcome.error;
+          plan.state = 'outcome_unknown';
+          plan.error = `Step ${i + 1} has an unknown external outcome. Check operation ${toolOutcome.operationId} before retrying.`;
+          plan.recoverySuggestion = 'Check the tool operation status before retrying. Re-running this plan reuses the same key; if you verify no side effect occurred, start a new plan to issue a fresh operation.';
+          plan.updatedAt = Date.now();
+          auraAudit.record({ actor: opts.actor, action: 'brain.run', source: 'brain', outcome: 'error', target: id, detail: plan.error });
+          break;
+        }
         outcome = { ok: toolOutcome.ok, result: toolOutcome.ok ? String(toolOutcome.result ?? 'verified').slice(0, 200) : undefined, error: toolOutcome.error };
       } else {
         outcome = await reasoner(step.description, compressPlan(plan));

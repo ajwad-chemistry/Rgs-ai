@@ -52,16 +52,20 @@ const WEATHER_CODES: Record<number, string> = {
 export async function fetchWeatherForecast(
   opts: { city?: string; lat?: number; lon?: number },
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<WeatherResult> {
   let lat = opts.lat;
   let lon = opts.lon;
   let resolvedCity = (opts.city || '').trim();
   let country = '';
+  const requestSignal = () => signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(8_000)])
+    : AbortSignal.timeout(8_000);
 
   if (lat === undefined || lon === undefined) {
     const queryCity = resolvedCity || 'New Delhi';
     const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryCity)}&count=1&language=en&format=json`;
-    const geoResp = await fetchImpl(geoUrl, { signal: AbortSignal.timeout(8_000) });
+    const geoResp = await fetchImpl(geoUrl, { signal: requestSignal() });
     if (!geoResp.ok) throw new Error('Geocoding lookup failed.');
     const geoData = (await geoResp.json()) as {
       results?: Array<{ name: string; country?: string; latitude: number; longitude: number }>;
@@ -77,7 +81,7 @@ export async function fetchWeatherForecast(
   const wxUrl =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m';
-  const wxResp = await fetchImpl(wxUrl, { signal: AbortSignal.timeout(8_000) });
+  const wxResp = await fetchImpl(wxUrl, { signal: requestSignal() });
   if (!wxResp.ok) throw new Error('Weather forecast fetch failed.');
   const wx = (await wxResp.json()) as {
     current?: {
@@ -108,6 +112,19 @@ export async function fetchWeatherForecast(
     summary: `${placeLabel}: ${temp}°C, ${condition}, wind ${wind} km/h${humidity !== undefined ? `, humidity ${humidity}%` : ''}.`,
   };
 }
+
+export const AURA_DEVICE_ACTIONS = new Set([
+  'check_battery', 'get_location', 'open_url', 'copy_text', 'vibrate',
+  'wakelock_on', 'wakelock_off', 'wakelock_toggle', 'open_hub', 'set_core_state',
+  'flashlight_on', 'flashlight_off', 'flashlight_toggle',
+  'iris_call_intercept_listen', 'iris_call_intercept_stop', 'iris_call_summary',
+  'iris_notification_read_stream', 'iris_notification_stream_stop', 'iris_notification_snapshot', 'iris_notification_reply',
+  'iris_tts_speak', 'iris_audio_start_stream', 'iris_audio_stop_stream', 'iris_audio_route',
+  'iris_whatsapp_compose', 'iris_overlay_bubble', 'iris_autostart_on_boot', 'iris_oem_battery_exempt',
+  'iris_screen_capture_start', 'iris_screen_capture_stop', 'iris_device_call', 'iris_device_alarms',
+  'iris_device_media_open', 'iris_device_location_weather', 'iris_app_install_intent',
+  'iris_manifest_analyze', 'iris_ghidra_bridge', 'iris_hopper_bridge', 'iris_mitmproxy_capture', 'iris_lldb_tracer',
+]);
 
 export const ANDROID_BRIDGE_TOOL_NAMES = new Set([
   'open_app',
@@ -359,13 +376,13 @@ export function getUnifiedToolDeclarations(nonBlocking = false): FunctionDeclara
     wrap({
       name: 'device_action',
       description:
-        'Trigger a browser or device action: check_battery, get_location, open_url, copy_text, send_sms, vibrate, wakelock_on, wakelock_off, open_hub, set_core_state.',
+        'Request a supported device action. Safe actions include check_battery, get_location, open_url, copy_text, vibrate, wakelock_on/off, open_hub, set_core_state, flashlight_on/off. IRIS-MX additions use iris_call_intercept_listen/stop/summary, iris_notification_read_stream/stop/snapshot/reply, iris_tts_speak, iris_audio_start_stream/stop_stream/route, iris_whatsapp_compose, iris_overlay_bubble, iris_autostart_on_boot, iris_oem_battery_exempt, iris_screen_capture_start/stop, iris_device_call, iris_device_alarms, iris_device_media_open, iris_device_location_weather, iris_app_install_intent, iris_manifest_analyze, iris_ghidra_bridge, iris_hopper_bridge, iris_mitmproxy_capture, or iris_lldb_tracer. For IRIS actions, put structured arguments in target as a JSON object; use text for a reply/message or JSON options as specified. Examples: notification reply target {\"key\":\"notification-key\"}; WhatsApp target {\"contact\":\"one contact\"} plus text; media/app opening target {\"kind\":\"app|spotify|youtube|geo|tel|sms|web\",\"query\":\"name or destination\"}; alarms target {\"action\":\"set_alarm|set_timer|show_timers|calendar_read|calendar_write\",\"options\":{...}}; device call target {\"action\":\"dial|answer|reject|hangup\",\"target\":\"number or contact\"}. Device actions are requests, not proof of completion: Android may show permission or confirmation UI. Never claim a consequential action completed until the device confirms it. WhatsApp composition shows an upfront Terms-of-Service warning, creates one draft, and never sends automatically; for app opening, use kind=app rather than a WhatsApp link.',
       parameters: {
         type: Type.OBJECT,
         properties: {
-          action: { type: Type.STRING, description: 'Action identifier.' },
-          target: { type: Type.STRING, description: 'Optional target.' },
-          text: { type: Type.STRING, description: 'Optional text payload.' },
+          action: { type: Type.STRING, description: 'Supported action identifier from the description; unknown actions are rejected.' },
+          target: { type: Type.STRING, description: 'Optional target or JSON-encoded argument object for an IRIS action.' },
+          text: { type: Type.STRING, description: 'Optional plain-text payload or JSON options for alarms/calendar.' },
         },
         required: ['action'],
       },

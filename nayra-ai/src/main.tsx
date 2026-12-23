@@ -81,6 +81,7 @@ export interface NayraCloudBridge {
   startLiveVoice: (callbacks: LiveVoiceCallbacks) => Promise<void>;
   stopLiveVoice: () => void;
   isLiveVoiceActive: () => boolean;
+  setLiveVoiceMuted: (muted: boolean) => void;
   sendLiveText: (text: string) => void;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
 }
@@ -109,6 +110,47 @@ const SUPABASE_COLLECTIONS = new Set([
   'devices',
   'providers',
 ]);
+
+type AyeshaCharacterHandle = import('./ayeshaCharacter').AyeshaCharacterHandle;
+
+function watchAyeshaCharacter(): void {
+  const app = document.getElementById('app');
+  const canvas = document.getElementById('ayesha-character-canvas');
+  if (!app || !(canvas instanceof HTMLCanvasElement)) return;
+
+  // Development-only visual preview: it shows the 3D art but never unlocks or changes Ayesha's personality.
+  const visualPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('ayeshaPreview') === '1';
+  if (visualPreview) app.dataset.ayeshaPreview = 'true';
+  let handle: AyeshaCharacterHandle | null = null;
+  let loading = false;
+  let disposed = false;
+  const sync = () => {
+    if (disposed) return;
+    const active = app.dataset.ayeshaActive === 'true' || visualPreview;
+    if (handle) {
+      handle.setActive(active);
+      return;
+    }
+    if (!active || loading) return;
+    loading = true;
+    void import('./ayeshaCharacter')
+      .then(({ createAyeshaCharacter }) => {
+        loading = false;
+        if (disposed || (app.dataset.ayeshaActive !== 'true' && !visualPreview)) return;
+        handle = createAyeshaCharacter(canvas);
+        handle.setActive(true);
+      })
+      .catch((error: unknown) => {
+        loading = false;
+        canvas.parentElement?.classList.add('is-webgl-fallback');
+        console.warn('Ayesha character module could not load; using the poster fallback.', error);
+      });
+  };
+
+  const observer = new MutationObserver(sync);
+  observer.observe(app, { attributes: true, attributeFilter: ['data-ayesha-active', 'data-ayesha-preview', 'data-state'] });
+  sync();
+}
 
 async function syncSupabaseMutations(mutations: SyncMutation[]) {
   if (!supabase || !currentSupabaseUser) return;
@@ -482,6 +524,9 @@ const cloudBridge: NayraCloudBridge = {
   isLiveVoiceActive() {
     return liveVoice.isActive;
   },
+  setLiveVoiceMuted(muted) {
+    liveVoice.setOutputMuted(muted);
+  },
   sendLiveText(text) {
     liveVoice.sendText(text);
   },
@@ -617,6 +662,7 @@ if (hasRemoteApiBase()) {
   });
 }
 
+watchAyeshaCharacter();
 window.dispatchEvent(new CustomEvent('nayra:cloud-ready', { detail: cloudBridge }));
 
 if (supabase) {

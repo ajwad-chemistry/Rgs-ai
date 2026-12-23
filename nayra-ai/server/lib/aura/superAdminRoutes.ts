@@ -4,6 +4,7 @@ import { AURA_CONFIG } from './config';
 import { AURA_TOOL_CATALOG } from './tools';
 import { DROIDPOD_TOOL_COUNT } from './droidpod';
 import { auraAudit } from './audit';
+import { activeModerationDecision, combineModerationDecisions, isModerationSensitiveRequest, unknownModerationDecision } from './moderationPolicy';
 import {
   redactSecrets,
   resolveAccountAccessState,
@@ -14,6 +15,7 @@ import {
   checkSupabaseModeration,
   evaluateEffectiveModerationRow,
   generateTrustedAuraUid,
+  getSupabaseBridgeConfig,
   getSupabaseUserDetail,
   listSupabaseAdminAuditLogs,
   listSupabaseAnnouncements,
@@ -21,7 +23,7 @@ import {
   listSupabaseProfiles,
   persistSupabaseAnnouncement,
   persistSupabaseMessage,
-  persistSupabaseModeration,
+  writeSupabaseModeration,
   syncFirebaseActorToSupabase,
   type ServerModerationDecision,
 } from './supabaseBridge';
@@ -139,7 +141,7 @@ function loadServiceAccount(): ServiceAccountCreds | null {
   }
 }
 
-async function getGoogleAccessToken(creds: ServiceAccountCreds): Promise<string> {
+async function getGoogleAccessToken(creds: ServiceAccountCreds, fetchImpl: typeof fetch = fetch): Promise<string> {
   const nowSec = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
   const claim = Buffer.from(
@@ -156,10 +158,11 @@ async function getGoogleAccessToken(creds: ServiceAccountCreds): Promise<string>
   const sig = signer.sign(creds.private_key, 'base64url');
   const jwt = `${header}.${claim}.${sig}`;
 
-  const resp = await fetch('https://oauth2.googleapis.com/token', {
+  const resp = await fetchImpl('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(jwt)}`,
+    signal: AbortSignal.timeout(6_000),
   });
   const data = (await resp.json()) as { access_token?: string; error?: string };
   if (!resp.ok || !data.access_token) {
@@ -176,72 +179,177 @@ export async function checkFirestoreModeration(
   uid: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ServerModerationDecision> {
-  if (!uid || uid === 'local-preview') {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
-  }
+  if (uid === 'local-preview') return activeModerationDecision();
+  if (!uid) return unknownModerationDecision();
   const creds = loadServiceAccount();
-  if (!creds) {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
-  }
+  if (!creds) return unknownModerationDecision();
+
   try {
-    const token = await getGoogleAccessToken(creds);
-    const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}`;
+    const token = await getGoogleAccessToken(creds, fetchImpl);
+    const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${encodeURIComponent(uid)}`)}`;
     const resp = await fetchImpl(url, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(6_000),
     });
-    if (!resp.ok) {
-      return { blocked: false, status: 'active', reason: null, expiresAt: null };
-    }
-    const docData = (await resp.json()) as {
+    // A missing user document means there is no Firestore moderation record;
+    // transport/auth/server failures are indeterminate, never silently active.
+    if (resp.status === 404) return activeModerationDecision();
+    if (!resp.ok) return unknownModerationDecision();
+
+    const docData = await resp.json() as {
       fields?: Record<string, { stringValue?: string; timestampValue?: string; nullValue?: unknown }>;
     };
+    if (!docData || typeof docData !== 'object' || Array.isArray(docData)) return unknownModerationDecision();
+    if (docData.fields !== undefined && (!docData.fields || typeof docData.fields !== 'object' || Array.isArray(docData.fields))) {
+      return unknownModerationDecision();
+    }
     const fields = docData.fields || {};
     const decision = evaluateEffectiveModerationRow({
-      status: fields.status?.stringValue || 'active',
+      status: fields.status === undefined ? 'active' : fields.status.stringValue ?? '__invalid_status__',
       ban_reason: fields.banReason?.stringValue || null,
       suspend_reason: fields.suspendReason?.stringValue || null,
       suspend_expires_at: fields.suspendExpiresAt?.timestampValue || null,
     });
     if (decision.autoRestored) {
-      await fetchImpl(
-        `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}?updateMask.fieldPaths=status&updateMask.fieldPaths=suspendReason&updateMask.fieldPaths=suspendExpiresAt`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+      try {
+        const cleanup = await fetchImpl(
+          `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${encodeURIComponent(uid)}`)}?updateMask.fieldPaths=status&updateMask.fieldPaths=suspendReason&updateMask.fieldPaths=suspendExpiresAt`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              fields: {
+                status: { stringValue: 'active' },
+                suspendReason: { nullValue: null },
+                suspendExpiresAt: { nullValue: null },
+              },
+            }),
+            signal: AbortSignal.timeout(6_000),
           },
-          body: JSON.stringify({
-            fields: {
-              status: { stringValue: 'active' },
-              suspendReason: { nullValue: null },
-              suspendExpiresAt: { nullValue: null },
-            },
-          }),
-        },
-      ).catch(() => {});
+        );
+        if (!cleanup.ok) {
+          auraAudit.record({ actor: uid, action: 'moderation.auto_restore', source: 'admin', outcome: 'error', detail: `Firestore cleanup HTTP ${cleanup.status}; expiry is still enforced from the stored timestamp.` });
+        }
+      } catch {
+        auraAudit.record({ actor: uid, action: 'moderation.auto_restore', source: 'admin', outcome: 'error', detail: 'Firestore cleanup failed; expiry is still enforced from the stored timestamp.' });
+      }
     }
     return decision;
   } catch {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
+    return unknownModerationDecision();
   }
 }
 
-export async function checkCombinedServerModeration(uid: string): Promise<ServerModerationDecision> {
-  if (!uid || uid === 'local-preview') {
-    return { blocked: false, status: 'active', reason: null, expiresAt: null };
-  }
+export async function checkCombinedServerModeration(
+  uid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServerModerationDecision> {
+  if (uid === 'local-preview') return activeModerationDecision();
   const [fbDecision, sbDecision] = await Promise.all([
-    checkFirestoreModeration(uid),
-    checkSupabaseModeration(uid),
+    checkFirestoreModeration(uid, fetchImpl),
+    checkSupabaseModeration(uid, fetchImpl),
   ]);
-  if (fbDecision.status === 'banned') return fbDecision;
-  if (sbDecision.status === 'banned') return sbDecision;
-  if (fbDecision.blocked) return fbDecision;
-  if (sbDecision.blocked) return sbDecision;
-  return { blocked: false, status: 'active', reason: null, expiresAt: null };
+  return combineModerationDecisions(fbDecision, sbDecision);
+}
+
+export interface ModerationWriteInput {
+  status: 'active' | 'banned' | 'suspended';
+  reason?: string | null;
+  expiresAt?: string | null;
+  actorUid?: string | null;
+  actorRole?: string | null;
+}
+
+export interface ModerationStoreWriteResult {
+  configured: boolean;
+  persisted: boolean;
+  auditLogged: boolean;
+  reason?: string;
+}
+
+export interface CombinedModerationWriteResult {
+  ok: boolean;
+  outcome: 'persisted' | 'degraded' | 'partial' | 'failed';
+  mode: 'firestore' | 'supabase' | 'both' | 'none';
+  firestore: ModerationStoreWriteResult;
+  supabase: ModerationStoreWriteResult;
+}
+
+/** Writes every configured moderation store and makes partial persistence explicit. */
+export async function persistModerationToBackends(
+  uid: string,
+  input: ModerationWriteInput,
+  writers: {
+    firestore?: (uid: string, input: ModerationWriteInput) => Promise<ModerationStoreWriteResult>;
+    supabase?: (uid: string, input: ModerationWriteInput) => Promise<ModerationStoreWriteResult>;
+  } = {},
+): Promise<CombinedModerationWriteResult> {
+  const [firestore, supabase] = await Promise.all([
+    (writers.firestore || writeFirestoreModeration)(uid, input),
+    (writers.supabase || (async (targetUid, value) => writeSupabaseModeration(targetUid, value)))(uid, input),
+  ]);
+  const configured = [firestore, supabase].filter((store) => store.configured);
+  const persisted = configured.filter((store) => store.persisted).length;
+  const failed = configured.some((store) => !store.persisted);
+  const mode = persisted === 2 ? 'both' : persisted === 1 ? (firestore.persisted ? 'firestore' : 'supabase') : 'none';
+
+  if (configured.length === 0 || persisted === 0) {
+    return { ok: false, outcome: 'failed', mode: 'none', firestore, supabase };
+  }
+  if (failed) return { ok: false, outcome: 'partial', mode, firestore, supabase };
+  if (configured.length === 1) return { ok: true, outcome: 'degraded', mode, firestore, supabase };
+  return { ok: true, outcome: 'persisted', mode, firestore, supabase };
+}
+
+export async function writeFirestoreModeration(
+  uid: string,
+  input: {
+    status: 'active' | 'banned' | 'suspended';
+    reason?: string | null;
+    expiresAt?: string | null;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<ModerationStoreWriteResult> {
+  const creds = loadServiceAccount();
+  if (!creds) return { configured: false, persisted: false, auditLogged: false, reason: 'not_configured' };
+  if (!uid) return { configured: true, persisted: false, auditLogged: false, reason: 'invalid_target' };
+
+  try {
+    const token = await getGoogleAccessToken(creds, fetchImpl);
+    const fields: Record<string, unknown> = {
+      status: { stringValue: input.status },
+      updatedAt: { timestampValue: new Date().toISOString() },
+    };
+    if (input.status === 'banned') {
+      fields.banReason = { stringValue: input.reason || 'Banned by Super Admin' };
+      fields.suspendReason = { nullValue: null };
+      fields.suspendExpiresAt = { nullValue: null };
+    } else if (input.status === 'suspended') {
+      fields.banReason = { nullValue: null };
+      fields.suspendReason = { stringValue: input.reason || 'Temporarily suspended' };
+      fields.suspendExpiresAt = input.expiresAt
+        ? { timestampValue: new Date(input.expiresAt).toISOString() }
+        : { nullValue: null };
+    } else {
+      fields.banReason = { nullValue: null };
+      fields.suspendReason = { nullValue: null };
+      fields.suspendExpiresAt = { nullValue: null };
+    }
+    const mask = Object.keys(fields).map((field) => `updateMask.fieldPaths=${encodeURIComponent(field)}`).join('&');
+    const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${encodeURIComponent(uid)}`)}?${mask}`;
+    const response = await fetchImpl(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ fields }),
+      signal: AbortSignal.timeout(6_000),
+    });
+    return response.ok
+      ? { configured: true, persisted: true, auditLogged: false }
+      : { configured: true, persisted: false, auditLogged: false, reason: `http_${response.status}` };
+  } catch {
+    return { configured: true, persisted: false, auditLogged: false, reason: 'backend_error_or_timeout' };
+  }
 }
 
 export async function incrementUserUsageCounter(
@@ -291,7 +399,15 @@ export async function incrementUserUsageCounter(
 
 export function registerSuperAdminRoutes(
   app: Express,
-  ctx?: { store?: Record<string, any>; saveStore?: () => void },
+  ctx?: {
+    store?: Record<string, any>;
+    saveStore?: () => void;
+    persistModeration?: (
+      firebaseUid: string,
+      supabaseUid: string,
+      input: ModerationWriteInput,
+    ) => Promise<CombinedModerationWriteResult>;
+  },
 ): void {
   app.get('/admin/health', (_req: Request, res: Response) => {
     res.json({
@@ -401,65 +517,45 @@ export function registerSuperAdminRoutes(
       }
     }
 
-    const nextStatus =
-      action === 'BAN' ? 'banned' : action === 'SUSPEND' ? 'suspended' : 'active';
-
-    const creds = loadServiceAccount();
-    let mode: 'firestore' | 'audit-only' = 'audit-only';
-    if (creds) {
-      try {
-        const token = await getGoogleAccessToken(creds);
-        const fields: Record<string, unknown> = {
-          status: { stringValue: nextStatus },
-        };
-        if (action === 'BAN') {
-          fields.banReason = { stringValue: reason };
-          fields.suspendReason = { nullValue: null };
-          fields.suspendExpiresAt = { nullValue: null };
-        } else if (action === 'SUSPEND') {
-          fields.suspendReason = { stringValue: reason };
-          fields.suspendExpiresAt = expiresAt
-            ? { timestampValue: expiresAt }
-            : { nullValue: null };
-        } else {
-          fields.banReason = { nullValue: null };
-          fields.suspendReason = { nullValue: null };
-          fields.suspendExpiresAt = { nullValue: null };
-        }
-        const maskParams = Object.keys(fields)
-          .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
-          .concat('updateMask.fieldPaths=updatedAt')
-          .join('&');
-        const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${firebaseUid}`)}?${maskParams}`;
-        const r = await fetch(url, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ fields }),
-        });
-        if (r.ok) mode = 'firestore';
-      } catch {
-        // fall through to audit-only response
-      }
-    }
-
-    const supabasePersisted = await persistSupabaseModeration(rawUid, {
+    const nextStatus = action === 'BAN' ? 'banned' : action === 'SUSPEND' ? 'suspended' : 'active';
+    const writeInput: ModerationWriteInput = {
       status: nextStatus,
       reason: reason || null,
       expiresAt,
       actorUid: admin.actor,
       actorRole: admin.role,
-    });
+    };
+    const persistence = ctx?.persistModeration
+      ? await ctx.persistModeration(firebaseUid, rawUid, writeInput)
+      : await persistModerationToBackends(firebaseUid, writeInput, {
+          firestore: (targetUid, value) => writeFirestoreModeration(targetUid, value),
+          supabase: (_targetUid, value) => writeSupabaseModeration(rawUid, value),
+        });
 
+    const storeOutcomes = `firestore=${persistence.firestore.configured ? (persistence.firestore.persisted ? 'persisted' : 'failed') : 'not-configured'};supabase=${persistence.supabase.configured ? (persistence.supabase.persisted ? 'persisted' : 'failed') : 'not-configured'}`;
     auraAudit.record({
       actor: admin.actor,
       action: `admin.moderate.${action.toLowerCase()}`,
       source: 'admin',
-      outcome: 'ok',
-      detail: redactSecrets(`${firebaseUid} -> ${nextStatus} (${reason || 'restored'})`),
+      outcome: persistence.ok ? 'ok' : 'error',
+      detail: redactSecrets(`${firebaseUid} -> ${nextStatus}; outcome=${persistence.outcome}; ${storeOutcomes}; supabaseAudit=${persistence.supabase.auditLogged ? 'logged' : 'not-confirmed'}`),
     });
+
+    if (!persistence.ok) {
+      res.status(503).json({
+        ok: false,
+        code: persistence.outcome === 'partial' ? 'MODERATION_PARTIAL_PERSISTENCE' : 'MODERATION_PERSISTENCE_FAILED',
+        error: persistence.outcome === 'partial'
+          ? 'Moderation was written to only part of the configured storage. Verify both stores before retrying.'
+          : 'No configured moderation store confirmed the requested change.',
+        uid: firebaseUid,
+        action,
+        status: nextStatus,
+        outcome: persistence.outcome,
+        persistence,
+      });
+      return;
+    }
 
     res.json({
       ok: true,
@@ -469,8 +565,9 @@ export function registerSuperAdminRoutes(
       accessState: resolveAccountAccessState({ authenticated: true, moderationStatus: nextStatus }),
       reason: reason || null,
       expiresAt,
-      mode,
-      supabasePersisted,
+      mode: persistence.mode,
+      outcome: persistence.outcome,
+      persistence,
     });
   });
 

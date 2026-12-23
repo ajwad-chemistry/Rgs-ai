@@ -19,13 +19,14 @@ export type AccountAccessState =
 
 export function resolveAccountAccessState(input: {
   authenticated: boolean;
-  moderationStatus?: 'active' | 'suspended' | 'banned' | null;
+  moderationStatus?: 'active' | 'suspended' | 'banned' | 'unknown' | null;
   securityRestricted?: boolean;
 }): AccountAccessState {
   if (input.securityRestricted) return 'SECURITY_RESTRICTED';
   if (!input.authenticated) return 'UNAUTHENTICATED';
   if (input.moderationStatus === 'banned') return 'BANNED';
   if (input.moderationStatus === 'suspended') return 'SUSPENDED';
+  if (input.moderationStatus === 'unknown') return 'SECURITY_RESTRICTED';
   return 'AUTHENTICATED';
 }
 

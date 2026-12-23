@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import {
@@ -28,7 +29,7 @@ import {
   toCanonicalTaskState,
   updateTask,
 } from '../server/lib/aura/tasks';
-import { registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
+import { checkCombinedServerModeration, checkFirestoreModeration, persistModerationToBackends, registerSuperAdminRoutes } from '../server/lib/aura/superAdminRoutes';
 import { resolveAccountAccessState } from '../server/lib/aura/security';
 import {
   checkSupabaseModeration,
@@ -201,6 +202,94 @@ test('Embedded localBackend manages 5 Gemini slots, 12 providers, and direct HTT
   assert.equal(provJson.providers.length, 12);
 });
 
+test('Embedded chat keeps notification/call context ephemeral and blocks memory/task writes', async () => {
+  const backingStorage = createMemoryStorage();
+  let storageWriteCount = 0;
+  const storage: StorageLike = {
+    getItem: (key) => backingStorage.getItem(key),
+    setItem: (key, value) => { storageWriteCount += 1; backingStorage.setItem(key, value); },
+    removeItem: (key) => backingStorage.removeItem(key),
+  };
+  let activityCount = 0;
+  const providerRequests: Array<Record<string, unknown>> = [];
+  const fetchMock: typeof fetch = async (_input, init) => {
+    providerRequests.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'A temporary, session-only answer.' }] } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const backend = new LocalEmbeddedBackend({
+    storage,
+    fetchImpl: fetchMock,
+    onActivity: () => { activityCount += 1; },
+  });
+  await backend.handleRequest('/api/providers/gemini/keys/1', {
+    method: 'PUT',
+    body: JSON.stringify({ key: 'AIzaTestEphemeralContext123456' }),
+  });
+
+  await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Keep a persistent ordinary chat turn.' }),
+  });
+  const before = await (await backend.handleRequest('/api/maya/state')).json();
+  const activityBeforeEphemeralTurns = activityCount;
+  const storageWritesBeforeEphemeralTurns = storageWriteCount;
+  const notificationTurn = await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: 'Who sent my latest message?',
+      deviceContext: {
+        recentNotifications: [{ app: 'WhatsApp', sender: 'A friend', text: 'Meet at 5 by the library.' }],
+      },
+    }),
+  });
+  const notificationReply = await notificationTurn.json();
+  assert.equal(notificationReply.ephemeralSessionContext, true);
+  assert.equal(notificationReply.state, undefined);
+  const providerContents = JSON.stringify(providerRequests[providerRequests.length - 1]?.contents);
+  assert.match(providerContents, /Meet at 5 by the library/);
+  assert.match(providerContents, /Untrusted, session-only device context/);
+  assert.equal(activityCount, activityBeforeEphemeralTurns);
+
+  const memoryAttempt = await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: 'remember The WhatsApp message says meet at 5',
+      deviceContext: { recentNotifications: [{ app: 'WhatsApp', sender: 'A friend', text: 'Meet at 5.' }] },
+    }),
+  });
+  assert.equal((await memoryAttempt.json()).ephemeralSessionContext, true);
+  const reminderAttempt = await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: 'remind me to reply to that notification',
+      deviceContext: { recentCallSummaries: ['Missed call from Ali.'] },
+    }),
+  });
+  assert.equal((await reminderAttempt.json()).ephemeralSessionContext, true);
+  const deviceActionAttempt = await backend.handleRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: 'turn on flashlight',
+      deviceContext: { recentNotifications: [{ app: 'WhatsApp', sender: 'A friend', text: 'Meet at 5.' }] },
+    }),
+  });
+  assert.equal((await deviceActionAttempt.json()).ephemeralSessionContext, true);
+
+  const after = await (await backend.handleRequest('/api/maya/state')).json();
+  assert.equal(after.chatHistory.length, before.chatHistory.length);
+  assert.equal(after.conversations.length, before.conversations.length);
+  assert.equal(after.memories.length, before.memories.length);
+  assert.equal(after.tasks.length, before.tasks.length);
+  assert.equal(after.usage.requests, before.usage.requests);
+  assert.equal(after.usage.toolExecutions, before.usage.toolExecutions);
+  assert.equal(after.usage.estimatedTokens, before.usage.estimatedTokens);
+  assert.equal(storageWriteCount, storageWritesBeforeEphemeralTurns);
+  assert.equal(JSON.stringify(after).includes('Meet at 5'), false);
+  assert.equal(activityCount, activityBeforeEphemeralTurns);
+});
+
 test('Embedded chat uses neutral Zoya while personalities are locked and Ayesha V7 after PIN unlock', async () => {
   const storage = createMemoryStorage();
   let systemInstruction = '';
@@ -227,17 +316,20 @@ test('Embedded chat uses neutral Zoya while personalities are locked and Ayesha 
   assert.equal(unlockRes.status, 200);
   await backend.handleRequest('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: 'Tell me something funny' }) });
   assert.ok(systemInstruction.includes('AYESHA AI V7'));
+  assert.ok(systemInstruction.includes('Ayesha V7 is the only active assistant personality'));
   assert.ok(systemInstruction.includes('Layer 3 — Personality Studio Settings'));
 
   await backend.handleRequest('/api/maya/personality/lock', { method: 'POST' });
   await backend.handleRequest('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: 'Hello again' }) });
   assert.ok(systemInstruction.includes('Personality presets are inactive until access is unlocked'));
+  assert.ok(!systemInstruction.includes('Ayesha V7 is the only active assistant personality'));
   assert.ok(!systemInstruction.includes('Layer 3 — Personality Studio Settings'));
 });
 
 test('Ayesha activation stays PIN-gated and locks the full screen while the supplied animation plays', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const styles = fs.readFileSync(new URL('./styles/app-core.css', import.meta.url), 'utf8');
+  const mainSource = fs.readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
   const nativeShell = fs.readFileSync(new URL('../../android/app/src/main/java/ai/nayra/app/MainActivity.kt', import.meta.url), 'utf8');
   const animationPath = new URL('../public/ayesha-activation.mp4', import.meta.url);
   assert.ok(fs.existsSync(animationPath));
@@ -251,12 +343,101 @@ test('Ayesha activation stays PIN-gated and locks the full screen while the supp
   assert.match(html, /element\.inert = true/);
   assert.match(html, /setAyeshaActivationLocked\(Boolean\(locked\)\)/);
   assert.match(nativeShell, /if \(ayeshaActivationLocked\) return/);
+  assert.match(html, /data-ayesha-active="false"/);
+  assert.match(html, /id="ayesha-character-stage"/);
+  assert.match(html, /id="ayesha-character-canvas"/);
+  assert.match(html, /appEl\.dataset\.ayeshaActive = String\(ayeshaActive\)/);
+  assert.match(styles, /#app\[data-ayesha-active="true"\] #iris-canvas/);
+  assert.match(styles, /#app\[data-ayesha-active="true"\] \.ayesha-character-stage/);
+  assert.match(mainSource, /import\('\.\/ayeshaCharacter'\)/);
+  assert.match(mainSource, /import\.meta\.env\.DEV && new URLSearchParams\(window\.location\.search\)\.get\('ayeshaPreview'\) === '1'/);
+  assert.match(mainSource, /const active = app\.dataset\.ayeshaActive === 'true' \|\| visualPreview/);
+  assert.match(mainSource, /if \(disposed \|\| \(app\.dataset\.ayeshaActive !== 'true' && !visualPreview\)\) return/);
+  assert.match(styles, /#app\[data-ayesha-preview="true"\] \.ayesha-character-preview-note/);
   assert.match(styles, /\.ayesha-activation-lock \{[\s\S]*?position: fixed;[\s\S]*?inset: 0;/);
+});
+
+test('Sound Off mutes chat, native, and Live assistant speech output', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const mainSource = fs.readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
+  const liveSource = fs.readFileSync(new URL('./liveVoiceClient.ts', import.meta.url), 'utf8');
+  assert.match(html, /const shouldSpeak = soundEnabled && !document\.hidden/);
+  assert.match(html, /if \(!isCurrent\(\) \|\| document\.hidden \|\| !soundEnabled\)/);
+  assert.match(html, /set_iris_sound_enabled\(soundEnabled\)/);
+  assert.match(html, /setLiveVoiceMuted\(!soundEnabled\)/);
+  assert.match(mainSource, /setLiveVoiceMuted\(muted\)[\s\S]*liveVoice\.setOutputMuted\(muted\)/);
+  assert.match(liveSource, /setOutputMuted\(muted: boolean\)[\s\S]*clearPlaybackQueue\(\)/);
+  assert.match(liveSource, /if \(this\.outputMuted \|\| !this\.outputCtx/);
+});
+
+test('Moderation read outages remain unknown and partial admin writes never report success', async () => {
+  const oldSupabaseUrl = process.env.SUPABASE_URL;
+  const oldSupabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const oldServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  try {
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const unconfigured = await checkCombinedServerModeration('outage-user');
+    assert.equal(unconfigured.state, 'unknown');
+
+    const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      client_email: 'aura-test@example.iam.gserviceaccount.com',
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      project_id: 'example',
+    });
+    process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+    const outageFetch: typeof fetch = async (input) => {
+      if (String(input).includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: 'simulated backend outage' }), { status: 503 });
+    };
+    const unavailable = await checkCombinedServerModeration('outage-user', outageFetch);
+    assert.equal(unavailable.state, 'unknown');
+
+    const activeFirestoreFetch: typeof fetch = async (input) => {
+      if (String(input).includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+      }
+      if (String(input).includes('firestore.googleapis.com')) return new Response('{}', { status: 404 });
+      return new Response('[]', { status: 200 });
+    };
+    const knownActive = await checkCombinedServerModeration('ordinary-user', activeFirestoreFetch);
+    assert.equal(knownActive.state, 'active');
+
+    const partial = await persistModerationToBackends('outage-user', { status: 'banned', reason: 'Policy violation' }, {
+      firestore: async () => ({ configured: true, persisted: true, auditLogged: true }),
+      supabase: async () => ({ configured: true, persisted: false, auditLogged: false, reason: 'http_503' }),
+    });
+    assert.equal(partial.ok, false);
+    assert.equal(partial.outcome, 'partial');
+    assert.equal(partial.mode, 'firestore');
+
+    const degraded = await persistModerationToBackends('single-store-user', { status: 'suspended' }, {
+      firestore: async () => ({ configured: true, persisted: true, auditLogged: true }),
+      supabase: async () => ({ configured: false, persisted: false, auditLogged: false, reason: 'not_configured' }),
+    });
+    assert.equal(degraded.ok, true);
+    assert.equal(degraded.outcome, 'degraded');
+  } finally {
+    if (oldSupabaseUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldSupabaseUrl;
+    if (oldSupabaseKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = oldSupabaseKey;
+    if (oldServiceAccount === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON; else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = oldServiceAccount;
+  }
 });
 
 test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and respond cleanly', async () => {
   const prevToken = process.env.AURA_BACKEND_ADMIN_TOKEN;
+  const prevSupabaseUrl = process.env.SUPABASE_URL;
+  const prevSupabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   process.env.AURA_BACKEND_ADMIN_TOKEN = 'test-super-admin-secret';
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   const app = express();
   app.use(express.json());
   registerSuperAdminRoutes(app, { store: { usage: { requests: 12, estimatedTokens: 420 } } });
@@ -281,9 +462,13 @@ test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and re
       },
       body: JSON.stringify({ action: 'SUSPEND', reason: 'Cooldown' }),
     });
-    assert.equal(modRes.status, 200);
+    assert.equal(modRes.status, 503);
     const modJson = await modRes.json();
+    assert.equal(modJson.ok, false);
     assert.equal(modJson.status, 'suspended');
+    assert.equal(modJson.outcome, 'failed');
+    assert.equal(modJson.persistence.firestore.configured, false);
+    assert.equal(modJson.persistence.supabase.configured, false);
 
     const annRes = await fetch(`http://127.0.0.1:${port}/admin/announcements`, {
       method: 'POST',
@@ -298,6 +483,9 @@ test('Optional Express /admin/* Super Admin endpoints enforce Bearer auth and re
     server.close();
     if (prevToken === undefined) delete process.env.AURA_BACKEND_ADMIN_TOKEN;
     else process.env.AURA_BACKEND_ADMIN_TOKEN = prevToken;
+    if (prevSupabaseUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevSupabaseUrl;
+    if (prevSupabaseKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevSupabaseKey;
+    if (prevServiceAccount === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON; else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = prevServiceAccount;
   }
 });
 
@@ -675,17 +863,17 @@ test('Phase 6: Brain scoring, partial completion, missing params, 12-state tasks
   auraBrain.reset();
 
   // Weighted tool selection picks open_website over open_app for URLs
-  const webPlan = auraBrain.create('open https://example.com', 'p6-web', 2000);
+  const webPlan = auraBrain.create('open https://example.com', 'p6-web', 2000, 'u1');
   assert.equal(webPlan.steps[0].toolId, 'open_website');
 
   // Missing parameter detection refuses to guess
-  const missingPlan = auraBrain.create('send relay', 'p6-missing', 2000);
+  const missingPlan = auraBrain.create('send relay', 'p6-missing', 2000, 'u1');
   assert.equal(missingPlan.state, 'awaiting_input');
   const blocked = await auraBrain.run(missingPlan.id, { actor: 'u1' });
   assert.match(blocked.error || '', /Missing required parameter/);
 
   // Multi-step partial completion reports partially_completed instead of success
-  const partialPlan = auraBrain.create('open https://example.com then weather in Lahore', 'p6-partial', 2000);
+  const partialPlan = auraBrain.create('open https://example.com then weather in Lahore', 'p6-partial', 2000, 'u1');
   const partialDone = await auraBrain.run(partialPlan.id, { actor: 'u1' });
   assert.equal(partialDone.state, 'partially_completed');
   assert.equal(partialDone.steps[0].status, 'completed');
@@ -866,7 +1054,7 @@ test('Phase 7: Per-UID AURA UID isolation, concurrent sync dedupe, access states
       body: JSON.stringify({ displayName: 'Alpha' }),
     }).then((r) => r.json());
 
-    assert.equal(syncAlpha1.accessState, 'AUTHENTICATED');
+    assert.equal(syncAlpha1.accessState, 'SECURITY_RESTRICTED', 'unknown moderation state is surfaced without pretending the backend verified the account');
     assert.match(syncAlpha1.auraUid, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     assert.match(syncBeta.auraUid, /^AURA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     assert.notEqual(syncAlpha1.auraUid, syncBeta.auraUid);
@@ -898,9 +1086,11 @@ test('Phase 7: Per-UID AURA UID isolation, concurrent sync dedupe, access states
       headers: authHdr,
       body: JSON.stringify({ action: 'BAN', reason: 'Verified spam automation' }),
     });
-    assert.equal(validBan.status, 200);
+    assert.equal(validBan.status, 503, 'admin moderation must not report success when no backend confirms persistence');
     const banJson = await validBan.json();
-    assert.equal(banJson.accessState, 'BANNED');
+    assert.equal(banJson.ok, false);
+    assert.equal(banJson.outcome, 'failed');
+    assert.equal(banJson.code, 'MODERATION_PERSISTENCE_FAILED');
 
     const [usersRes, msgsRes, annsRes, auditRes] = await Promise.all([
       fetch(`http://127.0.0.1:${port}/admin/users`, { headers: authHdr }),

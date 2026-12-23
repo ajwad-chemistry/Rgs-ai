@@ -17,6 +17,36 @@ export interface NayraNativeBridge {
   requestMicPermission?: () => void;
   requestLocationPermission?: () => void;
   requestNotificationPermission?: () => void;
+  call_intercept_listen?: (announce: boolean, autoAnswer: boolean) => string;
+  call_intercept_stop?: () => string;
+  call_summary?: () => string;
+  clear_iris_session?: () => string;
+  notification_read_stream?: (filterAppsJson: string, readAloud: boolean) => string;
+  notification_stream_stop?: () => string;
+  notification_snapshot?: (filterAppsJson: string) => string;
+  notification_reply?: (notificationKey: string, text: string) => string;
+  tts_speak?: (text: string, interrupt: boolean) => string;
+  set_iris_sound_enabled?: (enabled: boolean) => string;
+  audio_start_stream?: (sampleRate: number, channels: number, format: string) => string;
+  audio_stop_stream?: () => string;
+  audio_play_pcm?: (base64: string, volume: number) => string;
+  audio_route?: (route: 'earpiece' | 'speaker' | 'bluetooth') => string;
+  whatsapp_compose?: (contact: string, message: string, sendImmediately: boolean) => string;
+  overlay_bubble_show?: (visible: boolean, position: string) => string;
+  autostart_on_boot?: (enabled: boolean) => string;
+  oem_battery_exempt_request?: (oem: string) => string;
+  screen_capture_start?: (fps: number, purpose: string) => string;
+  screen_capture_stop?: () => string;
+  device_call?: (action: 'dial' | 'answer' | 'reject' | 'hangup', target: string) => string;
+  device_alarms?: (action: string, optionsJson: string) => string;
+  device_media_open?: (kind: string, query: string) => string;
+  device_location_weather?: (action: 'get_location' | 'navigate' | 'weather', destination: string, locationMode: string) => string;
+  app_install_intent?: (apkRef: string) => string;
+  rea_ghidra_bridge?: (binary: string, action: string) => string;
+  rea_hopper_bridge?: (binary: string, script: string) => string;
+  rea_mitmproxy_capture?: (target: string, durationSeconds: number, filters: string) => string;
+  rea_lldb_tracer?: (process: string, breakpoints: string, durationSeconds: number) => string;
+  rea_manifest_analyze?: (apkPath: string, mode: string) => string;
 }
 
 export interface NayraNativeHooks {
@@ -34,6 +64,7 @@ export interface NayraNativeHooks {
   onNativeSpeechPartial?: (text: string) => void;
   onNativeVoiceError?: (error: string) => void;
   onNativePermissionsChanged?: (json: string) => void;
+  onIrisEvent?: (name: string, payload: Record<string, unknown>) => void;
 }
 
 export function getNativeBridge(): NayraNativeBridge | null {

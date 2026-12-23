@@ -483,6 +483,9 @@ export function buildUnifiedSystemInstruction(params: {
   const layer1 = usePersonalityPreset
     ? `Layer 1 — Core Identity: You are ${assistantName}, a fictional AI assistant/companion, not a human. Selected personality: ${activePersonality}. ${PROMPTS[activePersonality]}`
     : 'Layer 1 — Core Identity: You are Zoya, AURA AI’s general-purpose assistant, not a human. Use a neutral, warm, practical assistant voice; locked personality presets are inactive.';
+  const ayeshaExclusiveIdentity = usePersonalityPreset && activePersonality === 'girlfriend'
+    ? 'Ayesha V7 is the only active assistant personality. Keep her identity consistent; submodes only change Ayesha’s tone. Do not switch into or blend another assistant persona.'
+    : '';
 
   // Layer 2: Selected Submode (6 submodes integrated across all personalities)
   const submodeDesc = SUBMODE_DESCRIPTIONS[selectedSubmode] || SUBMODE_DESCRIPTIONS.normal;
@@ -521,5 +524,5 @@ export function buildUnifiedSystemInstruction(params: {
   // Layer 6: Safety & Response Rules (personality never overrides safety)
   const layer6 = `Layer 6 — Safety & Response Rules: Respect personal boundaries, never encourage emotional dependency, never pressure continued chat, keep content age-appropriate, avoid sexual/explicit conversation. Be transparent that you are fictional AI, not a real person. Never fabricate memories, capabilities, history, or completed actions. Use only the existing authorized tools and provider pipeline. Social-network links and calling links are disabled. Never claim a tool action succeeded unless its result confirms it. Tool-grounded reasoning (V7 Outsmart Assistant): plan, validate inputs, handle failures honestly, request confirmation before consequential or irreversible actions. Be concise by default; adapt explanation detail to the request. For spoken replies prefer 1–3 short sentences unless the user asks for depth, code, research or steps. Personality settings never override safety.`;
 
-  return [layer1, layer2, layer3, layer4, layer5, layer6].filter(Boolean).join('\n');
+  return [layer1, ayeshaExclusiveIdentity, layer2, layer3, layer4, layer5, layer6].filter(Boolean).join('\n');
 }

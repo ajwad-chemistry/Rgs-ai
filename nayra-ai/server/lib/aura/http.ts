@@ -117,13 +117,20 @@ export interface AuraHttpContext {
   /** Injected by Phase 7 (AI Brain / tool registry). */
   taskExecutor?: TaskExecutor;
   /** Bridge to the existing `executeUnifiedTool()` dispatcher in server.ts. */
-  toolExecutor?: (toolId: string, args: Record<string, unknown>, actor: string) => Promise<{ ok: boolean; [k: string]: unknown }>;
+  toolExecutor?: (
+    toolId: string,
+    args: Record<string, unknown>,
+    actor: string,
+    options: { signal: AbortSignal; attempt: number; operationId: string },
+  ) => Promise<{ ok: boolean; [k: string]: unknown }>;
   /** Optional provider-backed reasoner for non-tool Brain steps. */
   brainReasoner?: BrainReasoner;
   /** In-memory voice session state (Phase 8; not persisted). */
   voiceSessions?: Map<string, VoiceSessionState>;
   proactiveConsents?: Map<string, ProactiveConsent>;
   studySessions?: Map<string, StudySession>;
+  /** Ownership metadata is kept beside the process-local Study session store. */
+  studySessionOwners?: Map<string, string>;
   /** Optional server-side role lookup (e.g. Supabase `admin_roles`). */
   resolveServerRole?(actor: { uid: string; email?: string; authMode?: string }, req: Request): Promise<string | null | undefined>;
   rateLimiter?: AuraRateLimiter;
@@ -218,7 +225,11 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   auraToolRegistry.clearExecutors();
   if (ctx.toolExecutor) {
     for (const tool of auraToolRegistry.list({ status: 'active-backend' })) {
-      auraToolRegistry.registerExecutor(tool.id, (args, o) => ctx.toolExecutor!(tool.id, args, o.actor));
+      auraToolRegistry.registerExecutor(tool.id, (args, o) => ctx.toolExecutor!(tool.id, args, o.actor, {
+        signal: o.signal,
+        attempt: o.attempt,
+        operationId: o.operationId,
+      }));
     }
   }
   // ------------------------------------------------------------- identity --
@@ -505,6 +516,14 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     res.json({ tools, stats: auraToolRegistry.stats() });
   });
 
+  app.get('/api/aura/tools/operations/:id', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const operation = auraToolRegistry.getOperation(req.params.id, actorUid(actor));
+    if (!operation) { res.status(404).json({ error: 'Tool operation not found.' }); return; }
+    res.json({ operation });
+  });
+
   app.get('/api/aura/tools/:id', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
@@ -518,13 +537,36 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     if (!actor) return;
     const body = (req.body || {}) as Record<string, unknown>;
     const args = body.args && typeof body.args === 'object' ? body.args as Record<string, unknown> : {};
-    const { result: outcome, durationMs } = await measureAsync('tool', () => auraToolRegistry.execute(req.params.id, args, {
-      actor: actorUid(actor),
-      confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
-      idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
-      timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
-    }), () => ctx.now());
-    res.status(outcome.ok ? 200 : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled') ? 403 : 502).json({ ...outcome, durationMs });
+    const controller = new AbortController();
+    const onResponseClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on?.('close', onResponseClose);
+    let outcome: Awaited<ReturnType<typeof auraToolRegistry.execute>>;
+    let durationMs = 0;
+    try {
+      const measured = await measureAsync('tool', () => auraToolRegistry.execute(req.params.id, args, {
+        actor: actorUid(actor),
+        confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
+        idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
+        timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+        signal: controller.signal,
+      }), () => ctx.now());
+      outcome = measured.result;
+      durationMs = measured.durationMs;
+    } finally {
+      res.off?.('close', onResponseClose);
+    }
+    const statusCode = outcome.ok
+      ? 200
+      : outcome.status === 'outcome_unknown'
+        ? 202
+        : outcome.status === 'cancelled' || outcome.error?.includes('idempotency key')
+          ? 409
+          : outcome.error?.includes('confirmation') || outcome.error?.includes('disabled')
+            ? 403
+            : 502;
+    res.status(statusCode).json({ ...outcome, durationMs });
   });
 
   // ------------------------------------------------- Phase 7: AI Brain --
@@ -534,20 +576,21 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
     const body = (req.body || {}) as Record<string, unknown>;
     const goal = String(body.goal ?? '').trim();
     if (!goal) { res.status(400).json({ error: 'A goal is required.' }); return; }
-    const plan = auraBrain.create(goal, ctx.makeId('brain'), ctx.now());
+    const plan = auraBrain.create(goal, ctx.makeId('brain'), ctx.now(), actorUid(actor));
     res.json({ plan, compressedContext: compressPlan(plan) });
   });
 
   app.get('/api/aura/brain', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    res.json({ plans: auraBrain.list(), stats: auraBrain.stats(), limits: AURA_LIMITS });
+    const uid = actorUid(actor);
+    res.json({ plans: auraBrain.list(uid), stats: auraBrain.stats(uid), limits: AURA_LIMITS });
   });
 
   app.get('/api/aura/brain/:id', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const plan = auraBrain.get(req.params.id);
+    const plan = auraBrain.get(req.params.id, actorUid(actor));
     if (!plan) { res.status(404).json({ error: 'Plan not found.' }); return; }
     res.json({ plan, compressedContext: compressPlan(plan) });
   });
@@ -555,14 +598,14 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/brain/:id/run', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    if (!auraBrain.get(req.params.id)) { res.status(404).json({ error: 'Plan not found.' }); return; }
+    if (!auraBrain.get(req.params.id, actorUid(actor))) { res.status(404).json({ error: 'Plan not found.' }); return; }
     const body = (req.body || {}) as Record<string, unknown>;
     const plan = await auraBrain.run(req.params.id, {
       actor: actorUid(actor),
       confirmed: body.confirmed === true || req.header('x-aura-confirm') === 'CONFIRM',
       reasoner: ctx.brainReasoner,
     });
-    res.status(plan.state === 'completed' ? 200 : plan.error?.includes('confirmation') ? 428 : 502).json({
+    res.status(plan.state === 'completed' ? 200 : plan.state === 'outcome_unknown' ? 202 : plan.error?.includes('confirmation') ? 428 : 502).json({
       plan, compressedContext: compressPlan(plan),
     });
   });
@@ -570,7 +613,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/brain/:id/cancel', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const plan = auraBrain.cancel(req.params.id, ctx.now());
+    const plan = auraBrain.cancel(req.params.id, actorUid(actor), ctx.now());
     if (!plan) { res.status(404).json({ error: 'Plan not found.' }); return; }
     res.json({ plan });
   });
@@ -730,11 +773,24 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
 
   // ------------------------------------------ Phase 11: Study Mode --
   const studies = ctx.studySessions ?? new Map<string, StudySession>();
+  const studyOwners = ctx.studySessionOwners ?? new Map<string, string>();
+  const ownedStudy = (id: string, uid: string): StudySession | undefined =>
+    studyOwners.get(id) === uid ? studies.get(id) : undefined;
 
   app.get('/api/aura/study/policy', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
     res.json(STUDY_POLICY);
+  });
+
+  app.get('/api/aura/study', async (req: Request, res: Response) => {
+    const actor = await ctx.resolveActor(req, res);
+    if (!actor) return;
+    const uid = actorUid(actor);
+    const sessions = [...studies.values()]
+      .filter((session) => studyOwners.get(session.id) === uid)
+      .slice(-50);
+    res.json({ sessions });
   });
 
   app.post('/api/aura/study/session', async (req: Request, res: Response) => {
@@ -747,13 +803,14 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
       now: ctx.now(),
     });
     studies.set(session.id, session);
+    studyOwners.set(session.id, actorUid(actor));
     res.json({ session, policy: STUDY_POLICY });
   });
 
   app.get('/api/aura/study/:id', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const session = studies.get(req.params.id);
+    const session = ownedStudy(req.params.id, actorUid(actor));
     if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
     res.json({ session });
   });
@@ -761,7 +818,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/study/:id/note', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const session = studies.get(req.params.id);
+    const session = ownedStudy(req.params.id, actorUid(actor));
     if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
     const body = (req.body || {}) as Record<string, unknown>;
     const source = body.source === 'ocr' ? 'ocr' : body.source === 'summary' ? 'summary' : 'typed';
@@ -774,7 +831,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/study/:id/summary', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const session = studies.get(req.params.id);
+    const session = ownedStudy(req.params.id, actorUid(actor));
     if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
     const result = buildStudySummary(session, ctx.now());
     if (result.error) { res.status(400).json({ error: result.error }); return; }
@@ -785,7 +842,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/study/:id/quiz', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const session = studies.get(req.params.id);
+    const session = ownedStudy(req.params.id, actorUid(actor));
     if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
     const body = (req.body || {}) as Record<string, unknown>;
     const result = generateStudyQuiz(session, typeof body.count === 'number' ? body.count : 3, ctx.now());
@@ -797,7 +854,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
   app.post('/api/aura/study/:id/answer', async (req: Request, res: Response) => {
     const actor = await ctx.resolveActor(req, res);
     if (!actor) return;
-    const session = studies.get(req.params.id);
+    const session = ownedStudy(req.params.id, actorUid(actor));
     if (!session) { res.status(404).json({ error: 'Study session not found.' }); return; }
     const body = (req.body || {}) as Record<string, unknown>;
     const result = answerStudyQuestion(session, String(body.questionId ?? ''), String(body.answer ?? ''), ctx.now());
@@ -824,7 +881,7 @@ export function registerAuraRoutes(app: Express, ctx: AuraHttpContext): void {
       rateLimiter: auraRateLimiter.stats(),
       audit: auraAudit.stats(),
       tools: auraToolRegistry.stats(),
-      brain: auraBrain.stats(),
+      brain: auraBrain.stats(actorUid(actor)),
       subscriptionPolicy: AURA_CONFIG.subscription.policy,
       versionCompatibility: checkApiVersion(req.header('x-aura-api-version')),
     });
