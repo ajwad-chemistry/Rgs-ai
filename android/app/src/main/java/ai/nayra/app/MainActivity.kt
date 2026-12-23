@@ -7,7 +7,7 @@ package ai.nayra.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.app.AlarmClock
+import android.provider.AlarmClock
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -945,10 +945,10 @@ class MainActivity : AppCompatActivity() {
             put("notificationListener", notificationListenerGranted())
             put("battery", batteryUnrestricted())
             put("location", locationGranted())
-            put("callState", ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
-            put("answerCalls", ContextCompat.checkSelfPermission(this, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED)
-            put("contacts", ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
-            put("calendar", ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+            put("callState", ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
+            put("answerCalls", ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED)
+            put("contacts", ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+            put("calendar", ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
             put("notificationStream", prefs.getBoolean(IrisPrefs.NOTIFICATION_STREAM_ENABLED, false))
             put("notificationReadAloud", prefs.getBoolean(IrisPrefs.NOTIFICATION_READ_ALOUD, false) && prefs.getBoolean(IrisPrefs.SOUND_OUTPUT_ENABLED, true))
             put("callListening", prefs.getBoolean(IrisPrefs.CALL_LISTEN_ENABLED, false))
