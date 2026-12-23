@@ -61,6 +61,7 @@ data class AuraNativeUiState(
     val wakeWordEnabled: Boolean = false,
     val autoMemory: Boolean = true,
     val proactiveMode: Boolean = true,
+    val appUrl: String = "",
     val customApiBase: String = "",
     val permissions: AuraPermissionSnapshot = AuraPermissionSnapshot(),
     val statusBanner: String = "",
@@ -117,5 +118,5 @@ val AURA_SETTINGS_SECTIONS_15 = listOf(
     AuraSettingsSectionMeta(12, "Android Permission Center", "Mic, Overlay, Accessibility, Battery, Notifications"),
     AuraSettingsSectionMeta(13, "Location Policy (Optional)", "Off, Approximate, or Precise on-demand"),
     AuraSettingsSectionMeta(14, "Export & Local Data Controls", "Export JSON archive or clear local chats"),
-    AuraSettingsSectionMeta(15, "Embedded Backend & Diagnostics", "Local engine status & optional HTTPS bridge"),
+    AuraSettingsSectionMeta(15, "App URL, Backend & Diagnostics", "Hosted HTTPS sign-in page, local engine status & optional API bridge"),
 )

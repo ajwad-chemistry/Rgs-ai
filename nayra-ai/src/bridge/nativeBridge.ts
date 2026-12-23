@@ -90,14 +90,21 @@ export function resolveBrowserAuthOrigin(): string {
     NAYRA_APP_URL?: string;
     NAYRA_API_BASE?: string;
   };
+  const isBundledAssetOrigin = window.location.hostname.toLowerCase() === 'appassets.androidplatform.net';
   const candidates = [
-    w.NAYRA_APP_URL,
-    w.NAYRA_API_BASE,
-    window.location.origin.includes('appassets.androidplatform.net') ? '' : window.location.origin,
+    { value: w.NAYRA_APP_URL, originOnly: false },
+    { value: isBundledAssetOrigin ? '' : window.location.origin, originOnly: false },
+    { value: w.NAYRA_API_BASE, originOnly: true },
   ];
-  for (const c of candidates) {
-    if (c && /^https:\/\//i.test(c)) {
-      return c.replace(/\/+$/, '');
+  for (const candidate of candidates) {
+    if (!candidate.value) continue;
+    try {
+      const url = new URL(candidate.value);
+      if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) {
+        return candidate.originOnly ? url.origin : url.toString().replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore invalid configuration and try the next trusted HTTPS candidate.
     }
   }
   return '';

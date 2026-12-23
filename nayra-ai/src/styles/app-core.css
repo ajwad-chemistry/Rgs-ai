@@ -2673,6 +2673,275 @@
       color: #292929;
     }
 
+    /* Text-led, calm account entry: no splash art or decorative illustration. */
+    .aura-auth-card {
+      position: relative;
+      max-width: 438px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 28px 28px 24px;
+      border: 1px solid rgba(255, 255, 255, .82);
+      border-radius: 24px;
+      background: linear-gradient(155deg, #fffdfa 0%, #ffffff 64%, #fff5f5 100%);
+      color: #20242e;
+      box-shadow: 0 28px 90px rgba(7, 12, 24, .38);
+      gap: 0;
+    }
+
+    .aura-auth-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: 4px;
+      background: linear-gradient(90deg, #c93645 0%, #e57e75 54%, #d6ae78 100%);
+    }
+
+    .aura-auth-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 30px;
+    }
+
+    .aura-auth-monogram {
+      display: grid;
+      width: 46px;
+      height: 46px;
+      flex: 0 0 46px;
+      place-items: center;
+      border: 1px solid #f0d4d5;
+      border-radius: 15px;
+      background: #fbebeb;
+      color: #bd3445;
+      font-family: var(--font-ui);
+      font-size: 23px;
+      font-weight: 850;
+      letter-spacing: -.08em;
+    }
+
+    .aura-auth-wordmark {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .aura-auth-wordmark strong {
+      color: #242733;
+      font-size: 16px;
+      font-weight: 850;
+      letter-spacing: .09em;
+    }
+
+    .aura-auth-wordmark i {
+      color: #c93645;
+      font-style: normal;
+    }
+
+    .aura-auth-wordmark small {
+      color: #858997;
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: .17em;
+    }
+
+    .aura-auth-copy {
+      margin-bottom: 20px;
+    }
+
+    .aura-auth-kicker {
+      color: #bc3949;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .17em;
+    }
+
+    .aura-auth-card .aura-gate-title {
+      margin: 8px 0 9px;
+      color: #20242e;
+      font-size: clamp(28px, 7vw, 34px);
+      font-weight: 780;
+      letter-spacing: -.045em;
+      line-height: 1.12;
+    }
+
+    .aura-auth-card .aura-gate-sub {
+      max-width: 35ch;
+      color: #5d6270;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .aura-auth-detail {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin: 0 0 18px;
+      padding: 13px 14px;
+      border: 1px solid #ececf0;
+      border-radius: 14px;
+      background: rgba(250, 250, 252, .9);
+    }
+
+    .aura-auth-detail-index {
+      display: grid;
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      place-items: center;
+      border-radius: 9px;
+      background: #f8e9ea;
+      color: #bd3445;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+    }
+
+    .aura-auth-detail > span:last-child {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 1px;
+    }
+
+    .aura-auth-detail strong {
+      color: #343844;
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .aura-auth-detail small {
+      color: #777d8b;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .aura-auth-card .aura-auth-error {
+      margin: 0 0 14px;
+      padding: 12px 14px;
+      border-color: #f0c6ca;
+      background: #fff1f1;
+      color: #8d2937;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+    .aura-auth-card .aura-auth-error.is-info {
+      border-color: #e5e7ec;
+      background: #f7f8fa;
+      color: #505666;
+    }
+
+    .aura-auth-primary,
+    .aura-auth-secondary {
+      display: flex;
+      width: 100%;
+      min-height: 52px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      font: inherit;
+      cursor: pointer;
+      transition: transform .16s ease, background .16s ease, box-shadow .16s ease, border-color .16s ease;
+    }
+
+    .aura-auth-primary {
+      position: relative;
+      gap: 11px;
+      border: 1px solid #bd3445;
+      background: #c93645;
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(201, 54, 69, .18);
+      font-size: 14px;
+      font-weight: 750;
+    }
+
+    .aura-auth-google-mark {
+      display: grid;
+      width: 25px;
+      height: 25px;
+      place-items: center;
+      border-radius: 7px;
+      background: #fff;
+      color: #4285f4;
+      font-family: Arial, sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .aura-auth-button-arrow {
+      position: absolute;
+      right: 17px;
+      font-size: 18px;
+      font-weight: 500;
+      opacity: .8;
+    }
+
+    .aura-auth-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: #b82f3e;
+      box-shadow: 0 11px 24px rgba(201, 54, 69, .24);
+    }
+
+    .aura-auth-secondary {
+      min-height: 44px;
+      margin-top: 9px;
+      border: 1px solid #e4e5ea;
+      background: transparent;
+      color: #525765;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .aura-auth-secondary:hover {
+      border-color: #d4b8bb;
+      background: #fff7f7;
+    }
+
+    .aura-auth-primary:focus-visible,
+    .aura-auth-secondary:focus-visible {
+      outline: 3px solid rgba(201, 54, 69, .28);
+      outline-offset: 3px;
+    }
+
+    .aura-auth-primary:disabled {
+      cursor: wait;
+      opacity: .7;
+    }
+
+    .aura-auth-footnote {
+      margin: 17px 0 0;
+      color: #858997;
+      font-size: 10.5px;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .aura-auth-footnote strong {
+      color: #575d6b;
+      font-weight: 750;
+    }
+
+    @media (max-width: 480px) {
+      .aura-auth-card {
+        padding: 24px 21px 21px;
+        border-radius: 21px;
+      }
+
+      .aura-auth-brand {
+        margin-bottom: 24px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .aura-auth-primary,
+      .aura-auth-secondary {
+        transition: none;
+      }
+    }
+
     .bottom-actions-row {
       display: flex;
       align-items: center;

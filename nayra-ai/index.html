@@ -780,15 +780,29 @@
     <button type="button" id="ayesha-activation-sound" class="ayesha-activation-lock__sound" aria-label="Mute activation animation" aria-pressed="true">♫ SOUND ON</button>
   </div>
 
-  <div class="aura-gate-overlay" id="aura-auth-gate" role="dialog" aria-modal="true" aria-label="Sign in to AURA AI">
-    <div class="aura-gate-card">
-      <span class="aura-gate-badge">100% Free · AURA AI</span>
-      <div class="aura-gate-title">Welcome to AURA AI</div>
-      <div class="aura-gate-sub">Sign in with your verified Google Account to provision your trusted AURA UID, sync your profile, and launch Zoya.</div>
-      <div class="aura-gate-reason" id="aura-auth-gate-msg" style="display:none"></div>
-      <button type="button" class="maya-btn" id="aura-gate-signin-btn">Continue with Google</button>
-      <button type="button" class="maya-btn ghost" id="aura-gate-setup-btn">Open Settings / Permissions First</button>
-      <div class="privacy-note">No subscription, no paywall — completely free for all users.</div>
+  <div class="aura-gate-overlay" id="aura-auth-gate" role="dialog" aria-modal="true" aria-labelledby="aura-auth-gate-title" aria-describedby="aura-auth-gate-sub aura-auth-gate-msg">
+    <div class="aura-gate-card aura-auth-card">
+      <div class="aura-auth-brand" aria-label="AURA AI">
+        <span class="aura-auth-monogram" aria-hidden="true">A</span>
+        <span class="aura-auth-wordmark"><strong>AURA <i>AI</i></strong><small>YOUR PERSONAL AI</small></span>
+      </div>
+      <div class="aura-auth-copy">
+        <span class="aura-auth-kicker">SECURE ACCOUNT ACCESS</span>
+        <h2 class="aura-gate-title" id="aura-auth-gate-title">Make AURA yours.</h2>
+        <p class="aura-gate-sub" id="aura-auth-gate-sub">Continue with a verified Google account to create your trusted AURA ID, keep your profile in sync, and start with Zoya.</p>
+      </div>
+      <div class="aura-auth-detail">
+        <span class="aura-auth-detail-index" aria-hidden="true">01</span>
+        <span><strong>One account, ready when you are</strong><small>Your sign-in secures your AURA identity and preferences.</small></span>
+      </div>
+      <div class="aura-gate-reason aura-auth-error" id="aura-auth-gate-msg" role="alert" aria-live="assertive" tabindex="-1" style="display:none"></div>
+      <button type="button" class="aura-auth-primary" id="aura-gate-signin-btn">
+        <span class="aura-auth-google-mark" aria-hidden="true">G</span>
+        <span>Continue with Google</span>
+        <span class="aura-auth-button-arrow" aria-hidden="true">→</span>
+      </button>
+      <button type="button" class="aura-auth-secondary" id="aura-gate-setup-btn">Set up app first</button>
+      <p class="aura-auth-footnote"><strong>Free for everyone.</strong> No subscription or paywall. Google handles your sign-in securely.</p>
     </div>
   </div>
 
@@ -5243,8 +5257,11 @@
             setTicker('GOOGLE SIGN-IN COMPLETED');
             setOrbVoiceHud('AURA READY', 'Browser sign-in successful — welcome back to AURA AI!');
           } catch (err) {
-            const msg = err && err.message ? err.message : 'Browser sign-in failed.';
+            const msg = window.NAYRA_CLOUD && window.NAYRA_CLOUD.getAuthErrorMessage
+              ? window.NAYRA_CLOUD.getAuthErrorMessage(err)
+              : 'Browser Google sign-in could not be completed. Please try again.';
             if (authMsg) {
+              authMsg.classList.remove('is-info');
               authMsg.style.display = 'block';
               authMsg.textContent = msg;
             }
@@ -7315,33 +7332,51 @@
         });
       }
 
+      let authSignInPending = false;
+
       async function triggerGoogleSignIn() {
         const authMsg = document.getElementById('aura-auth-gate-msg');
-        if (!window.NAYRA_CLOUD) return;
+        const signInBtn = document.getElementById('aura-gate-signin-btn');
+        if (!window.NAYRA_CLOUD || authSignInPending) return;
+        authSignInPending = true;
+        if (signInBtn) {
+          signInBtn.disabled = true;
+          signInBtn.setAttribute('aria-busy', 'true');
+        }
         try {
-          if (authMsg) { authMsg.style.display = 'none'; authMsg.textContent = ''; }
+          if (authMsg) {
+            authMsg.style.display = 'none';
+            authMsg.textContent = '';
+            authMsg.classList.remove('is-info');
+          }
           const result = await window.NAYRA_CLOUD.signIn();
           if (result && result.browserLaunched) {
             if (authMsg) {
+              authMsg.classList.add('is-info');
               authMsg.style.display = 'block';
-              authMsg.textContent = 'Browser mein Google Sign-In complete karein — app par automatic wapas aa jayenge.';
+              authMsg.textContent = 'A secure browser has opened. Finish Google sign-in there and AURA will return here automatically.';
             }
-            setTicker('OPENING BROWSER FOR GOOGLE SIGN-IN...');
+            setTicker('OPENING SECURE GOOGLE SIGN-IN...');
             return;
           }
           userBypassedGateForSetup = false;
           await mayaCtrl.refresh();
         } catch (err) {
-          const msg = err && err.message ? err.message : 'Google sign-in cancelled or failed.';
+          const msg = window.NAYRA_CLOUD.getAuthErrorMessage
+            ? window.NAYRA_CLOUD.getAuthErrorMessage(err)
+            : 'Google sign-in could not be completed. Please try again.';
           if (authMsg) {
+            authMsg.classList.remove('is-info');
             authMsg.style.display = 'block';
-            authMsg.textContent = msg.includes('unauthorized-domain')
-              ? 'Firebase domain notice: Add "appassets.androidplatform.net" under Firebase Console → Authentication → Settings → Authorized Domains.'
-              : msg.includes('disallowed_useragent')
-                ? 'Google blocked WebView sign-in. Settings mein apna HTTPS App URL / API Base daalein taaki Browser redirect sign-in chale.'
-                : msg;
+            authMsg.textContent = msg;
           }
           setTicker(msg.toUpperCase().slice(0, 48));
+        } finally {
+          authSignInPending = false;
+          if (signInBtn) {
+            signInBtn.disabled = false;
+            signInBtn.setAttribute('aria-busy', 'false');
+          }
         }
       }
 
@@ -7359,6 +7394,10 @@
 
       document.getElementById('aura-gate-signin-btn').addEventListener('click', triggerGoogleSignIn);
       document.getElementById('aura-gate-setup-btn').addEventListener('click', () => {
+        if (window.NAYRA_NATIVE && typeof window.NAYRA_NATIVE.openSettings === 'function') {
+          window.NAYRA_NATIVE.openSettings();
+          return;
+        }
         userBypassedGateForSetup = true;
         document.getElementById('aura-auth-gate').classList.remove('open');
         openMayaDrawer('config');

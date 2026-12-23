@@ -84,9 +84,11 @@ interface AuraNativeUiCallbacks {
     fun onRequestBatteryOptimization()
     fun onRequestLocationPermission()
     fun onRefreshPermissions()
+    fun onOpenNativeSettings()
     fun onOpenWebTab(tab: String)
     fun onExportData()
     fun onClearChats()
+    fun onSaveAppUrl(url: String)
     fun onSaveCustomApiBase(url: String)
     fun onFinishOnboarding()
 }
@@ -184,21 +186,36 @@ private fun GoogleLoginStep(
     state: AuraNativeUiState,
     callbacks: AuraNativeUiCallbacks,
 ) {
-    AuraLightCard(title = "Step 1 of 5 · Google Sign-In") {
+    AuraLightCard(title = "Step 1 of 5 · Secure account access") {
         Text(
-            text = "Sign in with a verified Google Account to synchronize your AURA profile, trusted UID, and preferences.",
+            text = "Make AURA yours.",
+            color = AuraLightRedTokens.Text,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 22.sp,
+            letterSpacing = (-0.6).sp,
+        )
+        Text(
+            text = "Continue with a verified Google account to create your trusted AURA ID and keep your profile and preferences in sync.",
             color = AuraLightRedTokens.Text,
             fontSize = 14.sp,
+            lineHeight = 21.sp,
+        )
+        Text(
+            text = "Google handles account verification in its own sign-in flow; your Google password is never entered into AURA.",
+            color = AuraLightRedTokens.Text.copy(alpha = 0.72f),
+            fontSize = 11.5.sp,
+            lineHeight = 17.sp,
         )
         if (state.signedIn) {
             Text(
                 text = "Signed in as ${state.displayName} (${state.email})",
                 fontWeight = FontWeight.Bold,
                 color = AuraLightRedTokens.Success,
+                fontSize = 12.sp,
             )
         }
         PrimaryAuraButton("Continue with Google", callbacks::onTriggerGoogleSignIn)
-        SecondaryAuraButton("Open 15-Section Settings", { callbacks.onOpenWebTab("config") })
+        SecondaryAuraButton("Configure sign-in settings", callbacks::onOpenNativeSettings)
     }
 }
 
@@ -430,6 +447,7 @@ private fun AuraSettings15Screen(
     state: AuraNativeUiState,
     callbacks: AuraNativeUiCallbacks,
 ) {
+    var appUrlInput by remember(state.appUrl) { mutableStateOf(state.appUrl) }
     var apiUrlInput by remember(state.customApiBase) { mutableStateOf(state.customApiBase) }
 
     Scaffold(
@@ -595,12 +613,32 @@ private fun AuraSettings15Screen(
                 }
             }
 
-            // 15. Embedded Backend & Diagnostics
-            AuraLightCard(title = "15. Embedded Backend & Remote Bridge") {
+            // 15. Hosted App URL, embedded backend & diagnostics
+            AuraLightCard(title = "15. App URL, Backend & Diagnostics") {
+                Text(
+                    "Android uses the hosted HTTPS AURA page in the system browser for Google sign-in. Leave blank to keep this bundled app page; set a URL if browser sign-in needs a hosted page.",
+                    color = AuraLightRedTokens.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                AuraTextField(
+                    value = appUrlInput,
+                    onValueChange = { appUrlInput = it },
+                    label = "Optional HTTPS AURA App URL",
+                )
+                PrimaryAuraButton("Save App URL & Reload") {
+                    callbacks.onSaveAppUrl(appUrlInput.trim())
+                }
+                HorizontalDivider(color = AuraLightRedTokens.Accent)
+                Text(
+                    "Optional remote API bridge. Leave blank to use the built-in in-app backend.",
+                    color = AuraLightRedTokens.Text.copy(alpha = 0.75f),
+                    fontSize = 11.5.sp,
+                )
                 AuraTextField(
                     value = apiUrlInput,
                     onValueChange = { apiUrlInput = it },
-                    label = "Optional Remote HTTPS Backend URL (blank = built-in)",
+                    label = "Optional Remote HTTPS Backend URL",
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryAuraButton("Apply Backend URL") { callbacks.onSaveCustomApiBase(apiUrlInput.trim()) }

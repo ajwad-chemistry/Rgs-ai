@@ -1,7 +1,7 @@
 import './styles/app-core.css';
 import './styles/motion-upgrade.css';
 import { createClient, type SupabaseClient, type User as SupabaseUser } from '@supabase/supabase-js';
-import { notifyNativeOrbState } from './bridge/nativeBridge';
+import { getNativeBridge, notifyNativeOrbState, resolveBrowserAuthOrigin } from './bridge/nativeBridge';
 import { OrbFxEngine } from './orb/OrbFx';
 import {
   FIREBASE_PROJECT_ID,
@@ -9,6 +9,8 @@ import {
   auth,
   completeGoogleRedirectSignIn,
   completeGoogleRedirectTokens,
+  getGoogleAuthErrorCode,
+  getGoogleAuthErrorMessage,
   getFreshIdToken,
   logOut,
   onAuthStateChanged,
@@ -56,7 +58,9 @@ export interface NayraCloudBridge {
   };
   getFirebaseConfigInfo: () => { projectId: string; databaseId: string };
   isEmbeddedBackend: () => boolean;
-  signIn: () => Promise<void>;
+  signIn: () => Promise<{ browserLaunched: boolean }>;
+  completeNativeAuthCallback: (callbackUrl: string) => Promise<void>;
+  getAuthErrorMessage: (error: unknown) => string;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -414,7 +418,42 @@ const cloudBridge: NayraCloudBridge = {
     return !hasRemoteApiBase();
   },
   async signIn() {
+    const nativeBridge = getNativeBridge();
+    if (nativeBridge?.startBrowserSignIn) {
+      const configuredUrl = resolveBrowserAuthOrigin();
+      let browserAuthUrl: URL;
+      try {
+        browserAuthUrl = new URL(configuredUrl);
+      } catch {
+        throw Object.assign(
+          new Error('An HTTPS App URL is required for secure Android browser sign-in.'),
+          { code: 'auth/native-browser-origin-not-configured' },
+        );
+      }
+      if (browserAuthUrl.protocol !== 'https:' || !browserAuthUrl.hostname) {
+        throw Object.assign(
+          new Error('An HTTPS App URL is required for secure Android browser sign-in.'),
+          { code: 'auth/native-browser-origin-not-configured' },
+        );
+      }
+      browserAuthUrl.searchParams.set('native_auth', '1');
+      browserAuthUrl.hash = '';
+      nativeBridge.startBrowserSignIn(browserAuthUrl.toString());
+      return { browserLaunched: true };
+    }
     await signInWithGoogle();
+    return { browserLaunched: false };
+  },
+  async completeNativeAuthCallback(callbackUrl) {
+    const user = await signInWithBrowserCallbackUrl(callbackUrl);
+    if (!user) {
+      throw Object.assign(new Error('No Google account was returned by the browser.'), {
+        code: 'auth/missing-user',
+      });
+    }
+  },
+  getAuthErrorMessage(error) {
+    return getGoogleAuthErrorMessage(error);
   },
   async signInEmail(email, password) {
     if (!supabase) {
@@ -583,27 +622,50 @@ function buildAppAuthCallbackUrl(idToken: string | null, accessToken: string | n
   return `auraai://auth-callback#${params.toString()}`;
 }
 
+function displayGoogleAuthError(error: unknown): void {
+  const code = getGoogleAuthErrorCode(error);
+  console.warn('Google sign-in did not complete.', code || 'unknown error');
+  const authMsg = document.getElementById('aura-auth-gate-msg');
+  if (authMsg) {
+    authMsg.style.display = 'block';
+    authMsg.textContent = getGoogleAuthErrorMessage(error);
+  }
+}
+
 async function handleNativeBrowserRelayIfRequested() {
   if (typeof window === 'undefined') return;
   const qs = new URLSearchParams(window.location.search || '');
   if (qs.get('native_auth') !== '1') {
-    completeGoogleRedirectSignIn().catch(() => {});
+    completeGoogleRedirectSignIn().catch(displayGoogleAuthError);
     return;
   }
 
   try {
     const redirectTokens = await completeGoogleRedirectTokens();
-    if (redirectTokens && (redirectTokens.idToken || redirectTokens.accessToken)) {
-      window.location.replace(buildAppAuthCallbackUrl(redirectTokens.idToken, redirectTokens.accessToken));
-      return;
+    if (redirectTokens) {
+      if (redirectTokens.idToken || redirectTokens.accessToken) {
+        window.location.replace(buildAppAuthCallbackUrl(redirectTokens.idToken, redirectTokens.accessToken));
+        return;
+      }
+      throw Object.assign(new Error('Google returned no OAuth credential.'), {
+        code: 'auth/missing-google-credential',
+      });
     }
+
     const relayTokens = await signInWithGoogleForBrowserRelay();
-    if (relayTokens && (relayTokens.idToken || relayTokens.accessToken)) {
+    if (relayTokens.idToken || relayTokens.accessToken) {
       window.location.replace(buildAppAuthCallbackUrl(relayTokens.idToken, relayTokens.accessToken));
+    } else if (relayTokens.user) {
+      throw Object.assign(new Error('Google returned no OAuth credential.'), {
+        code: 'auth/missing-google-credential',
+      });
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'google_signin_failed';
-    window.location.replace(`auraai://auth-callback?error=${encodeURIComponent(msg)}`);
+    const code = getGoogleAuthErrorCode(err) || 'auth/google-signin-failed';
+    const callbackUrl = new URL('auraai://auth-callback');
+    callbackUrl.searchParams.set('error', code);
+    callbackUrl.searchParams.set('auth_host', window.location.hostname);
+    window.location.replace(callbackUrl.toString());
   }
 }
 

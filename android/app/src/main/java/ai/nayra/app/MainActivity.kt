@@ -921,6 +921,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshNativePermissionSnapshot() {
         nativeUiState.value = nativeUiState.value.copy(
+            appUrl = currentAppUrl,
             customApiBase = currentApiBase,
             permissions = AuraPermissionSnapshot(
                 mic = micGranted(),
@@ -1138,6 +1139,10 @@ class MainActivity : AppCompatActivity() {
             refreshNativePermissionSnapshot()
         }
 
+        override fun onOpenNativeSettings() {
+            showSettingsDialog()
+        }
+
         override fun onOpenWebTab(tab: String) {
             nativeUiState.value = nativeUiState.value.copy(overlayMode = AuraOverlayMode.NONE)
             callJsHook("onNativeOpenTab", tab)
@@ -1151,6 +1156,21 @@ class MainActivity : AppCompatActivity() {
         override fun onClearChats() {
             callJsHook("onNativeClearChats", "")
             Toast.makeText(this@MainActivity, "Local chats cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        override fun onSaveAppUrl(url: String) {
+            val target = url.trim()
+            if (target.isNotEmpty() && !isValidHttpsUrl(target)) {
+                Toast.makeText(this@MainActivity, "AURA App URL must be HTTPS", Toast.LENGTH_SHORT).show()
+                return
+            }
+            currentAppUrl = target
+            prefs.edit().putString(KEY_APP_URL, target).apply()
+            nativeUiState.value = nativeUiState.value.copy(
+                overlayMode = AuraOverlayMode.NONE,
+                appUrl = target,
+            )
+            loadCurrentTarget()
         }
 
         override fun onSaveCustomApiBase(url: String) {
@@ -2269,11 +2289,11 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startBrowserSignIn(authUrl: String) {
-            if (!isAssetOrigin() || !AuthRedirectManager.isValidHttpsUrl(authUrl)) return
+            if (!isTrustedNativePage() || !AuthRedirectManager.isValidHttpsUrl(authUrl)) return
             runOnUiThread {
                 val launched = authRedirectManager.launchBrowserSignIn(this@MainActivity, authUrl)
                 if (!launched) {
-                    callJsHook("onNativeAuthCallback", "auraai://auth-callback?error=browser_unavailable")
+                    callJsHook("onNativeAuthCallback", "auraai://auth-callback?error=auth%2Fbrowser-unavailable")
                 }
             }
         }
