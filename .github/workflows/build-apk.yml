@@ -86,9 +86,25 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          mkdir -p ../build-artifacts
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain > ../build-artifacts/gradle-apk-build.log 2>&1
+          build_status=$?
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              line=${line//$'\n'/'%0A'}
+              echo "::error title=Gradle APK build diagnostics::$line"
+            done < <(tail -n 40 ../build-artifacts/gradle-apk-build.log)
+          else
+            tail -n 12 ../build-artifacts/gradle-apk-build.log
+          fi
+          exit "$build_status"
 
       - name: Collect APK + checksum
         run: |
