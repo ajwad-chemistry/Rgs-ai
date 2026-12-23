@@ -95,12 +95,15 @@ jobs:
           build_status=$?
           set -e
           if [ "$build_status" -ne 0 ]; then
-            while IFS= read -r line; do
+            {
+              grep -E '(^e: |^w: |^> Task .* FAILED|^FAILURE:|What went wrong:|Execution failed for task|Unresolved reference|^Caused by:)' ../build-artifacts/gradle-apk-build.log || true
+              tail -n 15 ../build-artifacts/gradle-apk-build.log
+            } | awk '!seen[$0]++' | tail -n 35 | while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
               line=${line//$'\n'/'%0A'}
               echo "::error title=Gradle APK build diagnostics::$line"
-            done < <(tail -n 40 ../build-artifacts/gradle-apk-build.log)
+            done
           else
             tail -n 12 ../build-artifacts/gradle-apk-build.log
           fi
