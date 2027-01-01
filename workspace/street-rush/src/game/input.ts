@@ -21,6 +21,8 @@ export class Input {
   driving = false;
   /** Configurable deadzone 0..0.2 (settings), applied to analog steering. */
   deadzone = 0.02;
+  /** Smoothed digital steering (keyboard / steer pad): ramps in, springs back. */
+  private keySteer = 0;
 
   constructor() {
     if (typeof window !== "undefined") {
@@ -69,14 +71,19 @@ export class Input {
   /** Merged steering: analog wheel values, else discrete buttons/keys.
    *  Applies the configurable deadzone, then a progressive response curve
    *  (gentle around centre for precision, stronger toward the locks). */
-  steerValue(): number {
+  steerValue(dt = 1 / 60): number {
     let v: number;
     if (this.wheels.size) {
       let analog = 0;
       for (const w of this.wheels.values()) analog += w;
       v = Math.min(1, Math.max(-1, analog));
     } else {
-      v = this.is("right") ? 1 : this.is("left") ? -1 : 0;
+      // progressive digital response: ramped turn-in (no jumps), quicker spring-back to centre
+      const target = this.is("right") ? 1 : this.is("left") ? -1 : 0;
+      const rate = target === 0 || target !== Math.sign(this.keySteer) ? 7.5 : 4.2;
+      const d = rate * Math.min(1 / 30, Math.max(1 / 240, dt));
+      this.keySteer += Math.min(d, Math.max(-d, target - this.keySteer));
+      v = this.keySteer;
     }
     const dz = Math.min(0.2, Math.max(0, this.deadzone));
     const sign = Math.sign(v);
@@ -89,6 +96,7 @@ export class Input {
     this.keys.clear();
     this.touches.clear();
     this.wheels.clear();
+    this.keySteer = 0;
   };
 
   is(a: Action) {

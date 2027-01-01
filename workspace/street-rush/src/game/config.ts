@@ -19,13 +19,13 @@ export interface CarSpec {
 /** The Street Rush roster: original cars inspired by iconic sports-coupe silhouettes.
  *  IDs are stable save keys — vanta is the free starter, kestrel is the multi-million flagship. */
 export const CARS: CarSpec[] = [
-  { id: "vanta", name: "Vanta M", tagline: "Turbo coupe hero — predictable, honest pace", style: "coupe", price: 0, topSpeed: 55, accel: 9.5, handling: 22, braking: 24, nitro: 4, drift: 0.5, color: "#1c4f9c", engine: 0.35 },
-  { id: "nimbus", name: "Nimbus 2J", tagline: "Rev-happy legend, born to slide", style: "hatch", price: 45000, topSpeed: 62, accel: 11.5, handling: 24, braking: 26, nitro: 3.6, drift: 0.92, color: "#f2f3f5", engine: 0.75 },
-  { id: "brawler", name: "Brawler R/T", tagline: "Supercharged thunder, long nitro", style: "muscle", price: 120000, topSpeed: 66, accel: 12.5, handling: 20, braking: 25, nitro: 6, drift: 0.8, color: "#1a1c22", engine: 0.15 },
-  { id: "falcon", name: "Falcon R", tagline: "All-wheel-drive launch monster", style: "coupe", price: 350000, topSpeed: 72, accel: 14, handling: 26, braking: 30, nitro: 4.4, drift: 0.42, color: "#b9c2cc", engine: 0.55 },
-  { id: "strada", name: "Strada GT", tagline: "Long-hood grand tourer with panther notes", style: "gt", price: 600000, topSpeed: 76, accel: 14.5, handling: 27, braking: 31, nitro: 4.8, drift: 0.6, color: "#c0bf39", engine: 0.45 },
-  { id: "apex", name: "Apex RS", tagline: "Rear-engine precision instrument", style: "sport", price: 1200000, topSpeed: 78, accel: 15, handling: 30, braking: 34, nitro: 4.2, drift: 0.38, color: "#e6e8ea", engine: 0.85 },
-  { id: "kestrel", name: "Toro V10", tagline: "The flagship wedge — 5.2 litres of fury", style: "wedge", price: 2000000, topSpeed: 86, accel: 17.5, handling: 29, braking: 35, nitro: 5, drift: 0.46, color: "#d3a512", engine: 1 },
+  { id: "vanta", name: "Vanta M", tagline: "Turbo coupe hero — predictable, honest pace", style: "coupe", price: 0, topSpeed: 55, accel: 7.8, handling: 22, braking: 24, nitro: 4, drift: 0.5, color: "#1c4f9c", engine: 0.35 },
+  { id: "nimbus", name: "Nimbus 2J", tagline: "Rev-happy legend, born to slide", style: "hatch", price: 45000, topSpeed: 62, accel: 10.5, handling: 24, braking: 26, nitro: 3.6, drift: 0.92, color: "#f2f3f5", engine: 0.75 },
+  { id: "brawler", name: "Brawler R/T", tagline: "Supercharged thunder, long nitro", style: "muscle", price: 120000, topSpeed: 66, accel: 11.8, handling: 20, braking: 25, nitro: 6, drift: 0.8, color: "#1a1c22", engine: 0.15 },
+  { id: "falcon", name: "Falcon R", tagline: "All-wheel-drive launch monster", style: "coupe", price: 350000, topSpeed: 72, accel: 13.2, handling: 26, braking: 30, nitro: 4.4, drift: 0.42, color: "#b9c2cc", engine: 0.55 },
+  { id: "strada", name: "Strada GT", tagline: "Long-hood grand tourer with panther notes", style: "gt", price: 600000, topSpeed: 76, accel: 13.8, handling: 27, braking: 31, nitro: 4.8, drift: 0.6, color: "#c0bf39", engine: 0.45 },
+  { id: "apex", name: "Apex RS", tagline: "Rear-engine precision instrument", style: "sport", price: 1200000, topSpeed: 78, accel: 14.4, handling: 30, braking: 34, nitro: 4.2, drift: 0.38, color: "#e6e8ea", engine: 0.85 },
+  { id: "kestrel", name: "Toro V10", tagline: "The flagship wedge — 5.2 litres of fury", style: "wedge", price: 2000000, topSpeed: 86, accel: 16.5, handling: 29, braking: 35, nitro: 5, drift: 0.46, color: "#d3a512", engine: 1 },
 ];
 
 export const PAINTS = ["#d3122a", "#1668ff", "#f2a50c", "#12d6a3", "#f4f5f7", "#111318", "#7b2ff7", "#ff5a1f", "#8d99a8", "#e8ff3a"];

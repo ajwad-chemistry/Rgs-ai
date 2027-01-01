@@ -704,7 +704,7 @@ export class Game {
     const controls: Controls = {
       throttle: !counting && !over && inp.is("gas") ? 1 : 0,
       brake: over ? 0.5 : inp.is("brake") ? 1 : 0,
-      steer: over || counting ? 0 : inp.steerValue(),
+      steer: over || counting ? 0 : inp.steerValue(dt),
       drift: !over && inp.is("drift"),
       nitro: !counting && !over && inp.is("nitro"),
       reverse: !over && inp.is("reverse") ? 1 : 0,

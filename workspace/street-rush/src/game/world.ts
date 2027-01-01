@@ -218,6 +218,18 @@ export class World {
     const r = this.rand;
     const base = style === "shop" ? 0 : detail && style !== "glassBlue" && style !== "glassGold" ? 6 : 0;
     if (base) this.geo("shop", x, z).box(x, base / 2, z, w + 0.3, base, dp + 0.3, yaw, undefined, 12, 24, "sides");
+    // lit shop awnings projecting over the pavement
+    if (base && r() < 0.7) {
+      const aside = r() < 0.5 ? 1 : -1;
+      const lat = aside * (w / 2 + 0.85);
+      const ax = x + Math.cos(yaw) * lat;
+      const az = z - Math.sin(yaw) * lat;
+      this.geo(r() < 0.45 ? "neon" : "steel", x, z).box(ax, 3.55, az, 1.7, 0.15, dp * (0.6 + r() * 0.3), yaw);
+      const sup = this.geo("steel", x, z);
+      const sx = x + Math.cos(yaw) * aside * (w / 2 + 0.1);
+      const sz = z - Math.sin(yaw) * aside * (w / 2 + 0.1);
+      sup.box(sx, 3.45, sz, 0.1, 0.9, 0.1, yaw);
+    }
     const g = this.geo(style, x, z);
     const roof = this.geo("roof", x, z);
     g.box(x, base + (h - base) / 2, z, w, h - base, dp, yaw, undefined, 12, 24, "sides");
@@ -756,6 +768,42 @@ export class World {
         const q = t.at(s, side * 12.4);
         if (this.roadDistance(q.x, q.z) > 10.5) this.tree(q.x, 0, q.z);
       }
+    }
+    // bus shelters with bench, ad panel and a litter bin — where people actually wait
+    const stops: [number, number][] = [
+      [0.055, 1], [0.256, -1], [0.286, 1], [0.34, -1], [0.42, 1], [0.635, 1], [0.81, -1], [0.845, 1], [0.88, -1], [0.93, 1],
+    ];
+    for (const [frac, side] of stops) {
+      const s0 = t.sAtFrac(frac);
+      if (this.inTunnel(s0)) continue;
+      const p = t.at(s0);
+      if (p.y > 0.5) continue;
+      const q = t.at(s0, side * 13.9);
+      const yaw = p.heading;
+      const st = this.geo("steel", q.x, q.z);
+      const roof = this.geo("roof", q.x, q.z);
+      // two posts + roof slab
+      for (const off of [-2.1, 2.1]) {
+        const q2 = t.at(s0 + off, side * 13.9);
+        st.box(q2.x, q2.y + 1.35, q2.z, 0.14, 2.7, 0.14, yaw);
+      }
+      roof.box(q.x, q.y + 2.82, q.z, 5, 0.12, 1.8, yaw);
+      // back wall of glass + ad panel lit from inside
+      const back = t.at(s0, side * 14.7);
+      const gl = this.geo("glassBlue", back.x, back.z);
+      gl.box(back.x, back.y + 1.35, back.z, 4.6, 2.5, 0.12, yaw);
+      const ad = t.at(s0 + 2.1, side * 13.6);
+      this.geo("neon", ad.x, ad.z).box(ad.x, ad.y + 1.6, ad.z, 1.5, 1, 0.1, yaw);
+      // bench + bin on the pavement
+      const bench = t.at(s0 - 0.4, side * 13.4);
+      const bc = this.geo("concrete", bench.x, bench.z);
+      bc.box(bench.x, bench.y + 0.55, bench.z, 3.4, 0.12, 0.55, yaw);
+      for (const off of [-1.4, 1.4]) {
+        const q3 = t.at(s0 - 0.4 + off, side * 13.4);
+        bc.box(q3.x, q3.y + 0.27, q3.z, 0.12, 0.55, 0.45, yaw);
+      }
+      const bin = t.at(s0 + 3.2, side * 13.2);
+      this.geo("barrier", bin.x, bin.z).cone(bin.x, bin.y + 0.42, bin.z, 0.26, 0.24, 0.84, 8);
     }
     // park greenery in open ground
     for (let i = 0, n = 0; i < 3000 && n < 700; i++) {

@@ -107,13 +107,14 @@ export class GameAudio {
     // per-car engine character: 0 = big lazy thunder, 1 = high-revving screamer
     const tone = Math.min(1, Math.max(0, s.tone ?? 0.5));
     const idle = 36 + tone * 14;
-    const f = (idle + s.rpm * (150 + tone * 60)) * (0.85 + tone * 0.35);
+    const boost = s.active && s.nitro ? 1 : 0;
+    const f = (idle + s.rpm * (150 + tone * 60)) * (0.85 + tone * 0.35) * (1 + boost * 0.13);
     set(this.osc[0].frequency, f, 0.03);
     set(this.osc[1].frequency, f * (0.5 - tone * 0.04), 0.03);
     set(this.osc[2].frequency, f * (1.38 + tone * 0.28), 0.03);
-    set(this.engineFilter.frequency, 240 + tone * 380 + s.rpm * (1400 + tone * 500) + s.throttle * 700);
+    set(this.engineFilter.frequency, 240 + tone * 380 + s.rpm * (1400 + tone * 500) + s.throttle * 700 + boost * 900);
     this.engineFilter.Q.value = 2.4 + tone * 1.4;
-    set(this.engineGain.gain, s.active ? 0.07 + s.throttle * 0.09 + s.rpm * 0.04 : 0);
+    set(this.engineGain.gain, s.active ? 0.07 + s.throttle * 0.09 + s.rpm * 0.04 + boost * 0.02 : 0);
     set(this.screech.gain, s.active ? Math.min(0.22, s.slip * 0.3) : 0, 0.05);
     set(this.screechFilter.frequency, 850 + s.speed * 9);
     set(this.nitroGain.gain, s.active && s.nitro ? 0.16 : 0, 0.08);

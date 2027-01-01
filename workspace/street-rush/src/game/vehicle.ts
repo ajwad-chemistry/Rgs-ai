@@ -97,7 +97,10 @@ export class Vehicle {
     let vl = this.vx * fz - this.vz * fx;
     const speed = Math.hypot(this.vx, this.vz);
     // weight transfer: braking dives the nose (more front grip, less rear), acceleration lifts it
-    const grip = s.handling * (1 - wet * 0.24) * (1 - Math.min(0.16, Math.abs(this.lastLon) / 60));
+    // speed-squared downforce: the faster the car goes, the more the tyres are pressed
+    // onto the road, so high-speed cornering feels planted instead of floaty
+    const grip =
+      s.handling * (1 - wet * 0.24) * (1 - Math.min(0.16, Math.abs(this.lastLon) / 60)) * (1 + Math.min(0.2, (vf * vf) / 30000));
 
     // steering input is interpolated: faster re-centering than turn-in, speed-scaled for parking
     // nimbleness, and the usable lock shrinks with speed so high-speed steering stays controllable
@@ -114,7 +117,8 @@ export class Vehicle {
     if (this.drifting && (vf < 8 || (!c.drift && this.driftAngle < 0.12))) this.drifting = false;
 
     // longitudinal forces — throttle is smoothed so the engine responds with a little inertia
-    this.throttleInput += (c.throttle - this.throttleInput) * Math.min(1, dt * 9);
+    // engine inertia: heavier, lazier cars spool up slower than responsive premium ones
+    this.throttleInput += (c.throttle - this.throttleInput) * Math.min(1, dt * (7.2 + s.accel * 0.2));
     const throttle = this.throttleInput < 0.005 ? c.throttle : this.throttleInput;
     this.boosting = c.nitro && this.nitro > 0 && vf > 3;
     if (this.boosting) this.nitro = Math.max(0, this.nitro - dt);
@@ -126,7 +130,8 @@ export class Vehicle {
     if (this.boosting) a += s.nitroThrust * Math.max(0, 1 - vf / top);
     if (c.brake > 0) {
       if (vf > 0.6) {
-        a -= s.braking * c.brake * (1 - wet * 0.22);
+        // tyres lose a little braking authority at very high speed (aero + load saturation)
+        a -= s.braking * c.brake * (1 - wet * 0.22) * (1 - Math.min(0.12, Math.max(0, vf) / 420));
         this.braking = true;
       } else if (c.throttle === 0 && c.reverse === 0) a -= 7 * c.brake * Math.max(0, 1 + vf / 13);
     }
