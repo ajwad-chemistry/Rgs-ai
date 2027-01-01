@@ -28,6 +28,17 @@ Deployed playable build: **https://street-rush-mu.vercel.app** (production targe
 
 **Phone/PWA** — installable manifest + SR app icons (512/192/180), fullscreen button with landscape lock attempt, portrait-rotate guidance, safe-area aware HUD, touch-optimised traffic density and adaptive quality.
 
+## City engine (EXTREME CITY UPGRADE)
+
+`src/game/city/` — an original procedural architecture engine, 100% generated code/geometry (zero third-party city assets, zero ripped content):
+
+- **200 unique building designs** (`library.ts`) across 10 categories (35 skyscrapers, 35 residential, 30 commercial, 20 industrial, 15 hotels, 15 shopping, 20 roadside, 15 landmarks, 10 parking, 5 service) — every design has its own silhouette (11 types: slab/tower/stepped/tapered/twisted/twin/L/U/cylindrical/wedge/angular), massing, facade, roof structure (10 types incl. helipads, spires, roof gardens, barrel arches), entrance treatment and LED accent. Test-enforced uniqueness of every massing tuple.
+- **10 original districts** (`districts.ts`) tiling the 18.22 km ring — Metropolis Central, Entertainment, Financial, Commercial, Coastal, Luxury, High-Density Residential, Future City, Airport, Old City — while the existing industrial/bridge/mountain builders stay untouched.
+- **Emit-side LOD** (`builder.ts`): LOD0 full detail (entrances, window bands, LED strips, roof structures) → LOD1 massing → LOD2 skyline silhouette; quality tiers gate detail.
+- **PBR material reuse**: facades map onto the existing procedural facade-texture system (glassBlue/glassGold/office/brick/cream) — zero material duplication.
+- **Collision & destruction** (`colliders.ts`, `props.ts`): spatial-hash static registry; deterministic breakable cones/barriers/signs on the drivable shoulder (thin-instanced, 1 draw call per kind) that smash with sparks, sound and screen shake when you run wide.
+- Deterministic seeds: the same city regenerates identically every load.
+
 ## Architecture notes
 
 - `src/game/` — engine (Babylon scene in `game.ts`, physics in `vehicle.ts`, track in `geo`/`track`), systems (`traffic`, `pedestrians`, `weather`, `effects`, `audio`, `music`, `replay`, `redeem`), data (`config`, `save`, `economy`, `upgrades`, `glbCatalog`).

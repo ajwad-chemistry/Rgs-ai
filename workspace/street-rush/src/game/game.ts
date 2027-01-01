@@ -182,6 +182,7 @@ export class Game {
     for (let i = 0; i < 12; i++) {
       await tick(0.22 + i * 0.025, "Raising the skyline");
       this.world.buildBuildings(i, 12);
+      this.world.buildBreakables(i, 12);
     }
     await tick(0.52, "Raising the skyline");
     this.world.buildSkyline();
@@ -443,6 +444,7 @@ export class Game {
     for (const m of this.world.receivers) m.receiveShadows = q.shadows > 0;
     this.effects.setScale(q.particles);
     this.pedestrians?.setCount(q.id === "low" ? 6 : q.id === "medium" ? 10 : q.id === "high" ? 16 : 20);
+    this.world.setCityDetail(q.id !== "low" && q.id !== "medium");
     for (const p of [this.car, ...this.rivalPool.map((r) => r.model)]) p.paint.clearCoat.isEnabled = q.clearCoat;
     this.world.roadMat.albedoTexture!.anisotropicFilteringLevel = q.anisotropy;
 
@@ -981,6 +983,17 @@ export class Game {
     if (shifted && v.speed > 4) this.audio.shift();
     if (v.boosting && !this.boostWas) this.audio.nitroStart();
     this.boostWas = v.boosting;
+
+    // city collision: breakable shoulder props + static footprint guard
+    const city = this.world.cityHit(v.x, v.z);
+    if (city === "break") {
+      const p = new Vector3(v.x, v.y + 0.45, v.z);
+      this.effects.spark(p, 0.7);
+      this.audio.crash(0.45);
+      if (!this.reduceMotion) this.rig.shake = Math.min(1.3, this.rig.shake + 0.18);
+    } else if (city === "wall") {
+      wall = Math.max(wall, 2.6);
+    }
 
     this.wallCooldown -= dt;
     if (wall > 2.5) {

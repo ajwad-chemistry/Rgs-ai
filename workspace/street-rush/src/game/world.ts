@@ -1,4 +1,5 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -10,6 +11,11 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Geo, type V3 } from "./geo";
 import { facadeTextures, noiseTexture, radialTexture, rng, roadTexture, signTexture, ROAD_HALF, type FacadeStyle } from "./textures";
+import { LIBRARY, type BuildingCat, type BuildingDesign } from "./city/library";
+import { districtAt, pickDesign } from "./city/districts";
+import { emitBuilding } from "./city/builder";
+import { StaticColliders } from "./city/colliders";
+import { planProps, type PropSpec } from "./city/props";
 import { Track } from "./track";
 
 const CHUNK = 220;
@@ -60,6 +66,27 @@ export class World {
   private placed: { x: number; z: number; r: number }[] = [];
   private rand = rng(2024);
   private intersections: number[];
+
+  // ── city engine state ──
+  /** Static collision registry for buildings and breakable props. */
+  readonly colliders = new StaticColliders();
+  /** Rich detail (LOD0 frontage) on capable quality tiers. */
+  private cityRich = true;
+  private cityIndex = 0;
+  private designPool: Map<BuildingCat, number[]> = (() => {
+    const m = new Map<BuildingCat, number[]>();
+    LIBRARY.forEach((x, i) => {
+      let l = m.get(x.cat);
+      if (!l) m.set(x.cat, (l = []));
+      l.push(i);
+    });
+    return m;
+  })();
+  private propSpecs: PropSpec[] = [];
+  private propAlive: boolean[] = [];
+  private propInstances: InstancedMesh[] = [];
+  private propMasters: Mesh[] = [];
+  private propMastersBuilt = false;
 
   constructor(private scene: Scene) {
     this.root = new TransformNode("world", scene);
@@ -410,39 +437,106 @@ export class World {
     const L = t.length;
     for (let s = (part * L) / parts; s < ((part + 1) * L) / parts; s += 21) {
       if (this.intersections.some((i) => Math.abs(t.delta(i, s)) < 20)) continue;
-      // districts along the grand tour: racing → industrial → downtown → riverside → bridge → mountain → luxury
+      // TEN original districts tile the buildable windows of the ring; the
+      // industrial edge, grand bridge and mountain pass keep their dedicated builders.
       const f = s / L;
-      const zone = f < 0.115 || f > 0.945 ? "racing" : f < 0.25 ? "industrial" : f < 0.375 ? "downtown" : f < 0.45 ? "riverside" : f < 0.575 ? "bridge" : f < 0.79 ? "mountain" : "luxury";
-      if (zone === "bridge" || zone === "industrial" || zone === "mountain") continue; // dedicated builders / no buildings
+      const dist = districtAt(f);
+      if (!dist) continue;
       for (const side of [-1, 1]) {
         for (let row = 0; row < 2; row++) {
-          const w = 13 + r() * 9;
-          const dp = 12 + r() * 8;
-          const d = side * (row === 0 ? 15.5 + dp / 2 + r() * 4 : 48 + r() * 28);
+          const d = side * (row === 0 ? 15.5 + r() * 4 : 48 + r() * 28);
           const p = t.at(s + r() * 6, d);
-          const radius = Math.max(w, dp) * 0.56;
+          const { di, accent } = pickDesign(dist, this.cityIndex++, this.designPool);
+          const design = LIBRARY[di];
+          const scaled: BuildingDesign = {
+            ...design,
+            w: Math.min(design.w, row === 0 ? 24 : 30),
+            d: Math.min(design.d, row === 0 ? 20 : 28),
+            h: Math.min(design.h, dist.maxH),
+            accent: accent ?? design.accent,
+          };
+          const radius = Math.max(scaled.w, scaled.d) * 0.56;
           if (this.inRiver(p.x, p.z, radius) || this.roadDistance(p.x, p.z) < 14.5 + radius || !this.free(p.x, p.z, radius)) continue;
-          let style: string;
-          let h: number;
-          if (zone === "downtown") {
-            style = r() < 0.4 ? "glassBlue" : r() < 0.55 ? "glassGold" : r() < 0.8 ? "office" : "cream";
-            h = row ? 50 + r() * 100 : 24 + r() * 55;
-          } else if (zone === "luxury") {
-            style = r() < 0.45 ? "glassBlue" : r() < 0.7 ? "glassGold" : "office";
-            h = row ? 55 + r() * 90 : 22 + r() * 40;
-          } else if (zone === "riverside") {
-            style = r() < 0.35 ? "office" : "cream";
-            h = row ? 28 + r() * 40 : 12 + r() * 20;
-          } else {
-            // racing zone: low commercial frontage on the start/finish straight
-            style = r() < 0.4 ? "shop" : r() < 0.75 ? "cream" : "office";
-            h = style === "shop" ? 6 + Math.floor(r() * 2) * 6 : row ? 14 + r() * 18 : 9 + r() * 9;
-          }
           this.placed.push({ x: p.x, z: p.z, r: radius });
-          this.building(p.x, p.z, dp, w, Math.round(h / 3) * 3, p.heading, style, row === 0);
+          this.colliders.add(p.x, p.z, radius, "building");
+          emitBuilding((mat) => this.geo(mat, p.x, p.z), scaled, p.x, p.z, p.heading, row === 0 ? (this.cityRich ? 0 : 1) : 1, accent);
         }
       }
     }
+  }
+
+  /** Toggles rich frontage detail (called from the quality system). */
+  setCityDetail(rich: boolean) {
+    this.cityRich = rich;
+  }
+
+  /** Deterministic roadside breakables, streamed per build slice. */
+  buildBreakables(part: number, parts: number) {
+    const t = this.track;
+    if (!this.propSpecs.length) {
+      this.propSpecs = planProps(t.length, {
+        at: (s, lat) => {
+          const p = t.at(s, lat);
+          return { x: p.x, z: p.z, heading: p.heading };
+        },
+        inTunnel: (s) => this.inTunnel(s),
+        blocked: (s) => {
+          if (this.intersections.some((i) => Math.abs(t.delta(i, s)) < 20)) return true;
+          const q = t.at(s, 9);
+          return this.inRiver(q.x, q.z, 12) || !districtAt(s / t.length);
+        },
+      });
+    }
+    const from = (part * t.length) / parts;
+    const to = ((part + 1) * t.length) / parts;
+    const specs = this.propSpecs.filter((p) => p.s >= from && p.s < to);
+    if (!specs.length) return;
+    if (!this.propMastersBuilt) this.buildPropMasters();
+    for (const spec of specs) {
+      const idx = this.propAlive.length;
+      const master = this.propMasters[spec.kind === "cone" ? 0 : spec.kind === "barrier" ? 1 : 2];
+      const inst = master.createInstance(`prop${idx}`);
+      inst.position.set(spec.x, spec.kind === "cone" ? 0.38 : spec.kind === "barrier" ? 0.34 : 1.3, spec.z);
+      inst.rotation.y = spec.yaw;
+      this.propInstances.push(inst);
+      this.propAlive.push(true);
+      this.colliders.add(spec.x, spec.z, 0.42, "prop", idx);
+    }
+  }
+
+  /** One master mesh per prop kind; instances render in a single draw per kind. */
+  private buildPropMasters() {
+    const sc = this.scene;
+    const coneMat = new StandardMaterial("coneMat", sc);
+    coneMat.diffuseColor = Color3.FromHexString("#ff7a2e");
+    coneMat.specularColor = new Color3(0.08, 0.08, 0.08);
+    const cone = MeshBuilder.CreateCylinder("coneM", { diameterTop: 0.08, diameterBottom: 0.52, height: 0.76, tessellation: 9 }, sc);
+    cone.material = coneMat;
+    const barrier = MeshBuilder.CreateBox("barM", { width: 1.9, height: 0.34, depth: 0.42 }, sc);
+    barrier.material = this.mats.barrier;
+    const sign = MeshBuilder.CreateBox("signM", { width: 0.16, height: 2.6, depth: 0.85 }, sc);
+    sign.material = this.mats.steel;
+    this.propMasters = [cone, barrier, sign];
+    // masters park far below the city; instances carry the visible geometry
+    for (const m of this.propMasters) {
+      m.position.y = -500;
+      m.parent = this.root;
+    }
+    this.propMastersBuilt = true;
+  }
+
+  /** City collision query at a world point: smashes a prop, reports walls, or null. */
+  cityHit(x: number, z: number): "break" | "wall" | null {
+    const h = this.colliders.query(x, z, 1.15);
+    if (!h) return null;
+    if (h.kind === "prop") {
+      const idx = h.prop!;
+      if (!this.propAlive[idx]) return null;
+      this.propAlive[idx] = false;
+      this.propInstances[idx].setEnabled(false);
+      return "break";
+    }
+    return "wall";
   }
 
   /** Factories, warehouses and container yards for the industrial district. */

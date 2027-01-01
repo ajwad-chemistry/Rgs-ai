@@ -24,6 +24,10 @@ Excluded on licence grounds (recorded in `public/models/CREDITS.md`): mcfletch/b
 - **All engine / siren / skid / rain / UI / countdown sounds and the three synth tracks (BAZAAR NIGHTS, NEON RING, MONSOON DRIVE): original, procedurally synthesized in `src/game/audio.ts` — no third-party audio ships in this repository.**
 - The 23-song soundtrack streams at runtime from the game owner's own Dropbox share links (owner-provided files; not redistributed in this repo). Freesound/Pixabay were evaluated but unreachable from the build sandbox, and the original synth removed the need.
 
+## City architecture engine
+
+- All 200 buildings, 10 districts, districts' props and the breakable roadside set are **procedurally generated original geometry** in `src/game/city/` — no third-party city/building assets, no marketplace downloads, nothing ripped from any game. The requested marketplace sources (Sketchfab/CGTrader/Fab/Quaternius/Kenney/Poly Haven/ambientCG/CGBookcase) remain unreachable from the build sandbox; per the project rule "if an asset is unavailable, create an original alternative", the entire city is original.
+
 ## Textures / environment
 
 - All road, building, sky and particle textures are **procedurally generated** in `src/game/world.ts` / `weather.ts` / `effects.ts` — no third-party textures or HDRI maps ship in the repo. ambientCG (CC0) mirrors were located but integration is pending `.env` cube preprocessing (see README limitations).
