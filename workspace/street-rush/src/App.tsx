@@ -191,6 +191,7 @@ export default function App() {
               STREET<span>RUSH</span>
             </h1>
             <p className="tagline">OWN THE ROAD. RULE THE RACE.</p>
+            <p className="tagline-ur">بارش والی رات · اپنی سڑک، اپنی ریس</p>
             <nav>
               <button className="primary" onClick={() => start("career", nextMission)}>
                 Play

@@ -348,7 +348,7 @@ export function buildCar(scene: Scene, style: BodyStyle, color: string, name: st
   return { root, chassis, wheels, paint, tail, head, glassMeshes: [glassMesh], interior, steeringWheel, meshes, shape };
 }
 
-export type NpcKind = "sedan" | "taxi" | "sports" | "bus" | "truck" | "van";
+export type NpcKind = "sedan" | "taxi" | "sports" | "bus" | "truck" | "van" | "rickshaw" | "motorcycle";
 
 export const NPC_SIZE: Record<NpcKind, { len: number; wid: number; mass: number; speed: number; accel: number }> = {
   sedan: { len: 4.5, wid: 1.85, mass: 1.3, speed: 19, accel: 2.6 },
@@ -357,6 +357,8 @@ export const NPC_SIZE: Record<NpcKind, { len: number; wid: number; mass: number;
   van: { len: 5, wid: 2.05, mass: 1.9, speed: 17, accel: 2 },
   bus: { len: 11, wid: 2.55, mass: 6, speed: 14, accel: 1.2 },
   truck: { len: 10, wid: 2.5, mass: 7, speed: 15, accel: 1.1 },
+  rickshaw: { len: 2.9, wid: 1.45, mass: 0.6, speed: 12, accel: 1.6 },
+  motorcycle: { len: 2.3, wid: 0.85, mass: 0.35, speed: 15, accel: 3 },
 };
 
 /** Builds a two-draw-call traffic template (vertex-coloured body + lights) used for instancing. */
@@ -364,7 +366,37 @@ export function buildNpcTemplate(scene: Scene, kind: NpcKind, color: string, bod
   const parts = newParts();
   const wheels: [number, number, number][] = [];
   let r = 0.34;
-  if (kind === "bus" || kind === "truck") {
+  if (kind === "rickshaw") {
+    // Pakistani auto-rickshaw: green tub, yellow canopy, one front wheel
+    r = 0.3;
+    parts.paint.box(0, 0.62, -0.15, 1.3, 0.5, 1.7);
+    parts.paint.box(0, 0.97, -0.5, 1.34, 0.6, 0.9);
+    parts.sign.box(0, 1.52, -0.15, 1.42, 0.16, 1.9);
+    parts.sign.box(0, 1.24, -1.08, 1.42, 0.6, 0.06);
+    for (const s of [-1, 1]) {
+      parts.sign.box(s * 0.69, 1.24, -0.15, 0.06, 0.62, 1.9);
+      parts.glass.box(s * 0.58, 1.08, 0.66, 0.44, 0.5, 0.05);
+    }
+    parts.glass.box(0, 1.08, 0.86, 1.0, 0.55, 0.05);
+    parts.trim.box(0, 0.42, 0.98, 0.52, 0.18, 0.3);
+    parts.chrome.box(0, 0.78, 1.16, 0.55, 0.05, 0.05);
+    parts.head.box(0, 0.85, 1.18, 0.26, 0.2, 0.06);
+    parts.tail.box(0, 0.85, -1.14, 0.24, 0.14, 0.04);
+    wheels.push([0, r, 1.05], [-1, r, -0.85], [1, r, -0.85]);
+  } else if (kind === "motorcycle") {
+    // bike with a rider, one wheel each end
+    r = 0.34;
+    parts.paint.box(0, 0.72, 0.1, 0.3, 0.26, 1.5);
+    parts.trim.box(0, 0.9, -0.55, 0.36, 0.12, 0.55);
+    parts.trim.box(0, 1.12, 0.42, 0.44, 0.16, 0.5);
+    parts.paint.box(0, 1.16, -0.38, 0.4, 0.5, 0.32);
+    parts.trim.box(0, 1.5, -0.32, 0.27, 0.27, 0.27);
+    parts.trim.box(-0.24, 1.2, 0.44, 0.08, 0.4, 0.08);
+    parts.trim.box(0.24, 1.2, 0.44, 0.08, 0.4, 0.08);
+    parts.head.box(0, 0.82, 1.1, 0.22, 0.15, 0.06);
+    parts.tail.box(0, 0.82, -0.68, 0.18, 0.1, 0.04);
+    wheels.push([0, r, 0.74], [0, r, -0.72]);
+  } else if (kind === "bus" || kind === "truck") {
     r = 0.52;
     const len = NPC_SIZE[kind].len;
     const half = len / 2;

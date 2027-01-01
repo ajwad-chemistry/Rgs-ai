@@ -22,6 +22,7 @@ import { Input } from "./input";
 import { World, pbr, unlit } from "./world";
 import { Weather } from "./weather";
 import { Effects } from "./effects";
+import { Pedestrians } from "./pedestrians";
 import { buildCar, NPC_SIZE, type CarModel } from "./carModel";
 import { Traffic, updateRivals, type Npc, type Obstacle, type Rival } from "./traffic";
 import { Vehicle, type Controls } from "./vehicle";
@@ -63,7 +64,7 @@ export interface GameEvents {
 export type Screen = "menu" | "garage" | "playing" | "paused" | "result";
 
 const RIVAL_NAMES = ["Rook", "Sable", "Juno", "Vex", "Orion"];
-const WEATHER_CYCLE: WeatherId[] = ["day", "sunset", "night", "rain"];
+const WEATHER_CYCLE: WeatherId[] = ["monsoon", "day", "sunset", "night", "rain"];
 const SHOWROOM_Y = 600;
 const STEP = 1 / 120;
 /** Rival pace is fixed per mission, so a faster car is a real advantage. */
@@ -96,6 +97,7 @@ export class Game {
   private blur: PostProcess | null = null;
   private blurAmount = 0;
   private accumulator = 0;
+  private pedestrians!: Pedestrians;
   private time = 0;
   private hudTimer = 0;
   private countdown = 0;
@@ -151,6 +153,9 @@ export class Game {
     this.world.buildSkyline();
     await tick(0.57, "Planting street furniture");
     this.world.buildProps();
+    await tick(0.6, "Building Pakistani landmarks");
+    this.world.buildLandmarks();
+    this.world.buildPuddles();
     await tick(0.62, "Optimising geometry");
     for (const p of this.world.finalize()) await tick(0.62 + p * 0.1, "Optimising geometry");
 
@@ -174,6 +179,9 @@ export class Game {
     }
     await tick(0.89, "Filling the streets with traffic");
     this.traffic.build(38);
+    this.pedestrians = new Pedestrians(this.scene, this.world);
+    this.pedestrians.build(16);
+    this.pedestrians.setCount(this.quality.id === "low" ? 6 : this.quality.id === "medium" ? 10 : 16);
 
     await tick(0.93, "Compiling shaders");
     this.applyQuality(this.quality.id);
@@ -277,6 +285,7 @@ export class Game {
     this.weather.setShadowSize(q.shadows, casters);
     for (const m of this.world.receivers) m.receiveShadows = q.shadows > 0;
     this.effects.setScale(q.particles);
+    this.pedestrians?.setCount(q.id === "low" ? 6 : q.id === "medium" ? 10 : 16);
     for (const p of [this.car, ...this.rivalPool.map((r) => r.model)]) p.paint.clearCoat.isEnabled = q.clearCoat;
     this.world.roadMat.albedoTexture!.anisotropicFilteringLevel = q.anisotropy;
 
@@ -432,8 +441,9 @@ export class Game {
     this.syncCar(0);
     this.traffic.clear();
     this.traffic.populate(Math.round(this.quality.traffic * 0.6), this.vehicle.s);
+    this.pedestrians?.populate(this.vehicle.s);
     const w = this.save.settings.weather;
-    this.weather.set(w === "dynamic" ? "sunset" : w, instant || fromGarage);
+    this.weather.set(w === "dynamic" ? "monsoon" : w, instant || fromGarage);
     this.applyCameraVisibility();
   }
 
@@ -467,10 +477,11 @@ export class Game {
     const setting = this.save.settings.weather;
     this.weatherIndex = 0;
     this.weatherTimer = 0;
-    this.weather.set(m ? m.weather : setting === "dynamic" ? "day" : setting, true);
+    this.weather.set(m ? m.weather : setting === "dynamic" ? "monsoon" : setting, true);
 
     this.traffic.clear();
     this.traffic.populate(Math.round(this.quality.traffic * session.density), s0);
+    this.pedestrians.populate(s0);
     // keep the launch area clear
     for (const n of this.traffic.npcs) {
       const rel = track.delta(s0, n.s);
@@ -521,7 +532,7 @@ export class Game {
 
   cycleCamera() {
     if (this.screen !== "playing") return;
-    const next = (this.rig.mode + 1) % 3;
+    const next = (this.rig.mode + 1) % CAMERA_NAMES.length;
     this.rig.setMode(next);
     this.save.settings.camera = next;
     this.applyCameraVisibility();
@@ -580,6 +591,7 @@ export class Game {
     if (playing || this.screen === "result") this.drive(dt);
     else if (this.screen === "menu") {
       this.traffic.update(dt, v.s, [{ s: v.s, d: v.d, v: 0, len: 4.5 }], 1);
+      this.pedestrians.update(dt, v.s);
       this.orbit.idle += dt;
       if (!this.orbit.drag) this.orbit.angle += dt * 0.12;
       const a = v.heading + this.orbit.angle;
@@ -680,9 +692,10 @@ export class Game {
     const controls: Controls = {
       throttle: !counting && !over && inp.is("gas") ? 1 : 0,
       brake: over ? 0.5 : inp.is("brake") ? 1 : 0,
-      steer: over ? 0 : (inp.is("right") ? 1 : 0) - (inp.is("left") ? 1 : 0),
+      steer: over || counting ? 0 : inp.steerValue(),
       drift: !over && inp.is("drift"),
       nitro: !counting && !over && inp.is("nitro"),
+      reverse: !over && inp.is("reverse") ? 1 : 0,
     };
     if (counting) controls.brake = 0;
 
@@ -721,6 +734,7 @@ export class Game {
     const obstacles: Obstacle[] = [{ s: v.s, d: v.d, v: v.vf * Math.cos(v.heading - track.at(v.s).heading), len: 4.5 }];
     for (const r of this.rivals) obstacles.push({ s: r.s, d: r.d, v: r.v, len: 4.5 });
     this.traffic.update(dt, v.s, obstacles, 1);
+    this.pedestrians.update(dt, v.s);
 
     if (this.rivals.length) {
       updateRivals(this.rivals, this.traffic, this.world, dt, v.s, v.d, session.distance, session.elapsed, session.finishDistance, RIVAL_REFERENCE, !counting);

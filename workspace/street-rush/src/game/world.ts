@@ -144,6 +144,21 @@ export class World {
     this.poolMat = pool;
     this.mats.pool = pool;
 
+    // mirror-black puddles: barely lit, reflect the environment at night
+    const puddle = new PBRMaterial("puddle", sc);
+    puddle.albedoColor = new Color3(0.015, 0.016, 0.02);
+    puddle.metallic = 0.95;
+    puddle.roughness = 0.05;
+    puddle.environmentIntensity = 2.2;
+    puddle.alpha = 0.85;
+    puddle.zOffset = -3;
+    this.mats.puddle = puddle;
+
+    const landmark = (name: string, c: string, metal: number, rough: number) => (this.mats[name] = pbr(sc, name, c, metal, rough));
+    landmark("mosque", "#d8cfb4", 0, 0.85);
+    landmark("dome", "#1f7a4d", 0.1, 0.35);
+    landmark("mall", "#c9d3dc", 0.15, 0.4);
+
     this.lensOn = [unlit(sc, "lr", "#ff2a2a"), unlit(sc, "la", "#ffc21a"), unlit(sc, "lg", "#27ff8a")];
     this.lensOff = unlit(sc, "loff", "#141414");
   }
@@ -214,6 +229,21 @@ export class World {
       this.geo("tunnelLight", x, z).box(x, h + h2 + 9.2, z, 0.5, 0.5, 0.5);
     } else if (detail) {
       for (let k = 0; k < 2; k++) this.geo("steel", x, z).box(x + (r() - 0.5) * w * 0.5, h + 1, z + (r() - 0.5) * dp * 0.5, 2 + r() * 2, 1.6, 2, yaw);
+      // rooftop water tanks and satellite dishes, a South Asian skyline staple
+      if (h < 34 && r() < 0.6) {
+        const tx = x + (r() - 0.5) * w * 0.55;
+        const tz = z + (r() - 0.5) * dp * 0.55;
+        const tank = this.geo("steel", x, z);
+        tank.box(tx, h + 0.7, tz, 1.8, 1.4, 1.8, yaw);
+        tank.box(tx, h + 1.6, tz, 0.2, 0.6, 0.2, yaw);
+        tank.cone(tx, h + 1.9, tz, 0.5, 0.4, 0.5, 6);
+      }
+      if (r() < 0.35) {
+        const dx = x + (r() - 0.5) * w * 0.5;
+        const dz = z + (r() - 0.5) * dp * 0.5;
+        this.geo("barrier", x, z).cone(dx, h + 0.6, dz, 0.9, 0.12, 1.1, 8);
+        this.geo("steel", x, z).box(dx, h + 0.25, dz, 0.14, 0.5, 0.14, yaw);
+      }
     }
     if (detail && h > 20 && r() < 0.16) this.geo("neon", x, z).box(x, h - 2, z, w + 0.15, 0.45, dp + 0.15, yaw, undefined, 1, 1, "sides");
   }
@@ -320,13 +350,13 @@ export class World {
 
   private signCache = new Map<string, StandardMaterial>();
   /** Single-sided sign whose face is visible to traffic travelling along `heading`. */
-  private sign(lines: string[], bg: string, x: number, y: number, z: number, heading: number, w: number, h: number) {
-    const key = lines.join("|") + bg;
+  private sign(lines: string[], bg: string, x: number, y: number, z: number, heading: number, w: number, h: number, fg = "#ffffff") {
+    const key = lines.join("|") + bg + fg;
     let m = this.signCache.get(key);
     if (!m) {
       m = new StandardMaterial("sign" + key, this.scene);
       m.disableLighting = true;
-      m.emissiveTexture = signTexture(this.scene, lines, bg, "#ffffff", 512, Math.round((512 * h) / w));
+      m.emissiveTexture = signTexture(this.scene, lines, bg, fg, 512, Math.round((512 * h) / w));
       m.diffuseColor = Color3.Black();
       this.signCache.set(key, m);
     }
@@ -385,6 +415,103 @@ export class World {
           this.building(p.x, p.z, dp, w, Math.round(h / 3) * 3, p.heading, style, row === 0);
         }
       }
+    }
+  }
+
+  /** Landmark Pakistani places along the circuit: mosque, malls, storefronts, school, dhaba. */
+  buildLandmarks() {
+    const t = this.track;
+    const r = this.rand;
+    const mosque = (s: number) => {
+      const p = t.at(s, 30);
+      if (this.inRiver(p.x, p.z, 30)) return;
+      const yaw = p.heading;
+      const g = this.geo("mosque", p.x, p.z);
+      // prayer hall with an arcade front
+      g.box(p.x, 6, p.z, 26, 12, 20, yaw);
+      const dome = this.geo("dome", p.x, p.z);
+      // onion dome: stacked tapering drums
+      dome.cone(p.x, 12, p.z, 5.2, 5.6, 1.6, 14);
+      dome.cone(p.x, 13.6, p.z, 5.6, 4.2, 2.4, 14);
+      dome.cone(p.x, 16, p.z, 4.2, 1.6, 3.2, 14);
+      dome.cone(p.x, 19.2, p.z, 0.5, 0.12, 2.6, 6);
+      for (const side of [-1, 1]) {
+        const q = t.at(s, 30 + side * 14);
+        const m = this.geo("mosque", q.x, q.z);
+        m.box(q.x, 11, q.z, 2.6, 22, 2.6, yaw);
+        m.box(q.x, 22.6, q.z, 3.2, 1.2, 3.2, yaw);
+        dome.cone(q.x, 23.2, q.z, 1.4, 0.14, 3.4, 8);
+        dome.cone(q.x, 26.6, q.z, 0.16, 0.05, 1.4, 5);
+        for (let k = 1; k <= 3; k++) m.box(q.x, 3 + k * 5.5, q.z, 3.1, 0.35, 3.1, yaw);
+      }
+      this.placed.push({ x: p.x, z: p.z, r: 32 });
+      const front = t.at(s + 1.2, 19.5);
+      this.sign(["جامع مسجد", "JAMA MASJID"], "#0d5b3b", front.x, 8.4, front.z, p.heading + Math.PI, 9, 3);
+      const glow = t.at(s + 0.9, 19);
+      this.geo("tunnelLight", glow.x, glow.z).box(glow.x, 10.2, glow.z, 12, 0.25, 0.25, yaw);
+    };
+    const mall = (s: number, name: string, bg: string) => {
+      const p = t.at(s, -27.5);
+      if (this.inRiver(p.x, p.z, 40)) return;
+      const yaw = p.heading;
+      const g = this.geo("mall", p.x, p.z);
+      g.box(p.x, 10, p.z, 34, 20, 26, yaw);
+      const roof = this.geo("roof", p.x, p.z);
+      roof.box(p.x, 20.2, p.z, 34.6, 0.5, 26.6, yaw);
+      // glass entrance band with lit strips
+      this.geo("glassBlue", p.x, p.z).box(p.x, 2.6, p.z, 34.2, 5.2, 26.2, yaw);
+      for (let k = -2; k <= 2; k++) {
+        const q = t.at(s + k * 6.4, -14.4);
+        this.geo("tunnelLight", q.x, q.z).box(q.x, 5.4, q.z, 5, 0.3, 0.2, yaw);
+      }
+      const q = t.at(s, -14.1);
+      this.placed.push({ x: p.x, z: p.z, r: 34 });
+      this.sign([name, "شاپنگ مال · OPEN TILL 10"], bg, q.x, 12.5, q.z, p.heading + Math.PI, 16, 4.6);
+    };
+    const storefront = (s: number, name: string, sub: string, bg: string, fg = "#ffffff") => {
+      const side = r() < 0.5 ? -1 : 1;
+      const p = t.at(s, side * 14.6);
+      if (this.inRiver(p.x, p.z, 16) || !this.free(p.x, p.z, 9)) return;
+      const yaw = p.heading + (side > 0 ? 0 : Math.PI);
+      const g = this.geo("shop", p.x, p.z);
+      g.box(p.x, 3.4, p.z, 13, 6.8, 11, yaw);
+      this.geo("roof", p.x, p.z).box(p.x, 6.9, p.z, 13.4, 0.4, 11.4, yaw);
+      // glowing shopfront sign + window band
+      this.geo("tunnelLight", p.x, p.z).box(p.x, 5.6, p.z, 11.6, 0.18, 10.8, yaw);
+      this.placed.push({ x: p.x, z: p.z, r: 10 });
+      const q = t.at(s, side * 9.1);
+      this.sign([name, sub], bg, q.x, 6.1, q.z, q.heading + (side > 0 ? 0 : Math.PI), 9, 3.2, fg);
+    };
+    mosque(t.sAt(0.28));
+    mall(t.sAt(0.72), "EMPIRE MALL", "#1d3a6b");
+    mall(t.sAt(15.1), "LIBERTY MALL", "#5b1a3c");
+    storefront(t.sAt(1.05), "KFC", "FINGER LICKIN' GOOD", "#a3121a");
+    storefront(t.sAt(14.9), "MFC", "MFC SHOPPING CENTRE", "#0b6f8a");
+    storefront(t.sAt(15.9), "McDonald's", "I'M LOVIN' IT", "#b8131c", "#ffd23e");
+    storefront(t.sAt(16.9), "CITY SCHOOL", "CAMBRIDGE SYSTEM", "#23304a");
+    storefront(t.sAt(17.6), "DHABA", "دھابہ · HOT CHAI & KARAHI", "#a1500e");
+  }
+
+  /** Glossy rain puddles scattered across the lanes. */
+  buildPuddles() {
+    const t = this.track;
+    const L = t.length;
+    const rnd = rng(777);
+    for (let i = 0; i < 90; i++) {
+      const s = rnd() * L;
+      if (this.inTunnel(s)) continue;
+      const p = t.at(s, (rnd() * 2 - 1) * 7.5);
+      const rx = Math.cos(p.heading) * (1.6 + rnd() * 2.6);
+      const rz = -Math.sin(p.heading) * (1.6 + rnd() * 2.6);
+      const fz = Math.cos(p.heading) * (2 + rnd() * 3.5);
+      const fx = Math.sin(p.heading) * (2 + rnd() * 3.5);
+      this.geo("puddle", p.x, p.z).quad(
+        [p.x - rx - fx, p.y + 0.03, p.z - rz - fz],
+        [p.x + rx - fx, p.y + 0.03, p.z + rz - fz],
+        [p.x + rx + fx, p.y + 0.03, p.z + rz + fz],
+        [p.x - rx + fx, p.y + 0.03, p.z - rz + fz],
+        [0, 1, 0],
+      );
     }
   }
 

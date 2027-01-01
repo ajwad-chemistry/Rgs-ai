@@ -37,6 +37,8 @@ const PRESETS: Record<SkyId, Preset> = {
   sunset: { sunDir: [-0.75, 0.2, 0.55], sun: [1, 0.55, 0.25], sunI: 3.4, sky: [0.85, 0.62, 0.7], ground: [0.28, 0.2, 0.22], hemiI: 0.75, top: [0.16, 0.18, 0.42], horizon: [0.98, 0.52, 0.34], fog: 0.0021, night: 0.45, wet: 0, envI: 0.9, stars: 0, exposure: 1.1 },
   night: { sunDir: [0.3, 0.8, 0.5], sun: [0.5, 0.65, 1], sunI: 0.65, sky: [0.3, 0.4, 0.72], ground: [0.16, 0.12, 0.14], hemiI: 0.62, top: [0.008, 0.015, 0.05], horizon: [0.09, 0.09, 0.2], fog: 0.0024, night: 1, wet: 0.12, envI: 0.75, stars: 1, exposure: 1.2 },
   rain: { sunDir: [0.2, 0.8, -0.3], sun: [0.75, 0.8, 0.9], sunI: 1.1, sky: [0.66, 0.72, 0.82], ground: [0.24, 0.24, 0.26], hemiI: 0.9, top: [0.2, 0.24, 0.3], horizon: [0.43, 0.48, 0.55], fog: 0.0042, night: 0.55, wet: 1, envI: 1, stars: 0, exposure: 1.05 },
+  // the signature Street Rush monsoon night: warm sodium lamps, deep wet reflections
+  monsoon: { sunDir: [0.3, 0.75, 0.5], sun: [0.45, 0.55, 0.85], sunI: 0.55, sky: [0.32, 0.4, 0.68], ground: [0.14, 0.12, 0.13], hemiI: 0.6, top: [0.006, 0.012, 0.04], horizon: [0.075, 0.075, 0.16], fog: 0.0031, night: 1, wet: 1, envI: 0.8, stars: 0, exposure: 1.22 },
   studio: { sunDir: [0.5, 0.7, 0.4], sun: [1, 0.97, 0.94], sunI: 4, sky: [0.7, 0.75, 0.9], ground: [0.2, 0.18, 0.2], hemiI: 0.8, top: [0.015, 0.017, 0.03], horizon: [0.09, 0.08, 0.11], fog: 0, night: 0, wet: 0, envI: 1.7, stars: 0, exposure: 1.1 },
 };
 

@@ -65,11 +65,12 @@ export class Traffic {
     const mats = npcMaterials(this.scene);
     const defs: [NpcKind, string][] = [
       ["sedan", "#d9dde2"], ["sedan", "#27405f"], ["sedan", "#7b1f27"], ["sedan", "#20262c"], ["taxi", "#f2b90f"],
-      ["sports", "#0fa3b1"], ["sports", "#f25c05"], ["van", "#e7e7e3"], ["van", "#3d6b4f"], ["bus", "#1466a8"], ["bus", "#b8352c"], ["truck", "#2e5d46"], ["truck", "#8c2f1e"],
+      ["sports", "#0fa3b1"], ["sports", "#f25c05"], ["van", "#e7e7e3"], ["van", "#3d6b4f"], ["bus", "#0e7a3e"], ["bus", "#c23b22"], ["truck", "#2e5d46"], ["truck", "#8c2f1e"],
+      ["rickshaw", "#1a7a3c"], ["rickshaw", "#f2b90f"], ["motorcycle", "#37404d"], ["motorcycle", "#8c2f1e"],
     ];
     for (const [kind, color] of defs) this.templates.push({ kind, meshes: buildNpcTemplate(this.scene, kind, color, mats.body, mats.light) });
-    // weighted mix, cycled through the pool
-    const mix = [0, 4, 1, 5, 9, 2, 7, 11, 3, 4, 0, 6, 8, 10, 1, 12, 2, 5];
+    // weighted mix, cycled through the pool — rickshaws and bikes are common on Pakistani roads
+    const mix = [0, 4, 1, 5, 9, 2, 7, 11, 3, 4, 13, 0, 6, 8, 10, 1, 12, 2, 5, 14, 13, 3, 14, 1, 9, 13];
     for (let i = 0; i < pool; i++) {
       const t = this.templates[mix[i % mix.length]];
       const node = new TransformNode("npc" + i, this.scene);
@@ -109,8 +110,9 @@ export class Traffic {
     const t = this.world.track;
     for (let attempt = 0; attempt < 6; attempt++) {
       const lane = LANES[Math.floor(Math.random() * 4)];
-      // big vehicles keep to the outer lanes
-      const l = n.len > 8 ? 6 * laneDir(lane) : lane;
+      // big and slow vehicles keep to the outer lanes (buses, trucks, rickshaws)
+      const slow = n.kind === "rickshaw" || n.kind === "bus" || n.kind === "truck";
+      const l = n.len > 8 || slow ? 6 * laneDir(lane) : lane;
       let ahead = minAhead + Math.random() * range;
       if (avoidStart && ahead < 70 && l > 0) ahead += 70;
       const s = t.wrap(playerS + ahead);

@@ -7,9 +7,10 @@ import type { EffectiveStats } from "./upgrades";
 export interface Controls {
   throttle: number;
   brake: number;
-  steer: number; // -1 left .. 1 right
+  steer: number; // -1 left .. 1 right (analog capable)
   drift: boolean;
   nitro: boolean;
+  reverse: number; // 0..1
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -54,6 +55,8 @@ export class Vehicle {
   wallHit = 0;
   slope = 0;
   private bumpSeed = 0;
+  private throttleInput = 0; // smoothed engine response
+  private lastLon = 0; // longitudinal accel last step, drives weight-transfer grip
 
   constructor(public stats: EffectiveStats, private track: Track) {
     this.nitro = stats.nitro;
@@ -74,6 +77,7 @@ export class Vehicle {
     this.idx = this.track.index(s);
     this.vx = this.vz = this.vy = this.yawRate = this.steer = this.vf = this.vl = 0;
     this.roll = this.pitch = this.heave = this.rollV = this.pitchV = this.heaveV = 0;
+    this.throttleInput = this.lastLon = 0;
     this.drifting = this.boosting = false;
     this.driftAngle = this.slip = 0;
     this.stuckTime = 0;
@@ -92,7 +96,8 @@ export class Vehicle {
     let vf = this.vx * fx + this.vz * fz;
     let vl = this.vx * fz - this.vz * fx;
     const speed = Math.hypot(this.vx, this.vz);
-    const grip = s.handling * (1 - wet * 0.24);
+    // weight transfer: braking dives the nose (more front grip, less rear), acceleration lifts it
+    const grip = s.handling * (1 - wet * 0.24) * (1 - Math.min(0.16, Math.abs(this.lastLon) / 60));
 
     // steering input is interpolated, and the usable lock shrinks with speed
     const rate = (c.steer === 0 || Math.sign(c.steer) !== Math.sign(this.steer) ? 7 : 3.6) * sensitivity;
@@ -105,26 +110,36 @@ export class Vehicle {
     this.driftAngle = Math.abs(slipAngle);
     if (this.drifting && (vf < 8 || (!c.drift && this.driftAngle < 0.12))) this.drifting = false;
 
-    // longitudinal forces
+    // longitudinal forces — throttle is smoothed so the engine responds with a little inertia
+    this.throttleInput += (c.throttle - this.throttleInput) * Math.min(1, dt * 9);
+    const throttle = this.throttleInput < 0.005 ? c.throttle : this.throttleInput;
     this.boosting = c.nitro && this.nitro > 0 && vf > 3;
     if (this.boosting) this.nitro = Math.max(0, this.nitro - dt);
     else this.refill(dt * s.nitroPassive);
     const top = s.topSpeed * (this.boosting ? s.nitroTopMult : 1);
     let a = 0;
     this.braking = false;
-    if (c.throttle > 0 && vf > -1) a += s.accel * c.throttle * Math.max(0, 1 - Math.pow(Math.max(0, vf) / top, 2.2)) * (1 - wet * 0.1);
+    if (throttle > 0 && vf > -1) a += s.accel * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vf) / top, 2.2)) * (1 - wet * 0.1);
     if (this.boosting) a += s.nitroThrust * Math.max(0, 1 - vf / top);
     if (c.brake > 0) {
       if (vf > 0.6) {
         a -= s.braking * c.brake * (1 - wet * 0.22);
         this.braking = true;
-      } else if (c.throttle === 0) a -= 7 * c.brake * Math.max(0, 1 + vf / 13);
+      } else if (c.throttle === 0 && c.reverse === 0) a -= 7 * c.brake * Math.max(0, 1 + vf / 13);
     }
-    if (c.throttle > 0 && vf < -0.6) {
+    if (throttle > 0 && vf < -0.6) {
       a += s.braking * 0.8;
       this.braking = true;
     }
-    a -= Math.sign(vf) * (0.35 + vf * vf * 0.0007);
+    // dedicated reverse: brakes to a stop, then pulls back with a limited reverse speed
+    if (c.reverse > 0) {
+      if (vf > 0.6) {
+        a -= s.braking * 0.9 * c.reverse;
+        this.braking = true;
+      } else if (throttle === 0) a -= s.accel * 0.42 * c.reverse * Math.max(0.15, 1 + vf / 10);
+      if (vf < -9) a += (vf + 9) * 6;
+    }
+    a -= Math.sign(vf) * (0.42 + vf * vf * 0.00072);
     if (this.drifting && !this.boosting) {
       // sliding tyres can't put down full power: the car settles to a controllable drift pace
       if (a > 0) a *= 0.45;
@@ -135,8 +150,9 @@ export class Vehicle {
     a -= this.slope * 9 * (Math.abs(vf) > 0.5 || c.throttle > 0 ? 1 : 0);
     const before = vf;
     vf += a * dt;
-    if (c.throttle === 0 && c.brake === 0 && Math.abs(vf) < 0.5) vf = 0;
+    if (c.throttle === 0 && c.brake === 0 && c.reverse === 0 && Math.abs(vf) < 0.5) vf = 0;
     if (before > 0 && vf < 0 && c.brake > 0) vf = 0;
+    this.lastLon = (vf - before) / dt;
 
     // yaw: bicycle model, limited by what the tyres can actually hold
     let targetYaw = (vf * Math.tan(this.steer * lock)) / 2.8;
@@ -227,7 +243,7 @@ export class Vehicle {
     this.heaveV += ((bump * 0.02) / s.stability - this.heave) * heaveSpring * dt - this.heaveV * heaveDamp * dt;
     this.heave += this.heaveV * dt;
 
-    const trying = c.throttle > 0 || c.brake > 0;
+    const trying = c.throttle > 0 || c.brake > 0 || c.reverse > 0;
     const wrongWay = Math.cos(this.heading - p.heading) < -0.3;
     if ((trying && speed < 1.5) || (wrongWay && speed > 2)) this.stuckTime += dt;
     else this.stuckTime = 0;

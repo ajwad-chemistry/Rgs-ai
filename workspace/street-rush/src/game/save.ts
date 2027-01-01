@@ -29,7 +29,7 @@ export interface SaveData {
 
 const KEY = "street-rush-save-v1";
 const QUALITIES = ["auto", "low", "medium", "high"];
-const WEATHERS = ["dynamic", "day", "sunset", "night", "rain"];
+const WEATHERS = ["dynamic", "day", "sunset", "night", "rain", "monsoon"];
 const clamp = (v: unknown, a: number, b: number, fallback: number): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return Math.min(b, Math.max(a, n));
@@ -83,7 +83,7 @@ export function loadSave(): SaveData {
         ambience: clamp(p.settings?.ambience, 0, 1, d.settings.ambience),
         muted: typeof p.settings?.muted === "boolean" ? p.settings.muted : d.settings.muted,
         weather: WEATHERS.includes(String(p.settings?.weather)) ? (p.settings!.weather as Settings["weather"]) : d.settings.weather,
-        camera: Math.floor(clamp(p.settings?.camera, 0, 2, d.settings.camera)),
+        camera: Math.floor(clamp(p.settings?.camera, 0, 3, d.settings.camera)),
         sensitivity: clamp(p.settings?.sensitivity, 0.5, 2, d.settings.sensitivity),
       },
     };

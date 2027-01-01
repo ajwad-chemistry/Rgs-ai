@@ -25,7 +25,7 @@ export const CARS: CarSpec[] = [
 export const PAINTS = ["#d3122a", "#1668ff", "#f2a50c", "#12d6a3", "#f4f5f7", "#111318", "#7b2ff7", "#ff5a1f", "#8d99a8", "#e8ff3a"];
 
 export type ModeId = "career" | "endless" | "timetrial" | "traffic" | "drift";
-export type WeatherId = "day" | "sunset" | "night" | "rain";
+export type WeatherId = "day" | "sunset" | "night" | "rain" | "monsoon";
 
 export const MODES: { id: ModeId; name: string; blurb: string }[] = [
   { id: "career", name: "Career", blurb: "Eight missions. Earn credits, unlock cars." },

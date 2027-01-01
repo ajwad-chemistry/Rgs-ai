@@ -235,9 +235,9 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
         <label>Graphics <small>running: {game.quality.id}</small></label>
         {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], onPick: (quality) => set({ quality }) })}
         <label>Time &amp; weather <small>career missions use their own</small></label>
-        {Seg({ value: s.weather, options: [["dynamic", "Dynamic"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"], ["rain", "Rain"]], onPick: (weather) => set({ weather }) })}
+        {Seg({ value: s.weather, options: [["dynamic", "Dynamic"], ["monsoon", "Monsoon"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"], ["rain", "Rain"]], onPick: (weather) => set({ weather }) })}
         <label>Camera</label>
-        {Seg({ value: s.camera, options: [[0, "Chase"], [1, "Hood"], [2, "Cockpit"]], onPick: (camera) => set({ camera }) })}
+        {Seg({ value: s.camera, options: [[0, "Chase"], [1, "Hood"], [2, "Cockpit"], [3, "Cinematic"]], onPick: (camera) => set({ camera }) })}
         <label>Steering response</label>
         {Seg({ value: s.sensitivity, options: [[0.7, "Relaxed"], [1, "Normal"], [1.45, "Sharp"]], onPick: (sensitivity) => set({ sensitivity }) })}
         <label>Master volume</label>

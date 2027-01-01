@@ -1009,6 +1009,83 @@ button:focus-visible {
 .pedal.cam {
   left: calc(max(10px, env(safe-area-inset-left)) + 56px);
 }
+.pedal.swap {
+  position: absolute;
+  left: calc(max(10px, env(safe-area-inset-left)) + 112px);
+  bottom: calc(clamp(96px, 20vh, 130px) + 24px);
+  width: 64px;
+  height: 40px;
+  font-size: 11px;
+}
+.pedal.reset,
+.pedal.cam {
+  bottom: calc(clamp(96px, 20vh, 130px) + 24px);
+}
+.pedal.reverse {
+  border-color: #c97bff;
+  font-size: 12px;
+}
+.pedal.gas {
+  grid-column: 1 / -1;
+}
+.pedal.nos {
+  border-color: #54a8ff;
+  animation: nosglow 1.5s ease-in-out infinite;
+}
+.pedal.nos.down {
+  animation: none;
+  background: rgba(84, 168, 255, 0.72);
+  box-shadow: 0 0 22px rgba(84, 168, 255, 0.65);
+}
+@keyframes nosglow {
+  0%, 100% { box-shadow: 0 0 4px rgba(84, 168, 255, 0.25); }
+  50% { box-shadow: 0 0 18px rgba(84, 168, 255, 0.6); }
+}
+
+/* rotary steering wheel */
+.wheelbox {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: clamp(120px, 20vh, 160px);
+  height: clamp(120px, 20vh, 160px);
+  border-radius: 50%;
+  touch-action: none;
+}
+.wheel {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.12s ease-out;
+}
+.wheel svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.6));
+}
+.wheel .rim {
+  fill: none;
+  stroke: rgba(16, 18, 28, 0.85);
+  stroke-width: 13;
+}
+.wheel .spoke {
+  fill: #3a3f52;
+}
+.wheel .hub {
+  fill: rgba(255, 46, 85, 0.9);
+}
+.wheel .marker {
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  width: 4px;
+  height: 12%;
+  margin-left: -2px;
+  background: var(--teal);
+  border-radius: 2px;
+}
+.wheel {
+  position: relative;
+}
 
 /* ── overlays ── */
 .overlay {
@@ -1140,4 +1217,23 @@ button:focus-visible {
   .buy { padding: 6px; margin-top: 5px; font-size: 14px; }
   .garage-list button { padding: 4px 12px; min-width: 120px; }
   .garage-list { bottom: 6px; }
+}
+
+
+/* V8 menu emphasis */
+.menu nav .primary {
+  padding: 16px 30px;
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 6px 30px rgba(255, 46, 85, 0.35);
+}
+.menu nav .primary small {
+  font-size: 12px;
+  font-weight: 600;
+}
+.tagline-ur {
+  color: #8fdcd2;
+  font-size: 13px;
+  margin: -6px 0 12px;
+  letter-spacing: 0.02em;
 }
