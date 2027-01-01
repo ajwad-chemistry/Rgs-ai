@@ -31,6 +31,8 @@ export interface SaveData {
   upgrades: Record<string, UpgradeLevels>;
   career: number; // number of missions completed
   tx: Transaction[]; // recent credit transactions, newest first
+  glb?: string; // selected external car model id (gltfCars registry), absent = procedural body
+  glbPaints?: Record<string, string>; // per-model paint hex
   best: { endless: number; endlessDistance: number; traffic: number; drift: number; timetrial: number /* seconds, 0 = none */ };
   splits: number[];
   settings: Settings;
@@ -98,6 +100,15 @@ export function loadSave(): SaveData {
         deadzone: clamp(p.settings?.deadzone, 0, 0.2, d.settings.deadzone),
         reduceMotion: !!p.settings?.reduceMotion,
       },
+      glb: typeof p.glb === "string" && p.glb.length < 40 ? p.glb : undefined,
+      glbPaints:
+        p.glbPaints && typeof p.glbPaints === "object"
+          ? (Object.fromEntries(
+              Object.entries(p.glbPaints as Record<string, unknown>)
+                .filter(([k, v]) => typeof k === "string" && k.length < 40 && typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v))
+                .slice(0, 24),
+            ) as Record<string, string>)
+          : undefined,
       tx: Array.isArray(p.tx)
         ? p.tx
             .filter((t) => t && typeof t === "object" && typeof (t as Transaction).label === "string" && Number.isFinite((t as Transaction).amount))

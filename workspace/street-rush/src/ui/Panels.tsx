@@ -4,6 +4,7 @@ import { isPersistent, type SaveData, type Settings } from "../game/save";
 import { fmtTime } from "../game/session";
 import { UPGRADE_IDS, UPGRADE_META, MAX_LEVEL, computeStats, emptyLevels, resetRefund, sanitizeLevels, statBars, upgradeCost, upgradeDelta, type UpgradeId } from "../game/upgrades";
 import { driverLevel } from "../game/economy";
+import { GLB_CARS } from "../game/gltfCars";
 import type { Game } from "../game/game";
 
 export function Sheet({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
@@ -67,7 +68,7 @@ export function ModesPanel({ save, onBack, onStart }: { save: SaveData; onBack: 
 
 export function Garage({ game, save, onBack }: { game: Game; save: SaveData; onBack: () => void }) {
   const [sel, setSel] = useState(save.car);
-  const [tab, setTab] = useState<"showroom" | "tuning">("showroom");
+  const [tab, setTab] = useState<"showroom" | "tuning" | "models">("showroom");
   const [preview, setPreview] = useState<UpgradeId | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [pulse, setPulse] = useState<UpgradeId | null>(null);
@@ -123,6 +124,7 @@ export function Garage({ game, save, onBack }: { game: Game; save: SaveData; onB
       <div className="garage-tabs">
         <button className={tab === "showroom" ? "on" : ""} onClick={() => { setTab("showroom"); game.audio.ui(); }}>Showroom</button>
         <button className={tab === "tuning" ? "on" : ""} onClick={() => { setTab("tuning"); game.audio.ui(); }}>Tuning</button>
+        <button className={tab === "models" ? "on" : ""} onClick={() => { setTab("models"); game.audio.ui(); }}>Models</button>
       </div>
       {toast && <div className="tuning-toast">{toast}</div>}
       {tab === "showroom" ? (
@@ -150,6 +152,43 @@ export function Garage({ game, save, onBack }: { game: Game; save: SaveData; onB
               {save.credits < car.price ? `Need ◈ ${car.price.toLocaleString()}` : `Unlock · ◈ ${car.price.toLocaleString()}`}
             </button>
           )}
+        </div>
+      ) : tab === "models" ? (
+        <div className="models scrollable">
+          <p className="models-note">
+            External .glb bodies ride over the procedural car. Licensed models ship with the game; the rest stream
+            straight from their source repos and fall back automatically if unreachable.
+          </p>
+          {GLB_CARS.map((m) => {
+            const active = save.glb === m.id;
+            const state = active ? game.glbStatus : game.glbStatuses[m.id] ?? "off";
+            return (
+              <div key={m.id} className={"model-row" + (active ? " active" : "")}>
+                <div className="model-main">
+                  <b>{m.name}</b>
+                  <span className={"lic " + (/CC0|CC-BY|MIT/.test(m.license) ? "ok" : "raw")}>{m.license}</span>
+                  {m.size && <span className="msize">{m.size}</span>}
+                </div>
+                {m.note && <p className="mnote">{m.note}</p>}
+                <div className="model-actions">
+                  <button
+                    className={"primary small" + (active ? " on" : "")}
+                    onClick={() => (active ? game.selectGlb(undefined) : game.selectGlb(m.id))}
+                  >
+                    {active ? (game.glbStatus === "loading" ? "Loading…" : game.glbStatus === "failed" ? "Failed — tap to retry" : "Active · tap to remove") : state === "failed" ? "Retry" : "Use this model"}
+                  </button>
+                  {active && game.glbStatus === "ready" && (
+                    <div className="paints">
+                      {PAINTS.map((px) => (
+                        <button key={px} aria-label={"Paint " + px} style={{ background: px }} className={(save.glbPaints?.[m.id] || "#cfd4dd") === px ? "on" : ""} onClick={() => game.setGlbPaint(px)} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <p className="mcredit">{m.credit}</p>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="tuning scrollable">

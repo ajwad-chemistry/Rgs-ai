@@ -1551,3 +1551,141 @@ button:focus-visible {
 .reduce-motion .banner {
   animation-duration: 0.2s;
 }
+
+/* ── glb model garage ── */
+.models {
+  position: absolute;
+  inset: 64px 8px 8px;
+  padding: 0 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.models-note {
+  color: #9aa2b8;
+  font-size: 12px;
+  max-width: 560px;
+}
+.model-row {
+  background: rgba(12, 15, 24, 0.72);
+  border: 1px solid #262c3c;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.model-row.active {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red) inset;
+}
+.model-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.model-main b {
+  font-size: 15px;
+}
+.lic {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.lic.ok {
+  background: rgba(126, 240, 217, 0.14);
+  color: #7ef0d9;
+  border: 1px solid rgba(126, 240, 217, 0.4);
+}
+.lic.raw {
+  background: rgba(255, 210, 90, 0.12);
+  color: #ffd76a;
+  border: 1px solid rgba(255, 215, 106, 0.35);
+}
+.msize {
+  font-size: 11px;
+  color: #8f97ad;
+}
+.mnote {
+  color: #a8aec2;
+  font-size: 11px;
+  margin: 4px 0 0;
+}
+.mcredit {
+  color: #707a92;
+  font-size: 10px;
+  margin: 6px 0 0;
+  font-style: italic;
+}
+.model-actions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.model-actions .primary.small {
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.model-actions .primary.small.on {
+  background: #1d2740;
+  color: #cfd8f2;
+}
+
+/* ── cockpit steering widget (HUD view) ── */
+.wheelwidget {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  width: 76px;
+  pointer-events: none;
+  transition: transform 0.08s linear;
+}
+.wheelwidget.rm svg {
+  transition: none;
+}
+.wheelwidget svg {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.5));
+}
+.wrim {
+  fill: none;
+  stroke: #2e323c;
+  stroke-width: 11;
+}
+.wspoke {
+  fill: #191c24;
+}
+.whub {
+  fill: #0d0f14;
+  stroke: #2a2f3a;
+  stroke-width: 2;
+}
+.wleds {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 2px;
+}
+.wleds i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #23262e;
+}
+.wleds i.g {
+  background: #45e08a;
+  box-shadow: 0 0 5px #45e08a;
+}
+.wleds i.a {
+  background: #ffb02e;
+  box-shadow: 0 0 5px #ffb02e;
+}
+.wleds i.r {
+  background: #ff3355;
+  box-shadow: 0 0 6px #ff3355;
+}

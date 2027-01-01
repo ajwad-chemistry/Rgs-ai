@@ -90,6 +90,24 @@ export function HudView({ hud, game, banner, onPause, touch }: { hud: Hud; game:
         </div>
       </div>
 
+      <div className={"wheelwidget" + (game.reduceMotion ? " rm" : "")} aria-hidden>
+        <svg viewBox="0 0 100 100" style={{ transform: `rotate(${hud.steer * 120}deg)` }}>
+          <circle cx="50" cy="50" r="40" className="wrim" />
+          <rect x="46" y="14" width="8" height="26" rx="3" className="wspoke" />
+          <rect x="16" y="46" width="26" height="8" rx="3" className="wspoke" />
+          <rect x="58" y="46" width="26" height="8" rx="3" className="wspoke" />
+          <circle cx="50" cy="50" r="13" className="whub" />
+          <path d="M50 50 L50 40 A10 10 0 0 1 59 45 Z" fill="#2f7fd1" />
+          <path d="M50 50 L59 55 A10 10 0 0 1 50 60 Z" fill="#eef1f6" />
+          <path d="M50 50 L41 55 A10 10 0 0 1 41 45 Z" fill="#2f7fd1" />
+          <path d="M50 50 L50 40 A10 10 0 0 0 41 45 Z" fill="#eef1f6" />
+        </svg>
+        <div className="wleds">
+          {Array.from({ length: 9 }, (_, i) => (
+            <i key={i} className={hud.rpm * 9 > i + 0.4 ? (i < 5 ? "g" : i < 8 ? "a" : "r") : ""} />
+          ))}
+        </div>
+      </div>
       {banner && (
         <div key={banner.id} className={"banner " + banner.tone}>
           {banner.text}

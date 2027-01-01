@@ -16,6 +16,8 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { CARS, QUALITY, detectQuality, type ModeId, type Quality, type QualityId, type WeatherId, MAX_TRAFFIC_POOL } from "./config";
 import { pushTx, loadSave, writeSave, freshSave, type SaveData, type Settings } from "./save";
+import { glbById, loadGlbCar, type LoadedGlb } from "./gltfCars";
+import { Node } from "@babylonjs/core/node";
 import { UPGRADE_META, MAX_LEVEL, clampLevel, computeStats, emptyLevels, resetRefund, sanitizeLevels, upgradeCost, type UpgradeId } from "./upgrades";
 import { GameAudio } from "./audio";
 import { Input } from "./input";
@@ -49,6 +51,7 @@ export interface Hud {
   countdown: string;
   wrongWay: boolean;
   drafting: boolean;
+  steer: number;
   camera: string;
   weather: WeatherId;
   fps: number;
@@ -125,6 +128,11 @@ export class Game {
   private draftCue = 0;
   private airArm = false;
   private airT = 0;
+  // external glb car model state
+  glb: LoadedGlb | null = null;
+  glbStatus: "off" | "loading" | "ready" | "failed" = "off";
+  glbStatuses: Record<string, "ready" | "failed"> = {};
+  private carGen = 0;
   private prevSlope = 0;
   reduceMotion = false;
 
@@ -289,6 +297,79 @@ export class Game {
     else this.vehicle.place(60, 2);
     for (const m of this.car.meshes) this.weather.shadows?.addShadowCaster(m, false);
     this.syncCar(0);
+    void this.attachGlb();
+  }
+
+  /** Swaps in the selected .glb body over the procedural fallback. Any failure keeps the procedural car. */
+  private async attachGlb() {
+    const id = this.save.glb ?? "";
+    const gen = ++this.carGen;
+    if (this.glb) {
+      this.glb.root.dispose(false, true);
+      this.glb = null;
+    }
+    this.car.meshes.forEach((m) => m.setEnabled(true));
+    if (!id) {
+      this.glbStatus = "off";
+      return;
+    }
+    const entry = glbById(id);
+    if (!entry) {
+      this.glbStatus = "failed";
+      return;
+    }
+    this.glbStatus = "loading";
+    try {
+      const loaded = await loadGlbCar(this.scene, entry);
+      if (gen !== this.carGen || this.disposed) {
+        loaded.dispose();
+        return;
+      }
+      this.glb = loaded;
+      this.glbStatus = "ready";
+      this.glbStatuses[id] = "ready";
+      // hide the procedural body but keep the cockpit interior (premium steering wheel)
+      const underInterior = (m: Mesh) => {
+        let p: Node | null = m.parent;
+        while (p) {
+          if (p === this.car.interior) return true;
+          p = p.parent;
+        }
+        return false;
+      };
+      for (const m of this.car.meshes) if (!underInterior(m)) m.setEnabled(false);
+      loaded.root.parent = this.car.chassis;
+      const hex = this.save.glbPaints?.[id];
+      if (hex && loaded.paints[0]) loaded.paints[0].albedoColor = Color3.FromHexString(hex);
+      loaded.paints.slice(0, 3).forEach((p) => {
+        p.metallic = Math.min(0.9, (p.metallic ?? 0) + 0.15);
+        p.roughness = Math.min(1, (p.roughness ?? 1) * 0.85);
+      });
+    } catch (e) {
+      if (gen === this.carGen) {
+        this.glbStatus = "failed";
+        this.glbStatuses[id] = "failed";
+        this.events.banner({ text: `${entry.name}: model unavailable — procedural body in use`, tone: "info" });
+      }
+    }
+  }
+
+  /** Chooses the external model for the player car (undefined = procedural body). */
+  selectGlb(id?: string) {
+    if (id) this.save.glb = id;
+    else delete this.save.glb;
+    this.makeCar();
+    this.persist();
+    this.audio.ui();
+  }
+
+  /** Paints the active glb body (per-model, persisted). */
+  setGlbPaint(hex: string) {
+    const id = this.save.glb;
+    if (!id || !this.glb || !this.glb.paints[0]) return;
+    this.glb.paints[0].albedoColor = Color3.FromHexString(hex);
+    this.save.glbPaints = { ...(this.save.glbPaints ?? {}), [id]: hex };
+    this.persist();
   }
 
   // ───────────────────────────── settings & screens ─────────────────────────────
@@ -968,6 +1049,18 @@ export class Game {
       w.steer.position.y = car.shape.wheelR - Math.max(-0.05, Math.min(0.05, (side * v.roll + end * -v.pitch) * 0.35 + v.heave * 0.4));
     });
     car.steeringWheel.rotation.z = -v.steer * 1.8;
+    if (this.glb) {
+      for (const w of this.glb.wheels) {
+        w.node.rotation.x = v.wheelSpin;
+        if (w.front) w.node.rotation.y = v.steer * 0.5;
+      }
+    }
+    // shift lights: 1-5 green, 6-8 amber, 9 red at the limiter
+    const lit = Math.round(Math.min(1.05, Math.max(0, v.rpm)) * 9);
+    car.rpmLeds.forEach((m, i) => {
+      if (i < lit) m.diffuseColor.set(i < 5 ? 0.2 : i < 8 ? 0.85 : 1, i < 5 ? 0.9 : 0.45, i < 5 ? 0.35 : 0.1);
+      else m.diffuseColor.set(0.08, 0.09, 0.11);
+    });
     this.carBlob.position.set(v.x, v.y + 0.07, v.z);
     this.carBlob.rotation.set(pitch, v.heading, 0);
     const fx = Math.sin(v.heading);
@@ -1033,6 +1126,7 @@ export class Game {
       countdown: this.countdown > 0.2 ? String(Math.ceil(this.countdown - 0.2)) : this.countdown > -0.6 ? "GO" : "",
       wrongWay: v.speed > 5 && v.vf > 0 && Math.cos(v.heading - track.at(v.s).heading) < -0.3,
       drafting: this.drafting,
+      steer: v.steer,
       camera: CAMERA_NAMES[this.rig.mode],
       weather: this.weather.target === "studio" ? "day" : this.weather.target,
       fps: Math.round(this.fps),
@@ -1166,6 +1260,7 @@ export class Game {
 
   dispose() {
     this.disposed = true;
+    this.glb?.dispose();
     window.removeEventListener("resize", this.resize);
     document.removeEventListener("visibilitychange", this.visibility);
     window.removeEventListener("pointermove", this.dragMove);

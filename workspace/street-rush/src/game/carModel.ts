@@ -7,6 +7,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { Geo, hexRGB, type V3, type RGB } from "./geo";
 import { pbr, unlit } from "./world";
+import { canvasTexture } from "./textures";
 import type { BodyStyle } from "./config";
 
 export type Part = "paint" | "glass" | "trim" | "chrome" | "head" | "tail" | "tire" | "rim" | "sign";
@@ -258,6 +259,7 @@ export interface CarModel {
   glassMeshes: Mesh[];
   interior: TransformNode;
   steeringWheel: TransformNode;
+  rpmLeds: StandardMaterial[];
   meshes: Mesh[];
   shape: Shape;
 }
@@ -339,25 +341,85 @@ export function buildCar(scene: Scene, style: BodyStyle, color: string, name: st
   const steeringWheel = new TransformNode(name + "sw", scene);
   steeringWheel.parent = interior;
   steeringWheel.position.set(-0.38, dashY - 0.03, dashZ - 0.28);
+  // premium wheel: leather flat-bottom rim, carbon spokes, BMW-style roundel,
+  // paddle shifters and an RPM shift-light strip (LEDs driven from syncCar)
   const sw = new Geo();
-  for (let k = 0; k < 18; k++) {
-    const q = (k / 18) * Math.PI * 2;
-    const q2 = ((k + 1) / 18) * Math.PI * 2;
-    const P = (ang: number, r: number): V3 => [Math.cos(ang) * r, Math.sin(ang) * r, 0];
-    sw.quad(P(q, 0.175), P(q2, 0.175), P(q2, 0.13), P(q, 0.13), [0, 0, -1]);
+  const SEGS = 24;
+  const RIM_OUT = 0.19;
+  const RIM_IN = 0.145;
+  for (let k = 0; k < SEGS; k++) {
+    const q = (k / SEGS) * Math.PI * 2 + Math.PI / 2;
+    const q2 = ((k + 1) / SEGS) * Math.PI * 2 + Math.PI / 2;
+    const P = (ang: number, r: number, y: number): V3 => [Math.cos(ang) * r, Math.sin(ang) * r + y, 0];
+    // flat bottom: pull the lower arc onto a chord
+    const flat = Math.abs(q - 1.5 * Math.PI) < 0.5 || Math.abs(q2 - 1.5 * Math.PI) < 0.5;
+    const dy = flat ? -0.02 : 0;
+    sw.quad(P(q, RIM_OUT, dy), P(q2, RIM_OUT, dy), P(q2, RIM_IN, dy), P(q, RIM_IN, dy), [0, 0, -1]);
+    // rim depth so it reads as a band, not a sticker
+    sw.quad(P(q2, RIM_OUT, dy), P(q, RIM_OUT, dy), P(q, RIM_OUT, dy - 0.03), P(q2, RIM_OUT, dy - 0.03), [Math.cos(q2), Math.sin(q2), 0]);
+    sw.quad(P(q, RIM_IN, dy), P(q2, RIM_IN, dy), P(q2, RIM_IN, dy - 0.03), P(q, RIM_IN, dy - 0.03), [-Math.cos(q), -Math.sin(q), 0]);
   }
-  sw.box(0, -0.005, 0, 0.3, 0.035, 0.02);
-  sw.box(0, -0.07, 0, 0.04, 0.14, 0.02);
-  // unlit so the rim always reads against the dark dashboard
-  const wheelMat = unlit(scene, name + "wheelgrip", "#5a5e6b");
-  wheelMat.backFaceCulling = false;
-  make(sw, wheelMat, steeringWheel);
-  const mark = new Geo();
-  mark.box(0, 0.153, -0.006, 0.035, 0.04, 0.012);
-  make(mark, unlit(scene, name + "mark", "#ff2e55"), steeringWheel);
+  const rimMat = unlit(scene, name + "wheelgrip", "#33363f");
+  rimMat.backFaceCulling = false;
+  make(sw, rimMat, steeringWheel);
+  const sp = new Geo();
+  for (const a of [0, Math.PI]) sp.box(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.015, 0.19, 0.035, 0.014, a);
+  sp.box(0, -0.055, -0.015, 0.05, 0.15, 0.014);
+  const carbon = pbr(scene, name + "carbon", "#141519", 0.35, 0.42);
+  make(sp, carbon, steeringWheel);
+  // BMW-style roundel on the hub
+  const roundel = canvasTexture(scene, 128, 128, (g) => {
+    g.clearRect(0, 0, 128, 128);
+    g.beginPath();
+    g.arc(64, 64, 62, 0, Math.PI * 2);
+    g.fillStyle = "#0c0d10";
+    g.fill();
+    g.beginPath();
+    g.arc(64, 64, 47, 0, Math.PI * 2);
+    g.fillStyle = "#f4f6f9";
+    g.fill();
+    for (const [sx, sy, col] of [[1, 1, "#2f7fd1"], [-1, 1, "#eef1f6"], [-1, -1, "#2f7fd1"], [1, -1, "#eef1f6"]] as const) {
+      g.beginPath();
+      g.moveTo(64, 64);
+      g.arc(64, 64, 45, sx > 0 === sy > 0 ? 0 : Math.PI / 2, sx > 0 === sy > 0 ? Math.PI / 2 : Math.PI, sy < 0);
+      g.closePath();
+      g.fillStyle = col;
+      g.fill();
+    }
+    g.beginPath();
+    g.arc(64, 64, 45, 0, Math.PI * 2);
+    g.lineWidth = 3;
+    g.strokeStyle = "#1b2430";
+    g.stroke();
+  });
+  const hub = new Geo();
+  hub.box(0, 0.01, -0.008, 0.075, 0.075, 0.012);
+  make(hub, carbon, steeringWheel);
+  const cap = new Geo();
+  cap.quad([-0.026, -0.016, -0.015], [0.026, -0.016, -0.015], [0.026, 0.036, -0.015], [-0.026, 0.036, -0.015], [0, 0, 1]);
+  const roundelMat = new StandardMaterial(name + "roundel", scene);
+  roundelMat.diffuseTexture = roundel;
+  roundelMat.specularColor = new Color3(0.05, 0.05, 0.05);
+  roundelMat.emissiveColor = new Color3(0.22, 0.22, 0.24);
+  roundelMat.backFaceCulling = false;
+  make(cap, roundelMat as unknown as PBRMaterial, steeringWheel);
+  // paddle shifters behind the rim
+  const pd = new Geo();
+  for (const s of [-1, 1]) pd.box(s * 0.105, 0.01, -0.03, 0.045, 0.085, 0.01, s * 0.12);
+  make(pd, carbon, steeringWheel);
+  // RPM shift lights arched across the top
+  const rpmLeds: StandardMaterial[] = [];
+  const led = new Geo();
+  for (let k = 0; k < 9; k++) {
+    const a = (-1 + (2 * k) / 8) * 1.05 + Math.PI / 2;
+    led.box(Math.cos(a) * 0.212, Math.sin(a) * 0.212, -0.012, 0.016, 0.013, 0.01, -a);
+    const m = unlit(scene, name + "led" + k, "#20242c");
+    rpmLeds.push(m);
+    make(led, m, steeringWheel);
+  }
   interior.setEnabled(false);
 
-  return { root, chassis, wheels, paint, tail, head, glassMeshes: [glassMesh], interior, steeringWheel, meshes, shape };
+  return { root, chassis, wheels, paint, tail, head, glassMeshes: [glassMesh], interior, steeringWheel, rpmLeds, meshes, shape };
 }
 
 export type NpcKind = "sedan" | "taxi" | "sports" | "bus" | "truck" | "van" | "rickshaw" | "motorcycle";
