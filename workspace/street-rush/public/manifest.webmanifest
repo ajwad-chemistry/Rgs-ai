@@ -1,0 +1,15 @@
+{
+  "name": "STREET RUSH",
+  "short_name": "StreetRush",
+  "description": "Own the road. Rule the race.",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#090a10",
+  "theme_color": "#090a10",
+  "start_url": "/",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -45,7 +45,9 @@ function SteeringWheel({ game }: { game: Game }) {
     const dx = e.clientX - last.current;
     last.current = e.clientX;
     setAngle((a) => {
-      const next = Math.max(-120, Math.min(120, a + dx * 1.7));
+      // calmer rotary travel: ~167 px of rim drag for full lock (was ~70 px —
+      // a small thumb twitch used to slam the car into a full turn)
+      const next = Math.max(-120, Math.min(120, a + dx * 0.72));
       game.input.setSteer(e.pointerId, next / 120);
       return next;
     });

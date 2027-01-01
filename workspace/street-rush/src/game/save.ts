@@ -13,6 +13,8 @@ export interface Settings {
   sensitivity: number;
   deadzone: number; // analog steering deadzone 0..0.2
   music: number; // soundtrack volume 0..1
+  musicSrc: "dropbox" | "synth"; // streamed user songs (default) or procedural synth
+  bg: "city" | "cosmos"; // menu backdrop: neon city scene or cosmic starfield
   reduceMotion: boolean; // accessibility: no shake / streaks / decorative animation
 }
 
@@ -59,7 +61,7 @@ const defaults = (): SaveData => ({
   career: 0,
   best: { endless: 0, endlessDistance: 0, traffic: 0, drift: 0, timetrial: 0 },
   splits: [],
-  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02, music: 0.45, reduceMotion: false },
+  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02, music: 0.45, musicSrc: "dropbox", bg: "cosmos", reduceMotion: false },
   tx: [],
 });
 
@@ -100,6 +102,8 @@ export function loadSave(): SaveData {
         sensitivity: clamp(p.settings?.sensitivity, 0.5, 2, d.settings.sensitivity),
         deadzone: clamp(p.settings?.deadzone, 0, 0.2, d.settings.deadzone),
         music: clamp(p.settings?.music, 0, 1, d.settings.music),
+        musicSrc: ["dropbox", "synth"].includes(String(p.settings?.musicSrc)) ? (p.settings!.musicSrc as Settings["musicSrc"]) : d.settings.musicSrc,
+        bg: ["city", "cosmos"].includes(String(p.settings?.bg)) ? (p.settings!.bg as Settings["bg"]) : d.settings.bg,
         reduceMotion: !!p.settings?.reduceMotion,
       },
       glb: typeof p.glb === "string" && p.glb.length < 40 ? p.glb : undefined,

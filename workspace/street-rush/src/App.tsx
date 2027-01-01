@@ -6,6 +6,7 @@ import { MISSIONS, type ModeId } from "./game/config";
 import { HudView } from "./ui/Hud";
 import { TouchControls } from "./ui/Touch";
 import { Credits, Garage, ModesPanel, SettingsPanel } from "./ui/Panels";
+import { CosmosField } from "./ui/cosmos";
 
 type View = "splash" | "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
 
@@ -23,6 +24,7 @@ const TIPS = [
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
+  const cosmosHost = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("splash");
   const viewRef = useRef<View>("loading");
   const [load, setLoad] = useState({ p: 0, label: "Booting" });
@@ -54,10 +56,19 @@ export default function App() {
   };
   useEffect(() => {
     if (!gameRef.current) return;
-    gameRef.current.audio.setMusicScene(
+    gameRef.current.setMusicScene(
       view === "playing" ? "race" : view === "menu" || view === "garage" || view === "modes" || view === "settings" || view === "credits" || view === "paused" || view === "result" ? "menu" : "off",
     );
   }, [view]);
+  // COSMOS backdrop option: halo-star vortex starfield behind menu screens
+  const cosmosOn = view === "menu" || view === "modes" || view === "settings" || view === "credits";
+  useEffect(() => {
+    const host = cosmosHost.current;
+    if (!cosmosOn || !host) return;
+    const field = new CosmosField(host, !!gameRef.current?.save.settings.reduceMotion);
+    field.mount();
+    return () => field.destroy();
+  }, [cosmosOn, save?.settings.bg === "cosmos", save?.settings.reduceMotion]);
   useEffect(() => {
     if (view !== "splash") return;
     const advance = () => setView((v) => (v === "splash" ? "loading" : v));
@@ -217,6 +228,8 @@ export default function App() {
   return (
     <div className="stage">
       <canvas ref={canvas} id="game-canvas" />
+
+      {cosmosOn && save?.settings.bg === "cosmos" && <div ref={cosmosHost} className="cosmos" aria-hidden="true" />}
 
       {view === "splash" && (
         <div className="splash" data-testid="splash">

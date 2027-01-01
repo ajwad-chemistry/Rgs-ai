@@ -294,10 +294,15 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
         {Seg({ value: s.deadzone, options: [[0, "None"], [0.02, "Low"], [0.05, "Medium"], [0.1, "High"]], onPick: (deadzone) => set({ deadzone }) })}
         <label>Reduce motion <small>calmer shake, streaks &amp; menu animation</small></label>
         {Seg({ value: s.reduceMotion ? 1 : 0, options: [[0, "Off"], [1, "On"]], onPick: (v) => set({ reduceMotion: v === 1 }) })}
+        <label>Menu backdrop <small>cosmic starfield or neon city</small></label>
+        {Seg({ value: s.bg, options: [["cosmos", "Cosmos"], ["city", "City"]], onPick: (bg) => set({ bg }) })}
         <label>Master volume</label>
         <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => set({ volume: +e.target.value })} />
         <label>Music <small>original in-game soundtrack</small></label>
         <input type="range" min={0} max={1} step={0.05} value={s.music ?? 0.45} onChange={(e) => set({ music: +e.target.value })} />
+        <label>Music source <small>{s.musicSrc === "dropbox" ? "your streamed songs" : "procedural synth"}</small></label>
+        {Seg({ value: s.musicSrc, options: [["dropbox", "My songs"], ["synth", "Synth"]], onPick: (musicSrc) => set({ musicSrc }) })}
+        <small className="nowplaying">NOW PLAYING — {s.musicSrc === "dropbox" ? game.music.title : "SYNTH TRACKS"}</small>
         <label>Ambience</label>
         <input type="range" min={0} max={1} step={0.05} value={s.ambience} onChange={(e) => set({ ambience: +e.target.value })} />
         <label>Sound</label>

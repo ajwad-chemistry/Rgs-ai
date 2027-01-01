@@ -23,6 +23,9 @@ export class Input {
   deadzone = 0.02;
   /** Smoothed digital steering (keyboard / steer pad): ramps in, springs back. */
   private keySteer = 0;
+  /** Smoothed analog steering: slews toward the pointer target so a flick can
+   *  never snap the car to full lock; return-to-centre is firmer than turn-in. */
+  private anaSteer = 0;
 
   constructor() {
     if (typeof window !== "undefined") {
@@ -73,10 +76,19 @@ export class Input {
    *  (gentle around centre for precision, stronger toward the locks). */
   steerValue(dt = 1 / 60): number {
     let v: number;
-    if (this.wheels.size) {
+    if (this.wheels.size || this.anaSteer !== 0) {
       let analog = 0;
       for (const w of this.wheels.values()) analog += w;
-      v = Math.min(1, Math.max(-1, analog));
+      const target = Math.min(1, Math.max(-1, analog));
+      // slew limiter: pulling NEW lock from centre is heavy (3.4/s), easing
+      // off, centring or reversing is firmer (5.5/s) — a jump in pointer
+      // position is never applied instantly, killing the touch oversteer snap
+      const same = Math.sign(target) === Math.sign(this.anaSteer);
+      const inc = Math.abs(target) > Math.abs(this.anaSteer);
+      const rate = inc && (this.anaSteer === 0 || same) ? 3.4 : 5.5;
+      const d = rate * Math.min(1 / 30, Math.max(1 / 240, dt));
+      this.anaSteer += Math.min(d, Math.max(-d, target - this.anaSteer));
+      v = this.anaSteer;
     } else {
       // progressive digital response: ramped turn-in (no jumps), quicker spring-back to centre
       const target = this.is("right") ? 1 : this.is("left") ? -1 : 0;
@@ -97,6 +109,7 @@ export class Input {
     this.touches.clear();
     this.wheels.clear();
     this.keySteer = 0;
+    this.anaSteer = 0;
   };
 
   is(a: Action) {

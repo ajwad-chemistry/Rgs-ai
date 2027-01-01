@@ -21,6 +21,7 @@ import { REDEEM_URL, CODE_RE, parseRedeem } from "./redeem";
 import { Node } from "@babylonjs/core/node";
 import { UPGRADE_META, MAX_LEVEL, clampLevel, computeStats, emptyLevels, resetRefund, sanitizeLevels, upgradeCost, type UpgradeId } from "./upgrades";
 import { GameAudio } from "./audio";
+import { MusicDeck, type MusicScene } from "./music";
 import { Input } from "./input";
 import { World, pbr, unlit } from "./world";
 import { Weather } from "./weather";
@@ -122,6 +123,9 @@ export class Game {
   private wallCooldown = 0;
   private minimap: HTMLCanvasElement | null = null;
   private disposed = false;
+  /** User soundtrack deck (streamed songs) — routed by setMusicScene. */
+  readonly music = new MusicDeck();
+  private musicScene: MusicScene = "off";
   private boostWas = false;
   // asphalt-style flow hooks
   drafting = false;
@@ -142,6 +146,7 @@ export class Game {
     this.quality = QUALITY[q === "auto" ? detectQuality() : q];
     this.reduceMotion = !!this.save.settings.reduceMotion;
     this.audio.setMusicVolume(this.save.settings.music);
+    this.music.setVolume(this.save.settings.music ?? 0.45);
   }
 
   async init(progress: (p: number, label: string) => void) {
@@ -464,12 +469,31 @@ export class Game {
     }
   }
 
+  /** Routes music: the user's streamed songs by default, procedural synth as
+   *  a settings choice or automatic fallback. Race scenes duck the music. */
+  setMusicScene(scene: MusicScene) {
+    this.musicScene = scene;
+    this.audio.setMusicScene(scene);
+    const vol = this.save.settings.music ?? 0.45;
+    const useDeck = this.save.settings.musicSrc === "dropbox" && !this.music.exhausted;
+    this.audio.setMusicVolume(useDeck ? 0 : vol);
+    if (scene === "off" || !useDeck) {
+      this.music.stop();
+      this.music.setScene(scene);
+    } else {
+      this.music.setScene(scene);
+      this.music.setVolume(vol * (scene === "race" ? 0.42 : 0.85));
+      this.music.start();
+    }
+  }
+
   applySettings(s: Settings) {
     const prevQ = this.save.settings.quality;
     this.input.deadzone = s.deadzone ?? 0.02;
     this.reduceMotion = !!s.reduceMotion;
     this.audio.setMusicVolume(s.music ?? 0.45);
     this.save.settings = { ...s };
+    this.setMusicScene(this.musicScene);
     this.audio.setVolume(s.volume, s.ambience, s.muted);
     const want = s.quality === "auto" ? detectQuality() : s.quality;
     if (want !== this.quality.id || (prevQ !== s.quality && this.renderScaleAdj !== 1)) this.applyQuality(want);
@@ -610,6 +634,7 @@ export class Game {
 
   start(mode: ModeId, missionIndex = 0) {
     this.audio.unlock();
+    this.music.unlock();
     this.clearSession();
     this.showWorld(true);
     this.makeCar();
@@ -1316,6 +1341,7 @@ export class Game {
     this.canvas.removeEventListener("pointerdown", this.dragStart);
     this.input.dispose();
     this.audio.dispose();
+    this.music.dispose();
     this.engine?.stopRenderLoop();
     this.scene?.dispose();
     this.engine?.dispose();

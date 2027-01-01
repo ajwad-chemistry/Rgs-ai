@@ -1744,3 +1744,22 @@ button:focus-visible {
 .redeem-msg.bad {
   color: #ff8fa1;
 }
+
+/* COSMOS menu backdrop option — starfield canvas sits under translucent panels */
+.cosmos {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.cosmos canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.nowplaying {
+  opacity: 0.6;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  text-transform: uppercase;
+}

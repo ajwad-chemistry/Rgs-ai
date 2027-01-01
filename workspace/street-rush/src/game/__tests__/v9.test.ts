@@ -57,7 +57,7 @@ test("quality tiers include ultra with bigger budgets", () => {
   assert.equal(detectQuality.name, "detectQuality");
 });
 
-test("steering input: deadzone and progressive response", () => {
+test("steering input: deadzone and progressive response (slew-limited analog)", () => {
   const input = new Input();
   input.deadzone = 0.1;
   assert.equal(input.steerValue(), 0); // idle
@@ -66,21 +66,27 @@ test("steering input: deadzone and progressive response", () => {
   input.setSteer(1, 0.1);
   assert.equal(input.steerValue(), 0); // exactly at the edge
   input.setSteer(1, 0.2);
-  // (0.2 - 0.1) / 0.9 = 0.111, raised to 1.45 → ~0.042 — gentle near centre
-  assert.ok(Math.abs(input.steerValue() - Math.pow(0.1111, 1.45)) < 0.01);
+  // slew limiter is walking the analog value toward 0.2 — small, gentle output
+  const gentle = input.steerValue();
+  assert.ok(gentle > 0 && gentle < 0.05, `gentle near centre while slewing: ${gentle}`);
   input.setSteer(1, 1);
-  assert.equal(input.steerValue(), 1); // full lock stays full
+  for (let i = 0; i < 90; i++) input.steerValue(1 / 60);
+  assert.equal(input.steerValue(1 / 60), 1); // full lock stays full after the slew settles
   input.setSteer(1, -1);
-  assert.equal(input.steerValue(), -1);
+  for (let i = 0; i < 30; i++) input.steerValue(1 / 60);
+  assert.equal(input.steerValue(1 / 60), -1); // cross to the opposite lock
   input.setSteer(1, 0);
-  assert.equal(input.steerValue(), 0); // recentered
+  for (let i = 0; i < 25; i++) input.steerValue(1 / 60);
+  assert.equal(input.steerValue(1 / 60), 0); // centred
   input.setSteer(1, 0.5);
   input.release(1);
-  assert.equal(input.steerValue(), 0); // release never sticks
-  // deadzone 0 keeps full precision
+  for (let i = 0; i < 25; i++) input.steerValue(1 / 60);
+  assert.equal(input.steerValue(1 / 60), 0); // release decays smoothly, never sticks
+  // deadzone 0 keeps full precision (settled analog value)
   input.deadzone = 0;
   input.setSteer(2, 0.25);
-  assert.ok(Math.abs(input.steerValue() - Math.pow(0.25, 1.45)) < 0.001);
+  for (let i = 0; i < 60; i++) input.steerValue(1 / 60);
+  assert.ok(Math.abs(input.steerValue(1 / 60) - Math.pow(0.25, 1.45)) < 0.001);
 });
 
 test("upgrade economy still scales onto the richer credit economy", () => {
