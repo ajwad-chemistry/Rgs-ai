@@ -1,4 +1,4 @@
-export type BodyStyle = "coupe" | "wedge" | "muscle" | "hatch";
+export type BodyStyle = "coupe" | "wedge" | "muscle" | "hatch" | "gt" | "sport";
 
 export interface CarSpec {
   id: string;
@@ -13,13 +13,19 @@ export interface CarSpec {
   nitro: number; // seconds of boost
   drift: number; // 0..1 how willingly the rear steps out
   color: string;
+  engine: number; // 0..1 engine audio character (0 = thunder V8, 1 = screaming flat-six)
 }
 
+/** The Street Rush roster: original cars inspired by iconic sports-coupe silhouettes.
+ *  IDs are stable save keys — vanta is the free starter, kestrel is the multi-million flagship. */
 export const CARS: CarSpec[] = [
-  { id: "vanta", name: "Vanta GT", tagline: "Balanced grand tourer", style: "coupe", price: 0, topSpeed: 64, accel: 13, handling: 24, braking: 28, nitro: 4, drift: 0.55, color: "#d3122a" },
-  { id: "nimbus", name: "Nimbus RS", tagline: "Featherweight slide machine", style: "hatch", price: 2500, topSpeed: 61, accel: 14.5, handling: 25, braking: 30, nitro: 3.5, drift: 0.9, color: "#1668ff" },
-  { id: "brawler", name: "Brawler 6.4", tagline: "Big torque, long nitro", style: "muscle", price: 6000, topSpeed: 71, accel: 16, handling: 22, braking: 27, nitro: 6, drift: 0.75, color: "#f2a50c" },
-  { id: "kestrel", name: "Kestrel X", tagline: "Flagship mid-engine wedge", style: "wedge", price: 14000, topSpeed: 82, accel: 18, handling: 30, braking: 36, nitro: 5, drift: 0.45, color: "#12d6a3" },
+  { id: "vanta", name: "Vanta M", tagline: "Turbo coupe hero — predictable, honest pace", style: "coupe", price: 0, topSpeed: 55, accel: 9.5, handling: 22, braking: 24, nitro: 4, drift: 0.5, color: "#1c4f9c", engine: 0.35 },
+  { id: "nimbus", name: "Nimbus 2J", tagline: "Rev-happy legend, born to slide", style: "hatch", price: 45000, topSpeed: 62, accel: 11.5, handling: 24, braking: 26, nitro: 3.6, drift: 0.92, color: "#f2f3f5", engine: 0.75 },
+  { id: "brawler", name: "Brawler R/T", tagline: "Supercharged thunder, long nitro", style: "muscle", price: 120000, topSpeed: 66, accel: 12.5, handling: 20, braking: 25, nitro: 6, drift: 0.8, color: "#1a1c22", engine: 0.15 },
+  { id: "falcon", name: "Falcon R", tagline: "All-wheel-drive launch monster", style: "coupe", price: 350000, topSpeed: 72, accel: 14, handling: 26, braking: 30, nitro: 4.4, drift: 0.42, color: "#b9c2cc", engine: 0.55 },
+  { id: "strada", name: "Strada GT", tagline: "Long-hood grand tourer with panther notes", style: "gt", price: 600000, topSpeed: 76, accel: 14.5, handling: 27, braking: 31, nitro: 4.8, drift: 0.6, color: "#c0bf39", engine: 0.45 },
+  { id: "apex", name: "Apex RS", tagline: "Rear-engine precision instrument", style: "sport", price: 1200000, topSpeed: 78, accel: 15, handling: 30, braking: 34, nitro: 4.2, drift: 0.38, color: "#e6e8ea", engine: 0.85 },
+  { id: "kestrel", name: "Toro V10", tagline: "The flagship wedge — 5.2 litres of fury", style: "wedge", price: 2000000, topSpeed: 86, accel: 17.5, handling: 29, braking: 35, nitro: 5, drift: 0.46, color: "#d3a512", engine: 1 },
 ];
 
 export const PAINTS = ["#d3122a", "#1668ff", "#f2a50c", "#12d6a3", "#f4f5f7", "#111318", "#7b2ff7", "#ff5a1f", "#8d99a8", "#e8ff3a"];
@@ -51,17 +57,21 @@ export interface Mission {
 }
 
 export const MISSIONS: Mission[] = [
-  { name: "First Ignition", type: "race", brief: "Beat 3 rivals over 1.8 km. Finish in the top 2.", target: 1800, time: 0, rivals: 3, skill: 0.62, density: 0.35, reward: 1200, weather: "day" },
-  { name: "Clock Runner", type: "sprint", brief: "Cover 2 km before the clock dies. Checkpoints add 8 s.", target: 2000, time: 32, rivals: 0, skill: 0, density: 0.5, reward: 1500, weather: "day" },
-  { name: "Needle Thread", type: "overtake", brief: "Overtake 18 vehicles in 75 seconds.", target: 18, time: 75, rivals: 0, skill: 0, density: 0.8, reward: 1800, weather: "sunset" },
-  { name: "Golden Slide", type: "drift", brief: "Bank 7,000 drift points in 75 seconds.", target: 7000, time: 75, rivals: 0, skill: 0, density: 0.07, reward: 2000, weather: "sunset" },
-  { name: "Night Shift", type: "race", brief: "4 rivals, 3 km, after dark. Finish in the top 2.", target: 3000, time: 0, rivals: 4, skill: 0.74, density: 0.55, reward: 2600, weather: "night" },
-  { name: "Wet Nerves", type: "sprint", brief: "3 km on soaked asphalt. Checkpoints add 10 s.", target: 3000, time: 38, rivals: 0, skill: 0, density: 0.6, reward: 3000, weather: "rain" },
-  { name: "Rush Hour", type: "overtake", brief: "Overtake 34 vehicles in 100 seconds.", target: 34, time: 100, rivals: 0, skill: 0, density: 1, reward: 3600, weather: "night" },
-  { name: "Own The Road", type: "race", brief: "The final. 5 rivals, one full lap. Win it.", target: 5000, time: 0, rivals: 5, skill: 0.86, density: 0.6, reward: 8000, weather: "sunset" },
+  { name: "First Ignition", type: "race", brief: "Beat 3 rivals over 2.5 km of downtown. Finish in the top 2.", target: 2500, time: 0, rivals: 3, skill: 0.6, density: 0.35, reward: 1000, weather: "day" },
+  { name: "Port Sprint", type: "sprint", brief: "3.2 km through the industrial district before the clock dies.", target: 3200, time: 50, rivals: 0, skill: 0, density: 0.5, reward: 1200, weather: "sunset" },
+  { name: "Market Thread", type: "overtake", brief: "Thread 20 vehicles near the street market in 80 seconds.", target: 20, time: 80, rivals: 0, skill: 0, density: 0.85, reward: 1500, weather: "day" },
+  { name: "Golden Slide", type: "drift", brief: "Bank 8,000 drift points in 80 seconds.", target: 8000, time: 80, rivals: 0, skill: 0, density: 0.07, reward: 2500, weather: "sunset" },
+  { name: "Bridge Crossing", type: "race", brief: "4 rivals across the Grand Bridge and back down. Top 2 pays.", target: 4500, time: 0, rivals: 4, skill: 0.7, density: 0.5, reward: 2500, weather: "rain" },
+  { name: "Monsoon Run", type: "sprint", brief: "5 km of soaked monsoon asphalt. Checkpoints add 12 s.", target: 5000, time: 70, rivals: 0, skill: 0, density: 0.6, reward: 2500, weather: "monsoon" },
+  { name: "Night Rush Hour", type: "overtake", brief: "40 overtakes in 110 seconds after dark.", target: 40, time: 110, rivals: 0, skill: 0, density: 1, reward: 4000, weather: "night" },
+  { name: "Mountain Descent", type: "race", brief: "4 rivals down the pass and through the tunnel. Top 2.", target: 6000, time: 0, rivals: 4, skill: 0.78, density: 0.4, reward: 5000, weather: "night" },
+  { name: "Luxury Time Attack", type: "sprint", brief: "7 km along the Golden Mile before time runs out.", target: 7000, time: 88, rivals: 0, skill: 0, density: 0.55, reward: 5000, weather: "monsoon" },
+  { name: "Precision Slide", type: "drift", brief: "Chain 15,000 drift points in 90 seconds of night rain.", target: 15000, time: 90, rivals: 0, skill: 0, density: 0.07, reward: 5000, weather: "rain" },
+  { name: "Grand Tour Duel", type: "race", brief: "5 rivals, 9 km across three districts. Finish top 2.", target: 9000, time: 0, rivals: 5, skill: 0.84, density: 0.6, reward: 5000, weather: "monsoon" },
+  { name: "Championship Final", type: "race", brief: "The full-map showdown: 5 rivals, 12 km. Win it all.", target: 12000, time: 0, rivals: 5, skill: 0.92, density: 0.65, reward: 10000, weather: "monsoon" },
 ];
 
-export type QualityId = "low" | "medium" | "high";
+export type QualityId = "low" | "medium" | "high" | "ultra";
 
 export interface Quality {
   id: QualityId;
@@ -81,7 +91,10 @@ export const QUALITY: Record<QualityId, Quality> = {
   low: { id: "low", renderScale: 0.75, maxDpr: 1, shadows: 0, particles: 0.35, viewDistance: 420, traffic: 18, bloom: false, blur: false, anisotropy: 1, clearCoat: false },
   medium: { id: "medium", renderScale: 1, maxDpr: 1.25, shadows: 1024, particles: 0.7, viewDistance: 650, traffic: 28, bloom: true, blur: false, anisotropy: 4, clearCoat: false },
   high: { id: "high", renderScale: 1, maxDpr: 1.75, shadows: 2048, particles: 1, viewDistance: 900, traffic: 38, bloom: true, blur: true, anisotropy: 8, clearCoat: true },
+  ultra: { id: "ultra", renderScale: 1, maxDpr: 2, shadows: 4096, particles: 1.25, viewDistance: 1150, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true },
 };
+
+export const MAX_TRAFFIC_POOL = 44;
 
 export function detectQuality(): QualityId {
   try {

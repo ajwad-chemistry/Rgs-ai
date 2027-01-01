@@ -517,6 +517,33 @@ button:focus-visible {
   color: #969db5;
   font-size: 11px;
 }
+.txlist {
+  margin-top: 10px;
+  border-top: 1px solid #2c3042;
+  padding-top: 8px;
+  font-size: 11px;
+}
+.txlist b {
+  display: block;
+  color: #8fd8cc;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  margin-bottom: 4px;
+}
+.txlist > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  color: #b9bfd2;
+}
+.txlist em {
+  font-style: normal;
+  color: #ff8fa1;
+}
+.txlist em.plus {
+  color: #7ef0d9;
+}
 .pips {
   display: flex;
   gap: 4px;
@@ -971,16 +998,18 @@ button:focus-visible {
   right: max(10px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(2, clamp(68px, 11vw, 100px));
-  grid-auto-rows: clamp(56px, 17vh, 90px);
-  gap: 8px;
+  grid-template-columns: repeat(2, clamp(58px, 9vw, 84px));
+  grid-auto-rows: clamp(48px, 13vh, 72px);
+  gap: 7px;
 }
 .pedal {
   background: rgba(10, 12, 22, 0.55);
-  border: 2px solid #ffffff45;
-  border-radius: 16px;
+  border: 2px solid #ffffff40;
+  border-radius: 14px;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #e6e9f2;
 }
 .pedal.down {
   transform: scale(0.94);
@@ -1047,8 +1076,8 @@ button:focus-visible {
   position: absolute;
   left: max(10px, env(safe-area-inset-left));
   bottom: max(12px, env(safe-area-inset-bottom));
-  width: clamp(120px, 20vh, 160px);
-  height: clamp(120px, 20vh, 160px);
+  width: clamp(110px, 17vh, 142px);
+  height: clamp(110px, 17vh, 142px);
   border-radius: 50%;
   touch-action: none;
 }
@@ -1222,18 +1251,60 @@ button:focus-visible {
 
 /* V8 menu emphasis */
 .menu nav .primary {
-  padding: 16px 30px;
-  font-size: 22px;
-  letter-spacing: 0.06em;
-  box-shadow: 0 6px 30px rgba(255, 46, 85, 0.35);
+  padding: 20px 34px;
+  font-size: clamp(26px, 5vh, 34px);
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 34px rgba(255, 46, 85, 0.4);
+  animation: playpulse 2.4s ease-in-out infinite;
+}
+@keyframes playpulse {
+  0%,
+  100% {
+    box-shadow: 0 6px 34px rgba(255, 46, 85, 0.4);
+  }
+  50% {
+    box-shadow: 0 8px 44px rgba(255, 46, 85, 0.65);
+  }
 }
 .menu nav .primary small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+}
+/* animated menu background: slow sweeping light bands over the world render */
+.menu::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: repeating-linear-gradient(
+    115deg,
+    transparent 0 140px,
+    rgba(255, 255, 255, 0.035) 140px 142px,
+    transparent 142px 320px,
+    rgba(143, 216, 204, 0.05) 320px 323px
+  );
+  animation: menustreak 26s linear infinite;
+  pointer-events: none;
+}
+@keyframes menustreak {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(12%);
+  }
 }
 .tagline-ur {
   color: #8fdcd2;
   font-size: 13px;
   margin: -6px 0 12px;
   letter-spacing: 0.02em;
+}
+
+/* loading tips */
+.loading .tip {
+  color: #9aa2b8;
+  font-size: 13px;
+  margin-top: 18px;
+  animation: fade 0.5s;
+  max-width: 520px;
 }

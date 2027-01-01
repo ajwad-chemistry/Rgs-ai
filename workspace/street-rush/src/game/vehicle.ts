@@ -99,8 +99,11 @@ export class Vehicle {
     // weight transfer: braking dives the nose (more front grip, less rear), acceleration lifts it
     const grip = s.handling * (1 - wet * 0.24) * (1 - Math.min(0.16, Math.abs(this.lastLon) / 60));
 
-    // steering input is interpolated, and the usable lock shrinks with speed
-    const rate = (c.steer === 0 || Math.sign(c.steer) !== Math.sign(this.steer) ? 7 : 3.6) * sensitivity;
+    // steering input is interpolated: faster re-centering than turn-in, speed-scaled for parking
+    // nimbleness, and the usable lock shrinks with speed so high-speed steering stays controllable
+    const centering = c.steer === 0 || Math.sign(c.steer) !== Math.sign(this.steer);
+    const slowBoost = 1 + 0.55 * (1 - Math.min(1, Math.abs(vf) / 15));
+    const rate = (centering ? 9.5 : 3.8) * sensitivity * slowBoost;
     this.steer += clamp(c.steer - this.steer, -rate * dt, rate * dt);
     const lock = 0.56 / (1 + Math.abs(vf) / 19);
 

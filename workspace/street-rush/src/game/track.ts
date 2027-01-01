@@ -1,11 +1,55 @@
-/** Closed city highway loop, sampled every ~2 m. All lane logic works in (s, d) road space. */
+/** Closed grand-tour loop (~18 km, sampled every ~2 m). All lane logic works in (s, d) road space.
+ *  Districts in order from the start line: Racing Zone → Industrial → Downtown → Riverside climb →
+ *  Grand Bridge (over the river) → Mountain Pass (switchbacks + tunnel) → Luxury Mile → riverside return. */
 
-const CONTROL: [number, number, number][] = [
-  // x, z, elevation
-  [0, 0, 0], [0, 350, 0], [0, 650, 0], [120, 860, 0], [380, 930, 0], [620, 880, 4], [820, 760, 10],
-  [950, 560, 10], [960, 330, 10], [900, 140, 3], [1020, -80, 0], [1050, -330, 0], [900, -540, 0],
-  [640, -600, 0], [400, -520, 0], [200, -500, 0], [40, -360, 0], [0, -180, 0],
+const CENTER: [number, number] = [300, 300];
+
+/** Keyframe ring: [loop fraction 0..1, radius, elevation]. */
+const RING: [number, number, number][] = [
+  [0.0, 2450, 0], // start/finish straight (north)
+  [0.025, 2465, 0],
+  [0.05, 2470, 0],
+  [0.075, 2395, 0], // racing chicane in
+  [0.1, 2465, 0], // chicane out
+  [0.13, 2620, 0], // sweep east
+  [0.16, 2870, 0], // industrial arc
+  [0.195, 2930, 0],
+  [0.23, 2890, 0],
+  [0.255, 2680, 0], // industrial edge / street market
+  [0.285, 2570, 0], // downtown east
+  [0.315, 2560, 0],
+  [0.345, 2590, 0],
+  [0.375, 2650, 0],
+  [0.4, 2790, 4], // riverside climb
+  [0.43, 2960, 9],
+  [0.455, 3170, 17], // bridge on-ramp
+  [0.478, 3310, 31],
+  [0.5, 3355, 36], // mid-span over the river
+  [0.522, 3315, 32],
+  [0.545, 3180, 20], // off-ramp into the foothills
+  [0.57, 3070, 38], // mountain pass climb
+  [0.595, 3140, 60],
+  [0.618, 3270, 80],
+  [0.64, 2950, 94], // switchback notch
+  [0.663, 3250, 100], // apex, tunnel through the peak
+  [0.685, 3150, 90],
+  [0.71, 3010, 64],
+  [0.74, 2850, 36],
+  [0.77, 2690, 12],
+  [0.795, 2620, 0], // luxury mile (west)
+  [0.825, 2650, 0],
+  [0.855, 2660, 0],
+  [0.885, 2600, 0],
+  [0.915, 2500, 0], // riverside return
+  [0.945, 2450, 0],
+  [0.975, 2445, 0],
 ];
+
+const CONTROL: [number, number, number][] = RING.map(([f, r, y]) => [
+  CENTER[0] + Math.sin(f * Math.PI * 2) * r,
+  CENTER[1] + Math.cos(f * Math.PI * 2) * r,
+  y,
+]);
 
 export interface TrackPoint {
   x: number;
@@ -93,6 +137,11 @@ export class Track {
     let b = this.controlS[(i + 1) % CONTROL.length];
     if (b < a) b += this.length;
     return this.wrap(a + (b - a) * (control - i));
+  }
+
+  /** Arc length at a loop fraction 0..1 (stable across track redesigns). */
+  sAtFrac(f: number) {
+    return this.sAt(f * (CONTROL.length - 1));
   }
 
   wrap(s: number) {

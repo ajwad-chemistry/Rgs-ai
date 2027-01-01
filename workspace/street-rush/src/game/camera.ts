@@ -63,12 +63,12 @@ export class CameraRig {
         goal += Math.atan2(Math.sin(vel - v.heading), Math.cos(vel - v.heading)) * 0.55;
       }
       const diff = Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw));
-      this.yaw += diff * Math.min(1, dt * 6);
-      const dg = 6.3 + k * 0.7 + (v.boosting ? 1.1 : 0) - v.pitch * 14;
-      this.dist += (dg - this.dist) * Math.min(1, dt * 4);
+      this.yaw += diff * Math.min(1, dt * 5.2);
+      const dg = 6.8 + k * 0.75 + (v.boosting ? 1.1 : 0) - v.pitch * 14;
+      this.dist += (dg - this.dist) * Math.min(1, dt * 3.6);
       const sx = Math.sin(this.yaw);
       const sz = Math.cos(this.yaw);
-      pos = new Vector3(v.x - sx * this.dist, v.y + 2.35, v.z - sz * this.dist);
+      pos = new Vector3(v.x - sx * this.dist, v.y + 2.5, v.z - sz * this.dist);
       // never let the camera leave the road corridor
       const q = track.project(pos.x, pos.z, v.idx);
       const lim = 9.1;
@@ -78,7 +78,7 @@ export class CameraRig {
         pos.z += track.tx[q.i] * over;
       }
       pos.y = Math.max(pos.y, track.y[q.i] + 1.5);
-      target = new Vector3(v.x + sx * 4.5 + jx, v.y + 0.95 + v.slope * 4 + jy, v.z + sz * 4.5);
+      target = new Vector3(v.x + sx * 4.5 + jx, v.y + 1.05 + v.slope * 4 + jy, v.z + sz * 4.5);
       fov = 0.88 + k * 0.2 + (v.boosting ? 0.17 : 0);
       rollGoal = v.drifting ? -Math.sign(v.vl) * Math.min(0.09, v.driftAngle * 0.14) : v.roll * 0.3;
     } else if (this.mode === 3) {

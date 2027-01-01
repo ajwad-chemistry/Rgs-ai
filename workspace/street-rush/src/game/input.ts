@@ -19,11 +19,15 @@ export class Input {
   private wheels = new Map<number, number>(); // analog steering, -1..1 per pointer
   onCommand: (c: Command) => void = () => {};
   driving = false;
+  /** Configurable deadzone 0..0.2 (settings), applied to analog steering. */
+  deadzone = 0.02;
 
   constructor() {
-    window.addEventListener("keydown", this.down);
-    window.addEventListener("keyup", this.up);
-    window.addEventListener("blur", this.clear);
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", this.down);
+      window.addEventListener("keyup", this.up);
+      window.addEventListener("blur", this.clear);
+    }
   }
 
   private down = (e: KeyboardEvent) => {
@@ -53,18 +57,33 @@ export class Input {
   /** Analog steering wheel input, -1 hard left .. 1 hard right. */
   setSteer(pointer: number, value: number) {
     const v = Math.min(1, Math.max(-1, value));
-    if (v === 0) this.wheels.delete(pointer);
-    else {
+    if (v === 0) {
+      // spring-back: drop both the analog value and the mapped touch action
+      this.wheels.delete(pointer);
+      this.touches.delete(pointer);
+    } else {
       this.touches.set(pointer, v < 0 ? "left" : "right");
       this.wheels.set(pointer, v);
     }
   }
-  /** Merged steering: analog wheel values, else discrete buttons/keys. */
+  /** Merged steering: analog wheel values, else discrete buttons/keys.
+   *  Applies the configurable deadzone, then a progressive response curve
+   *  (gentle around centre for precision, stronger toward the locks). */
   steerValue(): number {
-    let analog = 0;
-    for (const v of this.wheels.values()) analog += v;
-    if (this.wheels.size) return Math.min(1, Math.max(-1, analog));
-    return this.is("right") ? 1 : this.is("left") ? -1 : 0;
+    let v: number;
+    if (this.wheels.size) {
+      let analog = 0;
+      for (const w of this.wheels.values()) analog += w;
+      v = Math.min(1, Math.max(-1, analog));
+    } else {
+      v = this.is("right") ? 1 : this.is("left") ? -1 : 0;
+    }
+    const dz = Math.min(0.2, Math.max(0, this.deadzone));
+    const sign = Math.sign(v);
+    const a = Math.abs(v);
+    const scaled = a <= dz ? 0 : (a - dz) / (1 - dz);
+    // progressive curve keeps small corrections smooth and full lock decisive
+    return sign * Math.pow(scaled, 1.45);
   }
   clear = () => {
     this.keys.clear();
@@ -79,6 +98,7 @@ export class Input {
   }
 
   dispose() {
+    if (typeof window === "undefined") return;
     window.removeEventListener("keydown", this.down);
     window.removeEventListener("keyup", this.up);
     window.removeEventListener("blur", this.clear);

@@ -99,16 +99,20 @@ export class GameAudio {
     this.amb.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05);
   }
 
-  update(dt: number, s: { active: boolean; rpm: number; throttle: number; slip: number; nitro: boolean; speed: number; rain: number }) {
+  update(dt: number, s: { active: boolean; rpm: number; throttle: number; slip: number; nitro: boolean; speed: number; rain: number; tone?: number }) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.06) => p.setTargetAtTime(v, t, k);
-    const f = 38 + s.rpm * 170;
+    // per-car engine character: 0 = big lazy thunder, 1 = high-revving screamer
+    const tone = Math.min(1, Math.max(0, s.tone ?? 0.5));
+    const idle = 36 + tone * 14;
+    const f = (idle + s.rpm * (150 + tone * 60)) * (0.85 + tone * 0.35);
     set(this.osc[0].frequency, f, 0.03);
-    set(this.osc[1].frequency, f * 0.5, 0.03);
-    set(this.osc[2].frequency, f * 1.51, 0.03);
-    set(this.engineFilter.frequency, 280 + s.rpm * 1500 + s.throttle * 700);
+    set(this.osc[1].frequency, f * (0.5 - tone * 0.04), 0.03);
+    set(this.osc[2].frequency, f * (1.38 + tone * 0.28), 0.03);
+    set(this.engineFilter.frequency, 240 + tone * 380 + s.rpm * (1400 + tone * 500) + s.throttle * 700);
+    this.engineFilter.Q.value = 2.4 + tone * 1.4;
     set(this.engineGain.gain, s.active ? 0.07 + s.throttle * 0.09 + s.rpm * 0.04 : 0);
     set(this.screech.gain, s.active ? Math.min(0.22, s.slip * 0.3) : 0, 0.05);
     set(this.screechFilter.frequency, 850 + s.speed * 9);

@@ -14,8 +14,8 @@ import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPi
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { CARS, QUALITY, detectQuality, type ModeId, type Quality, type QualityId, type WeatherId } from "./config";
-import { loadSave, writeSave, freshSave, type SaveData, type Settings } from "./save";
+import { CARS, QUALITY, detectQuality, type ModeId, type Quality, type QualityId, type WeatherId, MAX_TRAFFIC_POOL } from "./config";
+import { pushTx, loadSave, writeSave, freshSave, type SaveData, type Settings } from "./save";
 import { UPGRADE_META, MAX_LEVEL, clampLevel, computeStats, emptyLevels, resetRefund, sanitizeLevels, upgradeCost, type UpgradeId } from "./upgrades";
 import { GameAudio } from "./audio";
 import { Input } from "./input";
@@ -98,6 +98,7 @@ export class Game {
   private blurAmount = 0;
   private accumulator = 0;
   private pedestrians!: Pedestrians;
+  private engineTone = 0.5;
   private time = 0;
   private hudTimer = 0;
   private countdown = 0;
@@ -145,17 +146,21 @@ export class Game {
     await tick(0.2, "Boring the tunnel");
     this.world.buildTunnel();
     this.world.buildIntersections();
-    for (let i = 0; i < 8; i++) {
-      await tick(0.22 + i * 0.035, "Raising the skyline");
-      this.world.buildBuildings(i, 8);
+    for (let i = 0; i < 12; i++) {
+      await tick(0.22 + i * 0.025, "Raising the skyline");
+      this.world.buildBuildings(i, 12);
     }
     await tick(0.52, "Raising the skyline");
     this.world.buildSkyline();
     await tick(0.57, "Planting street furniture");
     this.world.buildProps();
-    await tick(0.6, "Building Pakistani landmarks");
+    await tick(0.59, "Building Pakistani landmarks");
     this.world.buildLandmarks();
     this.world.buildPuddles();
+    await tick(0.605, "Raising the industrial district");
+    this.world.buildIndustrial();
+    await tick(0.615, "Carving the mountain pass");
+    this.world.buildMountains();
     await tick(0.62, "Optimising geometry");
     for (const p of this.world.finalize()) await tick(0.62 + p * 0.1, "Optimising geometry");
 
@@ -178,10 +183,10 @@ export class Game {
       this.rivalPool.push({ model, blob, s: 0, d: 0, lane: 2, v: 0, dist: 0, pace: 1, name: RIVAL_NAMES[i], finished: 0, spin: 0, stun: 0 });
     }
     await tick(0.89, "Filling the streets with traffic");
-    this.traffic.build(38);
+    this.traffic.build(MAX_TRAFFIC_POOL);
     this.pedestrians = new Pedestrians(this.scene, this.world);
-    this.pedestrians.build(16);
-    this.pedestrians.setCount(this.quality.id === "low" ? 6 : this.quality.id === "medium" ? 10 : 16);
+    this.pedestrians.build(20);
+    this.pedestrians.setCount(this.quality.id === "low" ? 6 : this.quality.id === "medium" ? 10 : this.quality.id === "high" ? 16 : 20);
 
     await tick(0.93, "Compiling shaders");
     this.applyQuality(this.quality.id);
@@ -204,6 +209,7 @@ export class Game {
     window.addEventListener("pointerup", this.dragEnd);
     window.addEventListener("pointercancel", this.dragEnd);
     this.lastFrame = performance.now();
+    this.input.deadzone = this.save.settings.deadzone ?? 0.02;
     this.engine.runRenderLoop(this.frame);
   }
 
@@ -265,6 +271,7 @@ export class Game {
       this.car.root.dispose();
     }
     this.car = buildCar(this.scene, spec.style, color, "player");
+    this.engineTone = spec.engine;
     const prev = this.vehicle;
     const stats = computeStats(spec, this.save.upgrades[spec.id]);
     this.vehicle = new Vehicle(stats, this.world.track);
@@ -285,7 +292,7 @@ export class Game {
     this.weather.setShadowSize(q.shadows, casters);
     for (const m of this.world.receivers) m.receiveShadows = q.shadows > 0;
     this.effects.setScale(q.particles);
-    this.pedestrians?.setCount(q.id === "low" ? 6 : q.id === "medium" ? 10 : 16);
+    this.pedestrians?.setCount(q.id === "low" ? 6 : q.id === "medium" ? 10 : q.id === "high" ? 16 : 20);
     for (const p of [this.car, ...this.rivalPool.map((r) => r.model)]) p.paint.clearCoat.isEnabled = q.clearCoat;
     this.world.roadMat.albedoTexture!.anisotropicFilteringLevel = q.anisotropy;
 
@@ -322,6 +329,7 @@ export class Game {
 
   applySettings(s: Settings) {
     const prevQ = this.save.settings.quality;
+    this.input.deadzone = s.deadzone ?? 0.02;
     this.save.settings = { ...s };
     this.audio.setVolume(s.volume, s.ambience, s.muted);
     const want = s.quality === "auto" ? detectQuality() : s.quality;
@@ -366,6 +374,7 @@ export class Game {
     if (!spec || this.save.unlocked.includes(id) || this.save.credits < spec.price) return false;
     this.save.credits -= spec.price;
     this.save.unlocked.push(id);
+    pushTx(this.save, `Purchased ${spec.name}`, -spec.price);
     this.audio.chime();
     this.selectCar(id);
     return true;
@@ -389,6 +398,7 @@ export class Game {
     this.save.credits -= cost;
     levels[category] = current + 1;
     this.save.upgrades[carId] = levels;
+    pushTx(this.save, `${spec.name} · ${UPGRADE_META[category].label} Lv ${current + 1}`, -cost);
     this.audio.chime();
     this.events.banner({ text: `${UPGRADE_META[category].label.toUpperCase()} LV ${current + 1}`, tone: "good" });
     if (this.save.car === carId) this.makeCar();
@@ -404,6 +414,7 @@ export class Game {
     if (refund <= 0) return 0;
     this.save.credits += refund;
     this.save.upgrades[carId] = emptyLevels();
+    pushTx(this.save, `${CARS.find((c) => c.id === carId)?.name ?? carId} · tuning reset`, refund);
     this.audio.chime();
     this.events.banner({ text: `TUNING RESET  +◈ ${refund.toLocaleString()}`, tone: "good" });
     if (this.save.car === carId) this.makeCar();
@@ -467,7 +478,7 @@ export class Game {
     const s0 = mode === "drift" ? track.sAt(3.2) : 40;
     this.vehicle.place(s0, 2);
     this.lastS = this.vehicle.s;
-    const session = (this.session = new Session(mode, missionIndex, track.length, this.save));
+    const session = (this.session = new Session(mode, missionIndex, mode === "timetrial" ? track.length / 4 : track.length, this.save));
     session.banner = (b) => this.events.banner(b);
     session.sound = (s) => this.audio[s]();
     this.screen = "playing";
@@ -665,7 +676,8 @@ export class Game {
       slip: v.slip,
       nitro: v.boosting,
       speed: v.speed,
-      rain: !garage && this.weather.target === "rain" ? 1 : 0,
+      rain: !garage && (this.weather.target === "rain" || this.weather.target === "monsoon") ? 1 : 0,
+      tone: this.engineTone,
     });
 
     this.hudTimer -= dt;

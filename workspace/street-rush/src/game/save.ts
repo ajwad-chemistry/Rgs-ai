@@ -11,6 +11,13 @@ export interface Settings {
   weather: WeatherId | "dynamic";
   camera: number;
   sensitivity: number;
+  deadzone: number; // analog steering deadzone 0..0.2
+}
+
+export interface Transaction {
+  label: string;
+  amount: number;
+  at: number;
 }
 
 export interface SaveData {
@@ -22,13 +29,14 @@ export interface SaveData {
   xp: number;
   upgrades: Record<string, UpgradeLevels>;
   career: number; // number of missions completed
+  tx: Transaction[]; // recent credit transactions, newest first
   best: { endless: number; endlessDistance: number; traffic: number; drift: number; timetrial: number /* seconds, 0 = none */ };
   splits: number[];
   settings: Settings;
 }
 
 const KEY = "street-rush-save-v1";
-const QUALITIES = ["auto", "low", "medium", "high"];
+const QUALITIES = ["auto", "low", "medium", "high", "ultra"];
 const WEATHERS = ["dynamic", "day", "sunset", "night", "rain", "monsoon"];
 const clamp = (v: unknown, a: number, b: number, fallback: number): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
@@ -47,7 +55,8 @@ const defaults = (): SaveData => ({
   career: 0,
   best: { endless: 0, endlessDistance: 0, traffic: 0, drift: 0, timetrial: 0 },
   splits: [],
-  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1 },
+  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02 },
+  tx: [],
 });
 
 let persistent = true;
@@ -85,7 +94,14 @@ export function loadSave(): SaveData {
         weather: WEATHERS.includes(String(p.settings?.weather)) ? (p.settings!.weather as Settings["weather"]) : d.settings.weather,
         camera: Math.floor(clamp(p.settings?.camera, 0, 3, d.settings.camera)),
         sensitivity: clamp(p.settings?.sensitivity, 0.5, 2, d.settings.sensitivity),
+        deadzone: clamp(p.settings?.deadzone, 0, 0.2, d.settings.deadzone),
       },
+      tx: Array.isArray(p.tx)
+        ? p.tx
+            .filter((t) => t && typeof t === "object" && typeof (t as Transaction).label === "string" && Number.isFinite((t as Transaction).amount))
+            .slice(0, 14)
+            .map((t) => ({ label: String((t as Transaction).label).slice(0, 40), amount: Math.round((t as Transaction).amount), at: Number((t as Transaction).at) || 0 }))
+        : [],
     };
 
     if (Array.isArray(p.paints) === false && p.paints && typeof p.paints === "object") {
@@ -121,6 +137,11 @@ export function writeSave(data: SaveData) {
     if (persistent) console.warn("Could not write save data.", e);
     persistent = false;
   }
+}
+
+/** Records an immutable credit transaction (newest first, capped). */
+export function pushTx(data: SaveData, label: string, amount: number) {
+  data.tx = [{ label: label.slice(0, 40), amount: Math.round(amount), at: Date.now() }, ...(data.tx ?? [])].slice(0, 14);
 }
 
 export const isPersistent = () => persistent;

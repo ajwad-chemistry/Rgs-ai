@@ -64,8 +64,8 @@ export class World {
   constructor(private scene: Scene) {
     this.root = new TransformNode("world", scene);
     const t = this.track;
-    this.tunnel = [t.sAt(11.7), t.sAt(13.8)];
-    this.intersections = [t.sAt(0.55), t.sAt(1.6), t.sAt(14.6), t.sAt(16.5)];
+    this.tunnel = [t.sAtFrac(0.648), t.sAtFrac(0.679)];
+    this.intersections = [t.sAtFrac(0.128), t.sAtFrac(0.3), t.sAtFrac(0.823), t.sAtFrac(0.918)];
   }
 
   inTunnel(s: number) {
@@ -158,6 +158,7 @@ export class World {
     landmark("mosque", "#d8cfb4", 0, 0.85);
     landmark("dome", "#1f7a4d", 0.1, 0.35);
     landmark("mall", "#c9d3dc", 0.15, 0.4);
+    landmark("rock", "#6b655c", 0, 0.95);
 
     this.lensOn = [unlit(sc, "lr", "#ff2a2a"), unlit(sc, "la", "#ffc21a"), unlit(sc, "lg", "#27ff8a")];
     this.lensOff = unlit(sc, "loff", "#141414");
@@ -205,7 +206,7 @@ export class World {
   }
 
   private inRiver(x: number, z: number, pad = 0) {
-    return z > 340 - pad && z < 640 + pad && x > 620 - pad && x < 1500;
+    return z > -3260 - pad && z < -2860 + pad && x > -1600 - pad && x < 2200 + pad;
   }
 
   private free(x: number, z: number, r: number) {
@@ -246,6 +247,18 @@ export class World {
       }
     }
     if (detail && h > 20 && r() < 0.16) this.geo("neon", x, z).box(x, h - 2, z, w + 0.15, 0.45, dp + 0.15, yaw, undefined, 1, 1, "sides");
+    // protruding balconies on the street-facing side
+    if (detail && h >= 15 && r() < 0.75) {
+      const c = this.geo("concrete", x, z);
+      const bside = r() < 0.5 ? 1 : -1;
+      for (let by = 6; by <= h - 3.5; by += 6) {
+        const lat = bside * (w / 2 + 0.55);
+        const bx = x + Math.cos(yaw) * lat;
+        const bz = z - Math.sin(yaw) * lat;
+        c.box(bx, by, bz, 1.1, 0.14, 2.6, yaw);
+        c.box(bx, by + 0.5, bz, 0.1, 0.5, 2.6, yaw);
+      }
+    }
   }
 
   buildRoad() {
@@ -279,7 +292,7 @@ export class World {
       }
     }
     // suspension towers over the river
-    const towers = [t.sAt(6.55), t.sAt(8.35)];
+    const towers = [t.sAtFrac(0.482), t.sAtFrac(0.518)];
     for (const s of towers) {
       const p = t.at(s);
       for (const side of [-1, 1]) {
@@ -308,14 +321,14 @@ export class World {
     }
     // ground and river
     const ground = new Geo();
-    ground.quad([-1700, -0.12, -2000], [2500, -0.12, -2000], [2500, -0.12, 2300], [-1700, -0.12, 2300], [0, 1, 0], [0, 0, 260, 0, 260, 270, 0, 270]);
+    ground.quad([-3400, -0.12, -3400], [3400, -0.12, -3400], [3400, -0.12, 3400], [-3400, -0.12, 3400], [0, 1, 0], [0, 0, 420, 0, 420, 420, 0, 420]);
     const gm = ground.toMesh("ground", this.scene, this.mats.ground);
     gm.parent = this.root;
     this.receivers.push(gm);
     const water = new Geo();
-    water.quad([620, -0.05, 340], [1500, -0.05, 340], [1500, -0.05, 640], [620, -0.05, 640], [0, 1, 0]);
+    water.quad([-1600, -0.05, -3250], [2200, -0.05, -3250], [2200, -0.05, -2870], [-1600, -0.05, -2870], [0, 1, 0]);
     water.toMesh("water", this.scene, this.mats.water).parent = this.root;
-    for (const z of [338, 642]) this.geo("concrete", 900, z).box(1060, 0.4, z, 880, 1, 3, 0, undefined, 4, 4);
+    for (const z of [-2868, -3252]) this.geo("concrete", 300, z).box(300, 0.4, z, 3800, 1, 3, 0, undefined, 4, 4);
   }
 
   buildTunnel() {
@@ -385,9 +398,10 @@ export class World {
     const L = t.length;
     for (let s = (part * L) / parts; s < ((part + 1) * L) / parts; s += 21) {
       if (this.intersections.some((i) => Math.abs(t.delta(i, s)) < 20)) continue;
-      // districts: downtown, uptown/residential, riverside, old town
+      // districts along the grand tour: racing → industrial → downtown → riverside → bridge → mountain → luxury
       const f = s / L;
-      const zone = f < 0.17 ? "downtown" : f < 0.3 ? "residential" : f < 0.6 ? "riverside" : f < 0.8 ? "oldtown" : "downtown";
+      const zone = f < 0.115 || f > 0.945 ? "racing" : f < 0.25 ? "industrial" : f < 0.375 ? "downtown" : f < 0.45 ? "riverside" : f < 0.575 ? "bridge" : f < 0.79 ? "mountain" : "luxury";
+      if (zone === "bridge" || zone === "industrial" || zone === "mountain") continue; // dedicated builders / no buildings
       for (const side of [-1, 1]) {
         for (let row = 0; row < 2; row++) {
           const w = 13 + r() * 9;
@@ -401,20 +415,115 @@ export class World {
           if (zone === "downtown") {
             style = r() < 0.4 ? "glassBlue" : r() < 0.55 ? "glassGold" : r() < 0.8 ? "office" : "cream";
             h = row ? 50 + r() * 100 : 24 + r() * 55;
-          } else if (zone === "residential") {
-            style = r() < 0.5 ? "brick" : "cream";
-            h = row ? 20 + r() * 30 : 12 + r() * 14;
-          } else if (zone === "oldtown") {
-            style = r() < 0.4 ? "brick" : r() < 0.6 ? "shop" : r() < 0.85 ? "cream" : "office";
-            h = style === "shop" ? 6 + Math.floor(r() * 2) * 6 : row ? 24 + r() * 36 : 12 + r() * 20;
+          } else if (zone === "luxury") {
+            style = r() < 0.45 ? "glassBlue" : r() < 0.7 ? "glassGold" : "office";
+            h = row ? 55 + r() * 90 : 22 + r() * 40;
+          } else if (zone === "riverside") {
+            style = r() < 0.35 ? "office" : "cream";
+            h = row ? 28 + r() * 40 : 12 + r() * 20;
           } else {
-            style = r() < 0.35 ? "glassBlue" : r() < 0.6 ? "office" : "cream";
-            h = row ? 40 + r() * 70 : 14 + r() * 24;
+            // racing zone: low commercial frontage on the start/finish straight
+            style = r() < 0.4 ? "shop" : r() < 0.75 ? "cream" : "office";
+            h = style === "shop" ? 6 + Math.floor(r() * 2) * 6 : row ? 14 + r() * 18 : 9 + r() * 9;
           }
           this.placed.push({ x: p.x, z: p.z, r: radius });
           this.building(p.x, p.z, dp, w, Math.round(h / 3) * 3, p.heading, style, row === 0);
         }
       }
+    }
+  }
+
+  /** Factories, warehouses and container yards for the industrial district. */
+  buildIndustrial() {
+    const t = this.track;
+    const r = this.rand;
+    for (let i = 0; i < 460; i++) {
+      const f = 0.118 + r() * 0.125;
+      const s = t.sAtFrac(f);
+      const side = r() < 0.5 ? -1 : 1;
+      const d = side * (17 + r() * 60);
+      const p = t.at(s, d);
+      if (this.inRiver(p.x, p.z, 24) || this.roadDistance(p.x, p.z) < 15 || !this.free(p.x, p.z, 15)) continue;
+      const yaw = p.heading;
+      const kind = r();
+      if (kind < 0.38) {
+        // factory hall with a lit clerestory band and twin chimneys
+        const w = 26 + r() * 22;
+        const dp = 18 + r() * 14;
+        const h = 9 + r() * 5;
+        const g = this.geo("steel", p.x, p.z);
+        g.box(p.x, h / 2, p.z, w, h, dp, yaw);
+        this.geo("roof", p.x, p.z).box(p.x, h + 0.35, p.z, w + 0.6, 0.7, dp + 0.6, yaw);
+        this.geo("tunnelLight", p.x, p.z).box(p.x, h - 1.2, p.z, w * 0.8, 0.22, dp * 0.92, yaw);
+        for (let k = 0; k < 2; k++) {
+          const lat = (k === 0 ? 1 : -1) * w * 0.32;
+          const cx = p.x + Math.cos(yaw) * lat;
+          const cz = p.z - Math.sin(yaw) * lat;
+          this.geo("concrete", p.x, p.z).cone(cx, h, cz, 1.5, 1.8, 14 + r() * 12, 8);
+        }
+        this.placed.push({ x: p.x, z: p.z, r: Math.max(w, dp) * 0.7 });
+      } else if (kind < 0.72) {
+        // warehouse with loading doors facing the road
+        const w = 15 + r() * 9;
+        const dp = 30 + r() * 18;
+        const h = 7 + r() * 3;
+        const g = this.geo("steel", p.x, p.z);
+        g.box(p.x, h / 2, p.z, w, h, dp, yaw);
+        this.geo("roof", p.x, p.z).box(p.x, h + 0.3, p.z, w + 0.5, 0.6, dp + 0.5, yaw);
+        const front = t.at(s, d - side * (dp / 2 + 0.2));
+        for (let k = -2; k <= 2; k++) {
+          const q = t.at(s + k * 5, d - side * (dp / 2 + 0.15));
+          this.geo("dark", p.x, p.z).box(q.x, 2.2, q.z, 3.4, 3.6, 0.12, yaw);
+        }
+        void front;
+        this.placed.push({ x: p.x, z: p.z, r: Math.max(w, dp) * 0.62 });
+      } else {
+        // container stacks
+        const n = 2 + Math.floor(r() * 3);
+        for (let k = 0; k < n; k++) {
+          const q = t.at(s + (r() - 0.5) * 18, d + (r() - 0.5) * 14);
+          if (this.roadDistance(q.x, q.z) < 15.5) continue;
+          const mat = ["steel", "cable", "concrete", "leaf2"][Math.floor(r() * 4)];
+          this.geo(mat, q.x, q.z).box(q.x, 1.3 + (r() < 0.35 ? 2.6 : 0), q.z, 6.1, 2.6, 2.5, yaw + (r() - 0.5) * 0.5);
+        }
+        this.placed.push({ x: p.x, z: p.z, r: 13 });
+      }
+    }
+  }
+
+  /** Rocky crags and forest flanks around the mountain pass, plus a distant backdrop. */
+  buildMountains() {
+    const t = this.track;
+    const r = this.rand;
+    for (let i = 0; i < 130; i++) {
+      const f = 0.555 + r() * 0.235;
+      const s = t.sAtFrac(f);
+      const side = r() < 0.72 ? 1 : -1;
+      const d = side * (70 + r() * 430);
+      const p = t.at(s, d);
+      if (this.inRiver(p.x, p.z, 40) || this.roadDistance(p.x, p.z) < 58 || !this.free(p.x, p.z, 30)) continue;
+      const R = 60 + r() * 190;
+      const h = R * (0.8 + r() * 0.9);
+      const g = this.geo("rock", p.x, p.z);
+      g.cone(p.x, -2, p.z, R, R * 0.62, h * 0.45, 9);
+      g.cone(p.x, h * 0.4 - 2, p.z, R * 0.66, R * 0.34, h * 0.38, 9);
+      g.cone(p.x, h * 0.74 - 2, p.z, R * 0.36, 0.02, h * 0.28, 8);
+      this.placed.push({ x: p.x, z: p.z, r: R * 0.8 });
+      // forest skirt
+      for (let k = 0, m = 0; k < 10 && m < 4; k++) {
+        const q = t.at(s + (r() - 0.5) * 120, d + (r() < 0.5 ? -1 : 1) * (R * 0.7 + r() * 60));
+        if (this.roadDistance(q.x, q.z) < 50) continue;
+        this.tree(q.x, 0, q.z);
+        m++;
+      }
+    }
+    // dense roadside forest on the pass itself
+    for (let i = 0; i < 300; i++) {
+      const f = 0.55 + r() * 0.24;
+      const s = t.sAtFrac(f);
+      const q = t.at(s, (r() < 0.5 ? -1 : 1) * (14.5 + r() * 40));
+      if (this.roadDistance(q.x, q.z) < 13.5 || !this.free(q.x, q.z, 2)) continue;
+      this.tree(q.x, 0, q.z);
     }
   }
 
@@ -482,14 +591,77 @@ export class World {
       const q = t.at(s, side * 9.1);
       this.sign([name, sub], bg, q.x, 6.1, q.z, q.heading + (side > 0 ? 0 : Math.PI), 9, 3.2, fg);
     };
-    mosque(t.sAt(0.28));
-    mall(t.sAt(0.72), "EMPIRE MALL", "#1d3a6b");
-    mall(t.sAt(15.1), "LIBERTY MALL", "#5b1a3c");
-    storefront(t.sAt(1.05), "KFC", "FINGER LICKIN' GOOD", "#a3121a");
-    storefront(t.sAt(14.9), "MFC", "MFC SHOPPING CENTRE", "#0b6f8a");
-    storefront(t.sAt(15.9), "McDonald's", "I'M LOVIN' IT", "#b8131c", "#ffd23e");
-    storefront(t.sAt(16.9), "CITY SCHOOL", "CAMBRIDGE SYSTEM", "#23304a");
-    storefront(t.sAt(17.6), "DHABA", "دھابہ · HOT CHAI & KARAHI", "#a1500e");
+    const showroom = (s: number, name: string, sub: string) => {
+      const p = t.at(s, -15.5);
+      if (this.inRiver(p.x, p.z, 18) || !this.free(p.x, p.z, 12)) return;
+      const yaw = p.heading;
+      const g = this.geo("mall", p.x, p.z);
+      g.box(p.x, 3.6, p.z, 17, 7.2, 13, yaw);
+      this.geo("glassBlue", p.x, p.z).box(p.x, 2.4, p.z, 17.2, 4.6, 13.2, yaw);
+      this.geo("roof", p.x, p.z).box(p.x, 7.3, p.z, 17.4, 0.4, 13.4, yaw);
+      this.geo("tunnelLight", p.x, p.z).box(p.x, 6.1, p.z, 14.5, 0.2, 12.6, yaw);
+      this.placed.push({ x: p.x, z: p.z, r: 13 });
+      const q = t.at(s, -9.2);
+      this.sign([name, sub], "#151b2e", q.x, 6.3, q.z, q.heading + Math.PI, 10, 3.4, "#ffd23e");
+    };
+    const petrol = (s: number) => {
+      const side = this.rand() < 0.5 ? -1 : 1;
+      const p = t.at(s, side * 17);
+      if (this.inRiver(p.x, p.z, 20) || !this.free(p.x, p.z, 14)) return;
+      const yaw = p.heading;
+      const g = this.geo("steel", p.x, p.z);
+      // canopy on four columns over the forecourt
+      for (const a of [-1, 1]) {
+        for (const b of [-1, 1]) {
+          const q = t.at(s + a * 4.5, side * (17 + b * 5.5));
+          g.box(q.x, 2.75, q.z, 0.42, 5.5, 0.42, yaw);
+        }
+      }
+      const c = t.at(s, side * 17);
+      this.geo("mall", c.x, c.z).box(c.x, 5.9, c.z, 20, 0.5, 13, yaw);
+      this.geo("tunnelLight", c.x, c.z).box(c.x, 5.55, c.z, 19, 0.16, 12, yaw);
+      const kiosk = t.at(s + 7, side * 19);
+      this.geo("shop", kiosk.x, kiosk.z).box(kiosk.x, 1.8, kiosk.z, 8, 3.6, 7, yaw);
+      for (const pump of [-3.5, 3.5]) {
+        const q = t.at(s + pump, side * 16.2);
+        this.geo("dark", q.x, q.z).box(q.x, 0.9, q.z, 0.7, 1.8, 1.1, yaw);
+        this.geo("tunnelLight", q.x, q.z).box(q.x, 1.9, q.z, 0.5, 0.18, 0.9, yaw);
+      }
+      const q = t.at(s, side * 10.4);
+      this.placed.push({ x: p.x, z: p.z, r: 15 });
+      this.sign([side > 0 ? "PETROL PUMP" : "FUEL STATION", "DIESEL · PETROL · CNG"], "#123a1f", q.x, 8.2, q.z, q.heading + (side > 0 ? 0 : Math.PI), 7, 3.2);
+      // tall roadside totem
+      const tt = t.at(s, side * 10.2);
+      this.geo("steel", tt.x, tt.z).box(tt.x, 5, tt.z, 0.5, 10, 0.5, yaw);
+    };
+    const market = (s: number) => {
+      const side = -1;
+      const r = this.rand;
+      for (let k = 0; k < 9; k++) {
+        const q = t.at(s + (k - 4) * 6.5 + (r() - 0.5) * 2, side * (12.6 + r() * 2.2));
+        if (this.roadDistance(q.x, q.z) < 11.5 || !this.free(q.x, q.z, 3.4)) continue;
+        const stall = this.geo(["cable", "leaf2", "mall", "steel"][Math.floor(r() * 4)], q.x, q.z);
+        stall.box(q.x, 1.05, q.z, 4.6, 2.1, 2.6, q.heading);
+        stall.box(q.x, 2.5, q.z, 5.2, 0.14, 3.2, q.heading);
+        this.geo("tunnelLight", q.x, q.z).box(q.x, 2.38, q.z, 4.4, 0.1, 2.4, q.heading);
+        this.placed.push({ x: q.x, z: q.z, r: 3.6 });
+      }
+      const q = t.at(s, side * 10.6);
+      this.sign(["SABZI MARKET", "سبزی مارکیٹ · FRESH DAILY"], "#7a3a0c", q.x, 6.6, q.z, q.heading + Math.PI, 8, 3, "#ffd23e");
+    };
+    mosque(t.sAtFrac(0.3));
+    mall(t.sAtFrac(0.795), "EMPIRE MALL", "#1d3a6b");
+    mall(t.sAtFrac(0.845), "LIBERTY MALL", "#5b1a3c");
+    storefront(t.sAtFrac(0.33), "KRISPY CHICKEN", "FINGER LICKIN' GOOD", "#a3121a");
+    storefront(t.sAtFrac(0.86), "MFC", "MFC SHOPPING CENTRE", "#0b6f8a");
+    storefront(t.sAtFrac(0.88), "MAC BURGER", "I'M LOVIN' IT", "#b8131c", "#ffd23e");
+    storefront(t.sAtFrac(0.36), "CITY SCHOOL", "CAMBRIDGE SYSTEM", "#23304a");
+    storefront(t.sAtFrac(0.24), "DHABA", "دھابہ · HOT CHAI & KARAHI", "#a1500e");
+    showroom(t.sAtFrac(0.9), "MOTOR CLASSIC", "LUXURY SHOWROOM");
+    showroom(t.sAtFrac(0.807), "AUTO VILLA", "EXOTIC SHOWROOM");
+    petrol(t.sAtFrac(0.2));
+    petrol(t.sAtFrac(0.87));
+    market(t.sAtFrac(0.255));
   }
 
   /** Glossy rain puddles scattered across the lanes. */
@@ -497,10 +669,11 @@ export class World {
     const t = this.track;
     const L = t.length;
     const rnd = rng(777);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 260; i++) {
       const s = rnd() * L;
       if (this.inTunnel(s)) continue;
       const p = t.at(s, (rnd() * 2 - 1) * 7.5);
+      if (p.y > 0.4) continue;
       const rx = Math.cos(p.heading) * (1.6 + rnd() * 2.6);
       const rz = -Math.sin(p.heading) * (1.6 + rnd() * 2.6);
       const fz = Math.cos(p.heading) * (2 + rnd() * 3.5);
@@ -518,9 +691,9 @@ export class World {
   buildSkyline() {
     const r = this.rand;
     let placed = 0;
-    for (let i = 0; i < 1500 && placed < 230; i++) {
-      const x = -650 + r() * 2300;
-      const z = -1100 + r() * 2500;
+    for (let i = 0; i < 2200 && placed < 340; i++) {
+      const x = -2300 + r() * 5200;
+      const z = -2700 + r() * 5200;
       const w = 18 + r() * 22;
       if (this.inRiver(x, z, w) || this.roadDistance(x, z) < 80 || !this.free(x, z, w * 0.7)) continue;
       this.placed.push({ x, z, r: w * 0.7 });
@@ -585,7 +758,7 @@ export class World {
       }
     }
     // park greenery in open ground
-    for (let i = 0, n = 0; i < 1400 && n < 340; i++) {
+    for (let i = 0, n = 0; i < 3000 && n < 700; i++) {
       const s = this.rand() * L;
       const p = t.at(s, (this.rand() < 0.5 ? -1 : 1) * (18 + this.rand() * 55));
       if (this.inTunnel(s) || this.inRiver(p.x, p.z, 4) || this.roadDistance(p.x, p.z) < 15 || !this.free(p.x, p.z, 2)) continue;
@@ -594,38 +767,42 @@ export class World {
     }
     // overhead gantries and roadside signs
     const gantries = [
-      [2.55, "HARBOUR BRIDGE", "1 KM  ·  KEEP RIGHT"],
-      [5.4, "RIVERSIDE", "SKYLINE BRIDGE"],
-      [10.45, "OLD TOWN", "TUNNEL AHEAD"],
-      [15.4, "DOWNTOWN", "STREET RUSH CIRCUIT"],
+      [0.055, "RACING ZONE", "STREET RUSH GRAND TOUR"],
+      [0.245, "INDUSTRIAL PORT", "HEAVY VEHICLES KEEP RIGHT"],
+      [0.315, "DOWNTOWN", "CITY CENTRE"],
+      [0.445, "GRAND BRIDGE", "RIVER CROSSING — SLOW DOWN"],
+      [0.575, "MOUNTAIN PASS", "TUNNEL AHEAD — DIP LIGHTS"],
+      [0.81, "GOLDEN MILE", "LUXURY DISTRICT"],
+      [0.945, "START / FINISH", "1 KM — FINAL STRAIGHT"],
     ] as const;
     for (const [c, a, b] of gantries) {
-      const s = t.sAt(c);
+      const s = t.sAtFrac(c);
       const p = t.at(s);
       for (const side of [-1, 1]) {
         const q = t.at(s, side * 10.5);
         this.geo("steel", p.x, p.z).box(q.x, p.y + 3.8, q.z, 0.4, 7.6, 0.4, p.heading);
       }
       this.geo("steel", p.x, p.z).box(p.x, p.y + 7.6, p.z, 21.4, 0.4, 0.4, p.heading);
-      const front = t.at(s - 0.35, 3.8);
-      this.sign([a, b], "#0b4f8a", front.x, p.y + 6.7, front.z, p.heading, 8, 2.6);
+      const front = t.at(s - 1.2, 3.8);
+      this.sign([a, b], "#0b4f8a", front.x, p.y + 6.7, front.z, p.heading, 9, 2.6);
     }
-    for (let s = 90, i = 0; s < L; s += 310, i++) {
+    for (let k = 0; k < 24; k++) {
+      const s = t.sAtFrac(k / 24 + 0.01);
       if (this.inTunnel(s)) continue;
       const q = t.at(s, 10.9);
       this.geo("steel", q.x, q.z).box(q.x, q.y + 1.4, q.z, 0.12, 2.8, 0.12);
-      const lim = ["80", "120", "60", "100"][i % 4];
+      const lim = ["80", "120", "60", "100"][k % 4];
       this.sign([lim, "KM/H"], "#a3141c", q.x, q.y + 3.3, q.z, q.heading, 1.4, 1.4);
     }
     // billboards with in-world brands
     const boards: [number, string, string, string][] = [
-      [0.9, "STREET RUSH", "OWN THE ROAD. RULE THE RACE.", "#b01030"],
-      [3.3, "VOLTA ENERGY", "CHARGE THE NIGHT", "#4b16a8"],
-      [10.8, "NOVA COLA", "TASTE ORBIT", "#c2410c"],
-      [16.1, "KESTREL X", "BUILT TO FLY", "#0f766e"],
+      [0.045, "STREET RUSH", "OWN THE ROAD. RULE THE RACE.", "#b01030"],
+      [0.325, "VOLTA ENERGY", "CHARGE THE NIGHT", "#4b16a8"],
+      [0.775, "NOVA COLA", "TASTE ORBIT", "#c2410c"],
+      [0.902, "TORO V10", "BUILT TO FLY", "#0f766e"],
     ];
     for (const [c, a, b, col] of boards) {
-      const s = t.sAt(c);
+      const s = t.sAtFrac(c);
       const q = t.at(s, 14);
       this.geo("dark", q.x, q.z).box(q.x, 5, q.z, 0.6, 10, 0.6);
       this.sign([a, b], col, q.x, 11.5, q.z, q.heading - 0.25, 11, 4.4);

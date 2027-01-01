@@ -202,6 +202,17 @@ export function Garage({ game, save, onBack }: { game: Game; save: SaveData; onB
           <button className="upg-reset" disabled={!owned || refund <= 0} onClick={reset}>
             {confirmReset ? `Tap again to reset (+◈ ${refund.toLocaleString()})` : `Reset Tuning (+◈ ${refund.toLocaleString()})`}
           </button>
+          {(save.tx ?? []).length > 0 && (
+            <div className="txlist">
+              <b>RECENT TRANSACTIONS</b>
+              {(save.tx ?? []).slice(0, 6).map((t, i) => (
+                <div key={i}>
+                  <span>{t.label}</span>
+                  <em className={t.amount >= 0 ? "plus" : ""}>{t.amount >= 0 ? "+" : "−"}{Math.abs(t.amount).toLocaleString()} ◈</em>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <div className="garage-list">
@@ -233,13 +244,15 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
     <Sheet title="Settings" onBack={onBack}>
       <div className="settings">
         <label>Graphics <small>running: {game.quality.id}</small></label>
-        {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], onPick: (quality) => set({ quality }) })}
+        {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], onPick: (quality) => set({ quality }) })}
         <label>Time &amp; weather <small>career missions use their own</small></label>
         {Seg({ value: s.weather, options: [["dynamic", "Dynamic"], ["monsoon", "Monsoon"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"], ["rain", "Rain"]], onPick: (weather) => set({ weather }) })}
         <label>Camera</label>
         {Seg({ value: s.camera, options: [[0, "Chase"], [1, "Hood"], [2, "Cockpit"], [3, "Cinematic"]], onPick: (camera) => set({ camera }) })}
         <label>Steering response</label>
         {Seg({ value: s.sensitivity, options: [[0.7, "Relaxed"], [1, "Normal"], [1.45, "Sharp"]], onPick: (sensitivity) => set({ sensitivity }) })}
+        <label>Steering deadzone <small>prevents accidental steering</small></label>
+        {Seg({ value: s.deadzone, options: [[0, "None"], [0.02, "Low"], [0.05, "Medium"], [0.1, "High"]], onPick: (deadzone) => set({ deadzone }) })}
         <label>Master volume</label>
         <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => set({ volume: +e.target.value })} />
         <label>Ambience</label>

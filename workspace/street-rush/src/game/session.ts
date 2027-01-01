@@ -2,6 +2,7 @@
 import { MISSIONS, type ModeId, type Mission } from "./config";
 import type { SaveData } from "./save";
 import { driverLevel, reward } from "./economy";
+import { pushTx } from "./save";
 
 export interface Result {
   title: string;
@@ -114,8 +115,10 @@ export class Session {
     if (this.mode === "endless") this.health -= Math.min(45, strength * 2.2);
   }
 
-  private credit(amount: number) {
-    this.save.credits = Math.max(0, this.save.credits + Math.max(0, Math.round(amount)));
+  private credit(amount: number, label?: string) {
+    const gain = Math.max(0, Math.round(amount));
+    this.save.credits = Math.max(0, this.save.credits + gain);
+    if (label && gain > 0) pushTx(this.save, label, gain);
   }
 
   private addXp(amount: number) {
@@ -130,7 +133,14 @@ export class Session {
 
   private award(kind: "nearMiss" | "overtake" | "drift" | "checkpoint" | "race", value = 0) {
     const r = reward(kind, value);
-    this.credit(r.credits);
+    const labels = {
+      nearMiss: value > 1 ? `Near miss ×${Math.round(value)}` : "Near miss",
+      overtake: "Overtake",
+      drift: "Drift banked",
+      checkpoint: "Checkpoint",
+      race: this.mission ? `Mission · ${this.mission.name}` : "Race payout",
+    } as const;
+    this.credit(r.credits, labels[kind]);
     this.addXp(r.xp);
     return r;
   }
@@ -193,7 +203,7 @@ export class Session {
       if (this.distance >= next - 0.01) {
         this.checkpoint++;
         this.splits.push(this.elapsed);
-        const bonus = this.mode === "timetrial" ? 14 : this.mission!.target >= 3000 ? 10 : 8;
+        const bonus = this.mode === "timetrial" ? 15 : this.mission!.target >= 4000 ? 12 : 9;
         const final = this.distance >= this.finishDistance - 0.5;
         if (!final) {
           this.timeLeft += bonus;

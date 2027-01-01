@@ -9,6 +9,17 @@ import { Credits, Garage, ModesPanel, SettingsPanel } from "./ui/Panels";
 
 type View = "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
 
+const TIPS = [
+  "Nitro recharges from near misses, overtakes and drifting.",
+  "Wet roads cut grip — brake early through the mountain pass.",
+  "Checkpoints add time on sprint missions.",
+  "Upgrade Tires & Grip before power for faster lap times.",
+  "The Grand Bridge and Mountain Pass sit on one 18 km loop.",
+  "Drift with the handbrake to bank combo multipliers.",
+  "Traffic lights stop AI traffic — you make the call.",
+  "Rickshaws and bikes keep to the slow lanes; use them for overtakes.",
+];
+
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
@@ -24,6 +35,13 @@ export default function App() {
   const [touch, setTouch] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
   const [ignorePortrait, setIgnorePortrait] = useState(false);
+  const [loadTip, setLoadTip] = useState(TIPS[0]);
+  useEffect(() => {
+    if (view !== "loading") return;
+    let i = 0;
+    const id = window.setInterval(() => setLoadTip(TIPS[++i % TIPS.length]), 2400);
+    return () => window.clearInterval(id);
+  }, [view]);
   viewRef.current = view;
 
   const pause = () => {
@@ -169,6 +187,7 @@ export default function App() {
             <span>{load.label}</span>
             <b>{Math.round(load.p * 100)}%</b>
           </div>
+          <p className="tip">{loadTip}</p>
         </div>
       )}
 

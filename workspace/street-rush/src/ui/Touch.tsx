@@ -137,7 +137,7 @@ export function TouchControls({ game }: { game: Game }) {
       </button>
       <div className="pedals">
         <Pedal game={game} action="reverse" className="reverse">REV</Pedal>
-        <Pedal game={game} action="drift" className="drift">HANDBRAKE</Pedal>
+        <Pedal game={game} action="drift" className="drift">H-BRAKE</Pedal>
         <Pedal game={game} action="nitro" className="nos">
           NITRO
         </Pedal>
