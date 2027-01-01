@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState } from "react";
+import { Game, type Hud } from "./game/game";
+import type { SaveData } from "./game/save";
+import type { Banner, Result } from "./game/session";
+import { MISSIONS, type ModeId } from "./game/config";
+import { HudView } from "./ui/Hud";
+import { TouchControls } from "./ui/Touch";
+import { Credits, Garage, ModesPanel, SettingsPanel } from "./ui/Panels";
+
+type View = "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
+
+export default function App() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<Game | null>(null);
+  const [view, setView] = useState<View>("loading");
+  const viewRef = useRef<View>("loading");
+  const [load, setLoad] = useState({ p: 0, label: "Booting" });
+  const [error, setError] = useState("");
+  const [save, setSave] = useState<SaveData | null>(null);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [banner, setBanner] = useState<(Banner & { id: number }) | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [pauseSettings, setPauseSettings] = useState(false);
+  const [touch, setTouch] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
+  const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
+  const [ignorePortrait, setIgnorePortrait] = useState(false);
+  viewRef.current = view;
+
+  const pause = () => {
+    const g = gameRef.current;
+    if (!g) return;
+    if (viewRef.current === "playing") {
+      g.setPaused(true);
+      setPauseSettings(false);
+      setView("paused");
+    } else if (viewRef.current === "paused") {
+      g.setPaused(false);
+      setView("playing");
+    }
+  };
+  const pauseRef = useRef(pause);
+  pauseRef.current = pause;
+
+  useEffect(() => {
+    let dead = false;
+    let bannerId = 0;
+    let game: Game;
+    try {
+      game = new Game(canvas.current!, {
+        hud: setHud,
+        banner: (b) => setBanner({ ...b, id: ++bannerId }),
+        result: (r) => {
+          setResult(r);
+          setBanner(null);
+          setView("result");
+        },
+        pause: () => pauseRef.current(),
+        save: setSave,
+      });
+      gameRef.current = game;
+      (window as unknown as { __sr: Game }).__sr = game;
+      game
+        .init((p, label) => !dead && setLoad({ p, label }))
+        .then(() => {
+          if (dead) return;
+          setSave(structuredClone(game.save));
+          setView("menu");
+        })
+        .catch((e: Error) => {
+          if (dead) return;
+          console.error(e);
+          setError(e.message || String(e));
+          setView("error");
+        });
+    } catch (e) {
+      console.error(e);
+      setError((e as Error).message);
+      setView("error");
+    }
+    const onLost = () => {
+      setError("The graphics context was lost (the device may be low on memory). Reload to continue; your progress is saved.");
+      setView("error");
+    };
+    const el = canvas.current!;
+    el.addEventListener("webglcontextlost", onLost);
+    const unlock = () => gameRef.current?.audio.unlock();
+    const onTouch = () => setTouch(true);
+    const onResize = () => setPortrait(window.innerHeight > window.innerWidth);
+    const noScroll = (e: TouchEvent) => {
+      if (!(e.target as HTMLElement).closest?.(".scrollable, .sheet-body, .garage-info, .garage-list, input")) e.preventDefault();
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("resize", onResize);
+    document.addEventListener("touchmove", noScroll, { passive: false });
+    return () => {
+      dead = true;
+      el.removeEventListener("webglcontextlost", onLost);
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("touchmove", noScroll);
+      game?.dispose();
+    };
+  }, []);
+
+  const game = gameRef.current!;
+  const click = () => game.audio.ui();
+
+  const goFullscreen = () => {
+    if (!touch) return;
+    const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    document.documentElement
+      .requestFullscreen?.()
+      .then(() => o.lock?.("landscape"))
+      .catch(() => {
+        /* fullscreen / orientation lock are optional enhancements */
+      });
+  };
+
+  const start = (mode: ModeId, mission = 0) => {
+    click();
+    goFullscreen();
+    setBanner(null);
+    setResult(null);
+    setHud(null);
+    game.start(mode, mission);
+    (document.activeElement as HTMLElement | null)?.blur();
+    setView("playing");
+  };
+  const toMenu = () => {
+    click();
+    game.toMenu();
+    setView("menu");
+  };
+  const restart = () => {
+    setBanner(null);
+    setResult(null);
+    setHud(null);
+    game.restart();
+    (document.activeElement as HTMLElement | null)?.blur();
+    setView("playing");
+  };
+  const open = (v: View) => {
+    click();
+    if (v === "garage") game.toGarage();
+    setView(v);
+  };
+
+  const inGame = view === "playing" || view === "paused" || view === "result";
+  const nextMission = save ? Math.min(save.career, MISSIONS.length - 1) : 0;
+
+  return (
+    <div className="stage">
+      <canvas ref={canvas} id="game-canvas" />
+
+      {view === "loading" && (
+        <div className="loading">
+          <h1 className="logo">
+            STREET<span>RUSH</span>
+          </h1>
+          <p className="tagline">OWN THE ROAD. RULE THE RACE.</p>
+          <div className="loadbar">
+            <i style={{ width: `${load.p * 100}%` }} />
+          </div>
+          <div className="loadtext">
+            <span>{load.label}</span>
+            <b>{Math.round(load.p * 100)}%</b>
+          </div>
+        </div>
+      )}
+
+      {view === "error" && (
+        <div className="loading">
+          <h1 className="logo">
+            STREET<span>RUSH</span>
+          </h1>
+          <p className="errtext">{error}</p>
+          <button className="primary" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </div>
+      )}
+
+      {view === "menu" && save && (
+        <div className="menu">
+          <div className="menu-inner scrollable">
+            <h1 className="logo">
+              STREET<span>RUSH</span>
+            </h1>
+            <p className="tagline">OWN THE ROAD. RULE THE RACE.</p>
+            <nav>
+              <button className="primary" onClick={() => start("career", nextMission)}>
+                Play
+                <small>
+                  Mission {nextMission + 1} · {MISSIONS[nextMission].name}
+                </small>
+              </button>
+              <button onClick={() => open("garage")}>Garage</button>
+              <button onClick={() => open("modes")}>Game Modes</button>
+              <button onClick={() => open("settings")}>Settings</button>
+              <button onClick={() => open("credits")}>Credits</button>
+            </nav>
+          </div>
+          <div className="wallet">◈ {save.credits.toLocaleString()}</div>
+        </div>
+      )}
+
+      {view === "modes" && save && <ModesPanel save={save} onBack={() => (click(), setView("menu"))} onStart={start} />}
+      {view === "settings" && save && <SettingsPanel game={game} save={save} onBack={() => (click(), setView("menu"))} />}
+      {view === "credits" && <Credits onBack={() => (click(), setView("menu"))} />}
+      {view === "garage" && save && <Garage game={game} save={save} onBack={toMenu} />}
+
+      {inGame && hud && <HudView hud={hud} game={game} banner={banner} onPause={pause} touch={touch} />}
+      {view === "playing" && touch && <TouchControls game={game} />}
+
+      {view === "paused" && save && !pauseSettings && (
+        <div className="overlay">
+          <div className="dialog">
+            <h2>Paused</h2>
+            <button className="primary" onClick={pause}>
+              Resume
+            </button>
+            <button onClick={restart}>Restart</button>
+            <button onClick={() => setPauseSettings(true)}>Settings</button>
+            <button onClick={toMenu}>Quit to menu</button>
+          </div>
+        </div>
+      )}
+      {view === "paused" && save && pauseSettings && <SettingsPanel game={game} save={save} onBack={() => setPauseSettings(false)} />}
+
+      {view === "result" && result && (
+        <div className="overlay">
+          <div className={"dialog result " + (result.success ? "win" : "lose")}>
+            <h2>{result.title}</h2>
+            {result.record && <div className="record">★ NEW RECORD</div>}
+            <dl>
+              {result.rows.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+              <div>
+                <dt>Credits earned</dt>
+                <dd>◈ {result.credits.toLocaleString()}</dd>
+              </div>
+            </dl>
+            {result.mode === "career" && result.success && result.mission < MISSIONS.length - 1 && (
+              <button className="primary" onClick={() => start("career", result.mission + 1)}>
+                Next mission
+              </button>
+            )}
+            <button className={result.success && result.mode === "career" ? "" : "primary"} onClick={restart}>
+              {result.success ? "Race again" : "Retry"}
+            </button>
+            <button onClick={toMenu}>Main menu</button>
+          </div>
+        </div>
+      )}
+
+      {touch && portrait && !ignorePortrait && view !== "loading" && (
+        <div className="rotate">
+          <div className="phone" />
+          <p>Rotate your device for the full racing view</p>
+          <button onClick={() => setIgnorePortrait(true)}>Play in portrait anyway</button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,646 @@
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Scene } from "@babylonjs/core/scene";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Geo, type V3 } from "./geo";
+import { facadeTextures, noiseTexture, radialTexture, rng, roadTexture, signTexture, ROAD_HALF, type FacadeStyle } from "./textures";
+import { Track } from "./track";
+
+const CHUNK = 220;
+
+export interface Signal {
+  s: number;
+  offset: number;
+  state: "green" | "yellow" | "red";
+  lenses: Mesh[]; // red, amber, green
+}
+
+export function pbr(scene: Scene, name: string, color: string, metallic: number, roughness: number) {
+  const m = new PBRMaterial(name, scene);
+  m.albedoColor = Color3.FromHexString(color).toLinearSpace();
+  m.metallic = metallic;
+  m.roughness = roughness;
+  return m;
+}
+
+export function unlit(scene: Scene, name: string, color: string) {
+  const m = new StandardMaterial(name, scene);
+  m.disableLighting = true;
+  m.emissiveColor = Color3.FromHexString(color);
+  m.diffuseColor = Color3.Black();
+  return m;
+}
+
+export class World {
+  track = new Track();
+  signals: Signal[] = [];
+  chunks: { x: number; z: number; meshes: Mesh[] }[] = [];
+  casters: Mesh[] = [];
+  receivers: Mesh[] = [];
+  root: TransformNode;
+  tunnel: [number, number];
+  roadMat!: PBRMaterial;
+  private groundMat!: PBRMaterial;
+  private facadeMats: PBRMaterial[] = [];
+  private poolMat!: StandardMaterial;
+  private lampMat!: StandardMaterial;
+  private tunnelLightMat!: StandardMaterial;
+  private neonMat!: StandardMaterial;
+  private lensOn: StandardMaterial[] = [];
+  private lensOff!: StandardMaterial;
+
+  private mats: Record<string, Material> = {};
+  private geos = new Map<string, { geo: Geo; mat: string; cx: number; cz: number }>();
+  private placed: { x: number; z: number; r: number }[] = [];
+  private rand = rng(2024);
+  private intersections: number[];
+
+  constructor(private scene: Scene) {
+    this.root = new TransformNode("world", scene);
+    const t = this.track;
+    this.tunnel = [t.sAt(11.7), t.sAt(13.8)];
+    this.intersections = [t.sAt(0.55), t.sAt(1.6), t.sAt(14.6), t.sAt(16.5)];
+  }
+
+  inTunnel(s: number) {
+    return s > this.tunnel[0] && s < this.tunnel[1];
+  }
+
+  private geo(mat: string, x: number, z: number) {
+    const cx = Math.floor(x / CHUNK);
+    const cz = Math.floor(z / CHUNK);
+    const key = `${mat}|${cx}|${cz}`;
+    let e = this.geos.get(key);
+    if (!e) this.geos.set(key, (e = { geo: new Geo(), mat, cx, cz }));
+    return e.geo;
+  }
+
+  createMaterials() {
+    const sc = this.scene;
+    const road = pbr(sc, "road", "#ffffff", 0, 0.82);
+    road.albedoTexture = roadTexture(sc);
+    road.albedoTexture.anisotropicFilteringLevel = 8;
+    road.zOffset = -2;
+    this.roadMat = road;
+    this.mats.road = road;
+
+    const tex = (name: string, base: string, seed: number, grid = false, rough = 0.9) => {
+      const m = pbr(sc, name, "#ffffff", 0, rough);
+      m.albedoTexture = noiseTexture(sc, base, seed, grid);
+      this.mats[name] = m;
+      return m;
+    };
+    this.groundMat = tex("ground", "#3f443f", 3);
+    tex("sidewalk", "#8b8984", 4, true);
+    tex("concrete", "#9a978f", 5);
+    tex("tunnel", "#8d8f93", 6, true, 0.5);
+    tex("roof", "#44454a", 8);
+    tex("side", "#41434a", 9);
+
+    for (const style of ["glassBlue", "glassGold", "office", "brick", "cream", "shop"] as FacadeStyle[]) {
+      const { albedo, emissive } = facadeTextures(sc, style);
+      const glass = style.startsWith("glass");
+      const m = pbr(sc, style, "#ffffff", glass ? 0.55 : 0, glass ? 0.16 : 0.85);
+      m.albedoTexture = albedo;
+      m.emissiveTexture = emissive;
+      m.emissiveColor = Color3.Black();
+      this.mats[style] = m;
+      this.facadeMats.push(m);
+    }
+
+    const flat = (name: string, c: string, metal: number, rough: number) => (this.mats[name] = pbr(sc, name, c, metal, rough));
+    flat("steel", "#8e959d", 0.8, 0.4);
+    flat("barrier", "#c4c2bb", 0, 0.8);
+    flat("cable", "#d8432f", 0.3, 0.5);
+    flat("trunk", "#4a3426", 0, 1);
+    flat("leaf", "#2f6a2f", 0, 0.9);
+    flat("leaf2", "#4d7d2a", 0, 0.9);
+    flat("dark", "#1c1d21", 0.3, 0.6);
+    const water = flat("water", "#0e3a4d", 0.6, 0.08);
+    water.zOffset = -1;
+
+    this.lampMat = unlit(sc, "lamp", "#ffe3b0");
+    this.mats.lamp = this.lampMat;
+    this.tunnelLightMat = unlit(sc, "tunnelLight", "#fff2d0");
+    this.mats.tunnelLight = this.tunnelLightMat;
+    this.neonMat = unlit(sc, "neon", "#29e6ff");
+    this.mats.neon = this.neonMat;
+    this.mats.paint = unlit(sc, "paintW", "#b9bbb6");
+
+    const pool = new StandardMaterial("pool", sc);
+    pool.disableLighting = true;
+    pool.emissiveColor = new Color3(1, 0.72, 0.38);
+    pool.opacityTexture = radialTexture(sc);
+    pool.alphaMode = Constants.ALPHA_ADD;
+    pool.disableDepthWrite = true;
+    pool.zOffset = -6;
+    pool.alpha = 0;
+    this.poolMat = pool;
+    this.mats.pool = pool;
+
+    this.lensOn = [unlit(sc, "lr", "#ff2a2a"), unlit(sc, "la", "#ffc21a"), unlit(sc, "lg", "#27ff8a")];
+    this.lensOff = unlit(sc, "loff", "#141414");
+  }
+
+  /** Ribbon following the road between two lateral/height offsets. */
+  private ribbon(mat: string, s0: number, s1: number, a: [number, number], b: [number, number], facing: "up" | "down" | "in" | "out", tileV = 8, tileU = 0, ds = 4) {
+    const t = this.track;
+    const len = s1 - s0;
+    const n = Math.max(1, Math.ceil(len / ds));
+    const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u1 = tileU ? width / tileU : 1;
+    for (let k = 0; k < n; k++) {
+      const sa = s0 + (len * k) / n;
+      const sb = s0 + (len * (k + 1)) / n;
+      const p0 = t.at(sa, a[0]);
+      const p1 = t.at(sa, b[0]);
+      const p2 = t.at(sb, b[0]);
+      const p3 = t.at(sb, a[0]);
+      const rx = Math.cos(p0.heading);
+      const rz = -Math.sin(p0.heading);
+      const side = Math.sign(a[0] + b[0]) || 1;
+      const face: V3 =
+        facing === "up" ? [0, 1, 0] : facing === "down" ? [0, -1, 0] : facing === "in" ? [-rx * side, 0, -rz * side] : [rx * side, 0, rz * side];
+      this.geo(mat, p0.x, p0.z).quad(
+        [p0.x, p0.y + a[1], p0.z],
+        [p1.x, p1.y + b[1], p1.z],
+        [p2.x, p2.y + b[1], p2.z],
+        [p3.x, p3.y + a[1], p3.z],
+        face,
+        [0, sa / tileV, u1, sa / tileV, u1, sb / tileV, 0, sb / tileV],
+      );
+    }
+  }
+
+  /** Distance from a point to the nearest road centreline (coarse). */
+  private roadDistance(x: number, z: number) {
+    const t = this.track;
+    let best = Infinity;
+    for (let i = 0; i < t.n; i += 5) {
+      const d = (t.x[i] - x) ** 2 + (t.z[i] - z) ** 2;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+
+  private inRiver(x: number, z: number, pad = 0) {
+    return z > 340 - pad && z < 640 + pad && x > 620 - pad && x < 1500;
+  }
+
+  private free(x: number, z: number, r: number) {
+    for (const p of this.placed) if ((p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + r) ** 2) return false;
+    return true;
+  }
+
+  private building(x: number, z: number, w: number, dp: number, h: number, yaw: number, style: string, detail: boolean) {
+    const r = this.rand;
+    const base = style === "shop" ? 0 : detail && style !== "glassBlue" && style !== "glassGold" ? 6 : 0;
+    if (base) this.geo("shop", x, z).box(x, base / 2, z, w + 0.3, base, dp + 0.3, yaw, undefined, 12, 24, "sides");
+    const g = this.geo(style, x, z);
+    const roof = this.geo("roof", x, z);
+    g.box(x, base + (h - base) / 2, z, w, h - base, dp, yaw, undefined, 12, 24, "sides");
+    roof.box(x, h, z, w + 0.6, 0.5, dp + 0.6, yaw, undefined, 8, 8);
+    if (h > 55 && r() < 0.7) {
+      const h2 = h * (0.15 + r() * 0.2);
+      g.box(x, h + h2 / 2, z, w * 0.65, h2, dp * 0.65, yaw, undefined, 12, 24, "sides");
+      roof.box(x, h + h2, z, w * 0.68, 0.5, dp * 0.68, yaw, undefined, 8, 8);
+      this.geo("steel", x, z).cone(x, h + h2, z, 0.35, 0.08, 9, 5);
+      this.geo("tunnelLight", x, z).box(x, h + h2 + 9.2, z, 0.5, 0.5, 0.5);
+    } else if (detail) {
+      for (let k = 0; k < 2; k++) this.geo("steel", x, z).box(x + (r() - 0.5) * w * 0.5, h + 1, z + (r() - 0.5) * dp * 0.5, 2 + r() * 2, 1.6, 2, yaw);
+    }
+    if (detail && h > 20 && r() < 0.16) this.geo("neon", x, z).box(x, h - 2, z, w + 0.15, 0.45, dp + 0.15, yaw, undefined, 1, 1, "sides");
+  }
+
+  buildRoad() {
+    const t = this.track;
+    const L = t.length;
+    this.ribbon("road", 0, L, [-ROAD_HALF, 0.02], [ROAD_HALF, 0.02], "up", L / Math.round(L / 16), 0, 3);
+    for (const side of [-1, 1]) {
+      // concrete barrier with a reflective cap rail
+      this.ribbon("barrier", 0, L, [side * 9.55, 0], [side * 9.75, 0.85], "in", 4, 1);
+      this.ribbon("barrier", 0, L, [side * 9.75, 0.85], [side * 10, 0.85], "up", 4, 1);
+      this.ribbon("barrier", 0, L, [side * 10, 0.85], [side * 10, 0], "out", 4, 1);
+      this.ribbon("steel", 0, L, [side * 9.73, 0.92], [side * 9.82, 1.04], "in", 4);
+    }
+    // sidewalks at ground level, deck edges where elevated
+    for (let s = 0; s < L; s += 12) {
+      const e = Math.min(L, s + 12);
+      const y = t.at(s + 6).y;
+      for (const side of [-1, 1]) {
+        if (y < 0.4 && !this.inTunnel(s)) this.ribbon("sidewalk", s, e, [side * 10, 0.06], [side * 13.5, 0.06], "up", 4, 4, 6);
+        if (y >= 0.4) {
+          this.ribbon("concrete", s, e, [side * 10, 0.3], [side * 10.2, -1.6], "out", 8, 2, 6);
+        }
+      }
+      if (y >= 0.4) this.ribbon("concrete", s, e, [-10.2, -1.6], [10.2, -1.6], "down", 8, 4, 6);
+    }
+    // bridge piers
+    for (let s = 0; s < L; s += 34) {
+      const p = t.at(s);
+      if (p.y > 2.6) {
+        this.geo("concrete", p.x, p.z).box(p.x, (p.y - 1.6) / 2 - 0.2, p.z, 9, p.y - 1.2, 2.2, p.heading, undefined, 4, 4);
+      }
+    }
+    // suspension towers over the river
+    const towers = [t.sAt(6.55), t.sAt(8.35)];
+    for (const s of towers) {
+      const p = t.at(s);
+      for (const side of [-1, 1]) {
+        const q = t.at(s, side * 11.4);
+        this.geo("cable", p.x, p.z).box(q.x, (p.y + 34) / 2, q.z, 1.6, p.y + 34, 2.4, p.heading);
+      }
+      this.geo("cable", p.x, p.z).box(p.x, p.y + 30, p.z, 24.4, 2, 1.8, p.heading);
+      this.geo("cable", p.x, p.z).box(p.x, p.y + 17, p.z, 24.4, 1.2, 1.4, p.heading);
+      this.geo("tunnelLight", p.x, p.z).box(p.x, p.y + 35, p.z, 1, 1, 1);
+      // cables
+      for (const dir of [-1, 1])
+        for (let k = 1; k <= 7; k++) {
+          const off = dir * k * 11;
+          for (const side of [-1, 1]) {
+            const a = t.at(s, side * 11.4);
+            const b = t.at(s + off, side * 10.1);
+            const g = this.geo("cable", a.x, a.z);
+            const A: V3 = [a.x, a.y + 31, a.z];
+            const B: V3 = [b.x, b.y + 0.9, b.z];
+            const rx = Math.cos(a.heading) * 0.09;
+            const rz = -Math.sin(a.heading) * 0.09;
+            g.quad([A[0] - rx, A[1], A[2] - rz], [A[0] + rx, A[1], A[2] + rz], [B[0] + rx, B[1], B[2] + rz], [B[0] - rx, B[1], B[2] - rz], [Math.sin(a.heading), 0.4, Math.cos(a.heading)]);
+            g.quad([A[0], A[1] - 0.12, A[2]], [A[0], A[1] + 0.12, A[2]], [B[0], B[1] + 0.12, B[2]], [B[0], B[1] - 0.12, B[2]], [rx * side, 0, rz * side]);
+          }
+        }
+    }
+    // ground and river
+    const ground = new Geo();
+    ground.quad([-1700, -0.12, -2000], [2500, -0.12, -2000], [2500, -0.12, 2300], [-1700, -0.12, 2300], [0, 1, 0], [0, 0, 260, 0, 260, 270, 0, 270]);
+    const gm = ground.toMesh("ground", this.scene, this.mats.ground);
+    gm.parent = this.root;
+    this.receivers.push(gm);
+    const water = new Geo();
+    water.quad([620, -0.05, 340], [1500, -0.05, 340], [1500, -0.05, 640], [620, -0.05, 640], [0, 1, 0]);
+    water.toMesh("water", this.scene, this.mats.water).parent = this.root;
+    for (const z of [338, 642]) this.geo("concrete", 900, z).box(1060, 0.4, z, 880, 1, 3, 0, undefined, 4, 4);
+  }
+
+  buildTunnel() {
+    const [a, b] = this.tunnel;
+    for (const side of [-1, 1]) {
+      this.ribbon("tunnel", a, b, [side * 10.6, 0], [side * 10.6, 6.6], "in", 6, 6);
+      this.ribbon("concrete", a, b, [side * 14, 0], [side * 12, 9], "out", 8, 4, 8);
+      this.ribbon("tunnelLight", a + 2, b - 2, [side * 10.55, 4.6], [side * 10.55, 4.85], "in", 6);
+    }
+    this.ribbon("tunnel", a, b, [-10.6, 6.6], [10.6, 6.6], "down", 6, 6);
+    this.ribbon("concrete", a, b, [-12, 9], [12, 9], "up", 8, 4, 8);
+    const t = this.track;
+    for (let s = a + 8; s < b; s += 14) {
+      const p = t.at(s);
+      for (const d of [-4, 4]) {
+        const q = t.at(s, d);
+        this.geo("tunnelLight", p.x, p.z).box(q.x, p.y + 6.5, q.z, 0.7, 0.1, 4, p.heading);
+      }
+    }
+    for (const [s, dir] of [[a, -1], [b, 1]] as const) {
+      const p = t.at(s);
+      const g = this.geo("concrete", p.x, p.z);
+      for (const side of [-1, 1]) {
+        const q = t.at(s, side * 12.6);
+        g.box(q.x, 4.8, q.z, 4, 9.6, 1.6, p.heading, undefined, 4, 4);
+      }
+      g.box(p.x, 8.3, p.z, 29, 3.2, 1.6, p.heading, undefined, 4, 4);
+      const q = t.at(s + dir * 0.9);
+      this.sign(["SKYLINE TUNNEL", "KEEP YOUR LINE"], "#0d5b3b", q.x, 8.3, q.z, p.heading + (dir > 0 ? Math.PI : 0), 10, 2.8);
+    }
+  }
+
+  private signCache = new Map<string, StandardMaterial>();
+  /** Single-sided sign whose face is visible to traffic travelling along `heading`. */
+  private sign(lines: string[], bg: string, x: number, y: number, z: number, heading: number, w: number, h: number) {
+    const key = lines.join("|") + bg;
+    let m = this.signCache.get(key);
+    if (!m) {
+      m = new StandardMaterial("sign" + key, this.scene);
+      m.disableLighting = true;
+      m.emissiveTexture = signTexture(this.scene, lines, bg, "#ffffff", 512, Math.round((512 * h) / w));
+      m.diffuseColor = Color3.Black();
+      this.signCache.set(key, m);
+    }
+    const plane = MeshBuilder.CreatePlane("sign", { width: w, height: h }, this.scene);
+    plane.position.set(x, y, z);
+    plane.rotation.y = heading;
+    plane.material = m;
+    plane.parent = this.root;
+    plane.isPickable = false;
+    plane.freezeWorldMatrix();
+    this.chunkFor(x, z).meshes.push(plane);
+  }
+
+  private chunkFor(x: number, z: number) {
+    const cx = (Math.floor(x / CHUNK) + 0.5) * CHUNK;
+    const cz = (Math.floor(z / CHUNK) + 0.5) * CHUNK;
+    let c = this.chunks.find((k) => k.x === cx && k.z === cz);
+    if (!c) this.chunks.push((c = { x: cx, z: cz, meshes: [] }));
+    return c;
+  }
+
+  /** Buildings for one stretch of road; called in slices so loading progress stays real. */
+  buildBuildings(part: number, parts: number) {
+    const t = this.track;
+    const r = this.rand;
+    const L = t.length;
+    for (let s = (part * L) / parts; s < ((part + 1) * L) / parts; s += 21) {
+      if (this.intersections.some((i) => Math.abs(t.delta(i, s)) < 20)) continue;
+      // districts: downtown, uptown/residential, riverside, old town
+      const f = s / L;
+      const zone = f < 0.17 ? "downtown" : f < 0.3 ? "residential" : f < 0.6 ? "riverside" : f < 0.8 ? "oldtown" : "downtown";
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 2; row++) {
+          const w = 13 + r() * 9;
+          const dp = 12 + r() * 8;
+          const d = side * (row === 0 ? 15.5 + dp / 2 + r() * 4 : 48 + r() * 28);
+          const p = t.at(s + r() * 6, d);
+          const radius = Math.max(w, dp) * 0.56;
+          if (this.inRiver(p.x, p.z, radius) || this.roadDistance(p.x, p.z) < 14.5 + radius || !this.free(p.x, p.z, radius)) continue;
+          let style: string;
+          let h: number;
+          if (zone === "downtown") {
+            style = r() < 0.4 ? "glassBlue" : r() < 0.55 ? "glassGold" : r() < 0.8 ? "office" : "cream";
+            h = row ? 50 + r() * 100 : 24 + r() * 55;
+          } else if (zone === "residential") {
+            style = r() < 0.5 ? "brick" : "cream";
+            h = row ? 20 + r() * 30 : 12 + r() * 14;
+          } else if (zone === "oldtown") {
+            style = r() < 0.4 ? "brick" : r() < 0.6 ? "shop" : r() < 0.85 ? "cream" : "office";
+            h = style === "shop" ? 6 + Math.floor(r() * 2) * 6 : row ? 24 + r() * 36 : 12 + r() * 20;
+          } else {
+            style = r() < 0.35 ? "glassBlue" : r() < 0.6 ? "office" : "cream";
+            h = row ? 40 + r() * 70 : 14 + r() * 24;
+          }
+          this.placed.push({ x: p.x, z: p.z, r: radius });
+          this.building(p.x, p.z, dp, w, Math.round(h / 3) * 3, p.heading, style, row === 0);
+        }
+      }
+    }
+  }
+
+  buildSkyline() {
+    const r = this.rand;
+    let placed = 0;
+    for (let i = 0; i < 1500 && placed < 230; i++) {
+      const x = -650 + r() * 2300;
+      const z = -1100 + r() * 2500;
+      const w = 18 + r() * 22;
+      if (this.inRiver(x, z, w) || this.roadDistance(x, z) < 80 || !this.free(x, z, w * 0.7)) continue;
+      this.placed.push({ x, z, r: w * 0.7 });
+      const style = ["glassBlue", "glassGold", "office", "cream", "glassBlue"][Math.floor(r() * 5)];
+      this.building(x, z, w, w * (0.7 + r() * 0.5), 30 + r() * r() * 150, r() * 0.6, style, false);
+      placed++;
+    }
+  }
+
+  private tree(x: number, y: number, z: number) {
+    const r = this.rand;
+    const k = 0.8 + r() * 0.5;
+    this.geo("trunk", x, z).cone(x, y, z, 0.22 * k, 0.13 * k, 3 * k, 5);
+    const leaf = this.geo(r() < 0.5 ? "leaf" : "leaf2", x, z);
+    // irregular rounded crown: a main mass and two offset clumps
+    const crown = (cx: number, cy: number, cz: number, rad: number) => {
+      const profile = [0.05, 0.72, 1, 0.9, 0.55, 0.05];
+      for (let i = 0; i < profile.length - 1; i++) leaf.cone(cx, cy + i * rad * 0.34, cz, rad * profile[i], rad * profile[i + 1], rad * 0.34, 8);
+    };
+    crown(x, y + 2.4 * k, z, 1.7 * k);
+    crown(x + (r() - 0.5) * 1.6 * k, y + 3.3 * k, z + (r() - 0.5) * 1.6 * k, 1.15 * k);
+    crown(x + (r() - 0.5) * 1.8 * k, y + 2.7 * k, z + (r() - 0.5) * 1.8 * k, 1 * k);
+  }
+
+  buildProps() {
+    const t = this.track;
+    const L = t.length;
+    let k = 0;
+    for (let s = 10; s < L - 10; s += 30, k++) {
+      if (this.inTunnel(s) || this.inTunnel(s + 8) || this.inTunnel(s - 8)) continue;
+      const side = k % 2 ? 1 : -1;
+      const p = t.at(s);
+      const q = t.at(s, side * 10.7);
+      const head = t.at(s, side * 7.6);
+      this.geo("steel", q.x, q.z).cone(q.x, p.y - 0.1, q.z, 0.17, 0.1, 8.4, 6);
+      const mid = t.at(s, side * 9.2);
+      this.geo("steel", q.x, q.z).box(mid.x, p.y + 8.3, mid.z, 3.1, 0.14, 0.14, p.heading);
+      this.geo("dark", q.x, q.z).box(head.x, p.y + 8.3, head.z, 0.9, 0.22, 0.45, p.heading);
+      this.geo("lamp", q.x, q.z).box(head.x, p.y + 8.16, head.z, 0.7, 0.07, 0.34, p.heading);
+      // pool of light on the asphalt
+      const c = t.at(s, side * 5.2);
+      const front = t.at(s + 9, side * 5.2);
+      const back = t.at(s - 9, side * 5.2);
+      const rx = Math.cos(c.heading) * 7;
+      const rz = -Math.sin(c.heading) * 7;
+      this.geo("pool", c.x, c.z).quad(
+        [back.x - rx, back.y + 0.09, back.z - rz],
+        [back.x + rx, back.y + 0.09, back.z + rz],
+        [front.x + rx, front.y + 0.09, front.z + rz],
+        [front.x - rx, front.y + 0.09, front.z - rz],
+        [0, 1, 0],
+      );
+    }
+    for (let s = 24; s < L; s += 17) {
+      if (this.inTunnel(s - 10) || this.inTunnel(s + 10) || this.intersections.some((i) => Math.abs(t.delta(i, s)) < 18)) continue;
+      const p = t.at(s);
+      if (p.y > 0.3) continue;
+      for (const side of [-1, 1]) {
+        if (this.rand() < 0.3) continue;
+        const q = t.at(s, side * 12.4);
+        if (this.roadDistance(q.x, q.z) > 10.5) this.tree(q.x, 0, q.z);
+      }
+    }
+    // park greenery in open ground
+    for (let i = 0, n = 0; i < 1400 && n < 340; i++) {
+      const s = this.rand() * L;
+      const p = t.at(s, (this.rand() < 0.5 ? -1 : 1) * (18 + this.rand() * 55));
+      if (this.inTunnel(s) || this.inRiver(p.x, p.z, 4) || this.roadDistance(p.x, p.z) < 15 || !this.free(p.x, p.z, 2)) continue;
+      this.tree(p.x, 0, p.z);
+      n++;
+    }
+    // overhead gantries and roadside signs
+    const gantries = [
+      [2.55, "HARBOUR BRIDGE", "1 KM  ·  KEEP RIGHT"],
+      [5.4, "RIVERSIDE", "SKYLINE BRIDGE"],
+      [10.45, "OLD TOWN", "TUNNEL AHEAD"],
+      [15.4, "DOWNTOWN", "STREET RUSH CIRCUIT"],
+    ] as const;
+    for (const [c, a, b] of gantries) {
+      const s = t.sAt(c);
+      const p = t.at(s);
+      for (const side of [-1, 1]) {
+        const q = t.at(s, side * 10.5);
+        this.geo("steel", p.x, p.z).box(q.x, p.y + 3.8, q.z, 0.4, 7.6, 0.4, p.heading);
+      }
+      this.geo("steel", p.x, p.z).box(p.x, p.y + 7.6, p.z, 21.4, 0.4, 0.4, p.heading);
+      const front = t.at(s - 0.35, 3.8);
+      this.sign([a, b], "#0b4f8a", front.x, p.y + 6.7, front.z, p.heading, 8, 2.6);
+    }
+    for (let s = 90, i = 0; s < L; s += 310, i++) {
+      if (this.inTunnel(s)) continue;
+      const q = t.at(s, 10.9);
+      this.geo("steel", q.x, q.z).box(q.x, q.y + 1.4, q.z, 0.12, 2.8, 0.12);
+      const lim = ["80", "120", "60", "100"][i % 4];
+      this.sign([lim, "KM/H"], "#a3141c", q.x, q.y + 3.3, q.z, q.heading, 1.4, 1.4);
+    }
+    // billboards with in-world brands
+    const boards: [number, string, string, string][] = [
+      [0.9, "STREET RUSH", "OWN THE ROAD. RULE THE RACE.", "#b01030"],
+      [3.3, "VOLTA ENERGY", "CHARGE THE NIGHT", "#4b16a8"],
+      [10.8, "NOVA COLA", "TASTE ORBIT", "#c2410c"],
+      [16.1, "KESTREL X", "BUILT TO FLY", "#0f766e"],
+    ];
+    for (const [c, a, b, col] of boards) {
+      const s = t.sAt(c);
+      const q = t.at(s, 14);
+      this.geo("dark", q.x, q.z).box(q.x, 5, q.z, 0.6, 10, 0.6);
+      this.sign([a, b], col, q.x, 11.5, q.z, q.heading - 0.25, 11, 4.4);
+    }
+  }
+
+  buildIntersections() {
+    const t = this.track;
+    this.intersections.forEach((s, idx) => {
+      const p = t.at(s);
+      const paint = this.geo("paint", p.x, p.z);
+      for (const off of [-9, 9]) {
+        for (let d = -8; d <= 8; d += 1.6) {
+          const q = t.at(s + off, d);
+          paint.box(q.x, q.y + 0.035, q.z, 0.8, 0.01, 3.2, q.heading, undefined, 1, 1, "top");
+        }
+      }
+      for (const dir of [1, -1]) {
+        const q = t.at(s - dir * 11.6, dir * 4.1);
+        paint.box(q.x, q.y + 0.036, q.z, 7.8, 0.01, 0.45, q.heading, undefined, 1, 1, "top");
+      }
+      // side streets
+      for (const side of [-1, 1]) {
+        this.cross(s, side);
+      }
+      // signal heads, one per travel direction
+      const lenses: Mesh[][] = [[], [], []];
+      for (const dir of [1, -1]) {
+        const at = s + dir * 10;
+        const post = t.at(at, dir * 10.6);
+        const mid = t.at(at, dir * 6.6);
+        const g = this.geo("dark", p.x, p.z);
+        g.cone(post.x, post.y, post.z, 0.2, 0.16, 6.6, 6);
+        g.box(mid.x, mid.y + 6.5, mid.z, 8.2, 0.18, 0.18, post.heading);
+        for (const d of [6, 2.4]) {
+          const h = t.at(at, dir * d);
+          g.box(h.x, h.y + 5.75, h.z, 0.55, 1.6, 0.35, h.heading);
+          const face = t.at(at - dir * 0.2, dir * d);
+          [0.5, 0, -0.5].forEach((dy, li) => {
+            const disc = MeshBuilder.CreateDisc("lens", { radius: 0.19, tessellation: 10, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
+            disc.position.set(face.x, face.y + 5.75 + dy, face.z);
+            disc.rotation.y = h.heading;
+            disc.material = this.lensOff;
+            disc.parent = this.root;
+            disc.isPickable = false;
+            disc.freezeWorldMatrix();
+            lenses[li].push(disc);
+            this.chunkFor(face.x, face.z).meshes.push(disc);
+          });
+        }
+      }
+      // merge lenses of the same colour into one mesh per signal
+      const merged = lenses.map((set) => {
+        const m = Mesh.MergeMeshes(set, true, true)!;
+        m.parent = this.root;
+        m.isPickable = false;
+        for (const c of this.chunks) c.meshes = c.meshes.filter((x) => !set.includes(x as Mesh));
+        return m;
+      });
+      this.signals.push({ s, offset: idx * 7.3, state: "green", lenses: merged });
+    });
+  }
+
+  private cross(s: number, side: number) {
+    const t = this.track;
+    const p = t.at(s);
+    const rx = Math.cos(p.heading) * side;
+    const rz = -Math.sin(p.heading) * side;
+    const fx = Math.sin(p.heading) * 7;
+    const fz = Math.cos(p.heading) * 7;
+    const a = 10.1;
+    const b = 90;
+    this.geo("side", p.x, p.z).quad(
+      [p.x + rx * a - fx, 0.085, p.z + rz * a - fz],
+      [p.x + rx * a + fx, 0.085, p.z + rz * a + fz],
+      [p.x + rx * b + fx, 0.085, p.z + rz * b + fz],
+      [p.x + rx * b - fx, 0.085, p.z + rz * b - fz],
+      [0, 1, 0],
+      [0, 0, 2, 0, 2, 10, 0, 10],
+    );
+    for (let d = 16; d < 80; d += 8) this.geo("paint", p.x, p.z).box(p.x + rx * d, 0.095, p.z + rz * d, 3.5, 0.01, 0.2, p.heading, undefined, 1, 1, "top");
+    for (let d = a; d < 90; d += 12) this.placed.push({ x: p.x + rx * d, z: p.z + rz * d, r: 9 });
+  }
+
+  /** Turns accumulated geometry into frozen, chunked meshes. Returns progress 0..1 via generator. */
+  *finalize() {
+    const list = [...this.geos.values()];
+    for (let k = 0; k < list.length; k++) {
+      const e = list[k];
+      if (e.geo.empty) continue;
+      const mesh = e.geo.toMesh(`${e.mat}_${e.cx}_${e.cz}`, this.scene, this.mats[e.mat]);
+      mesh.parent = this.root;
+      mesh.freezeWorldMatrix();
+      mesh.doNotSyncBoundingInfo = true;
+      this.chunkFor((e.cx + 0.5) * CHUNK, (e.cz + 0.5) * CHUNK).meshes.push(mesh);
+      if (["road", "sidewalk", "side", "concrete"].includes(e.mat)) this.receivers.push(mesh);
+      if (["office", "cream", "brick", "glassBlue", "glassGold", "shop", "leaf", "leaf2", "cable"].includes(e.mat)) this.casters.push(mesh);
+      if (k % 25 === 24) yield k / list.length;
+    }
+    this.geos.clear();
+    this.placed = [];
+  }
+
+  /** Distance-based level of detail: whole chunks drop out beyond the fog. */
+  cull(x: number, z: number, view: number) {
+    const lim = (view + CHUNK * 0.75) ** 2;
+    for (const c of this.chunks) {
+      const on = (c.x - x) ** 2 + (c.z - z) ** 2 < lim;
+      if (c.meshes.length && c.meshes[0].isEnabled(false) !== on) for (const m of c.meshes) m.setEnabled(on);
+    }
+  }
+
+  updateSignals(time: number) {
+    for (const sig of this.signals) {
+      const t = (time + sig.offset) % 26;
+      const state = t < 17 ? "green" : t < 19.5 ? "yellow" : "red";
+      if (state !== sig.state || sig.lenses[0].material === this.lensOff && sig.lenses[2].material === this.lensOff) {
+        sig.state = state;
+        sig.lenses[0].material = state === "red" ? this.lensOn[0] : this.lensOff;
+        sig.lenses[1].material = state === "yellow" ? this.lensOn[1] : this.lensOff;
+        sig.lenses[2].material = state === "green" ? this.lensOn[2] : this.lensOff;
+      }
+    }
+  }
+
+  applyWeather(night: number, wet: number, env: BaseTexture, envI: number) {
+    const glow = night * 0.95;
+    for (const m of this.facadeMats) m.emissiveColor.set(glow, glow, glow);
+    this.poolMat.alpha = Math.max(0, night - 0.2) * 0.5;
+    this.lampMat.emissiveColor.set(0.35 + night * 0.65, 0.33 + night * 0.57, 0.3 + night * 0.35);
+    this.neonMat.emissiveColor.set(0.1 + night * 0.1, 0.35 + night * 0.55, 0.4 + night * 0.6);
+    this.tunnelLightMat.emissiveColor.set(1, 0.93, 0.78);
+    // wet asphalt: darker, glossier and far more reflective
+    const road = this.roadMat;
+    road.roughness = 0.82 - wet * 0.68;
+    road.metallic = wet * 0.35;
+    const a = 1 - wet * 0.4;
+    road.albedoColor.set(a, a, a * (1 + wet * 0.08));
+    road.environmentIntensity = 0.7 + wet * 0.9;
+    this.groundMat.roughness = 0.95 - wet * 0.55;
+    (this.mats.sidewalk as PBRMaterial).roughness = 0.9 - wet * 0.6;
+    this.scene.environmentTexture = env;
+    this.scene.environmentIntensity = envI;
+  }
+}
