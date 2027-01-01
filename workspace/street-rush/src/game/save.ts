@@ -42,7 +42,7 @@ export interface SaveData {
 }
 
 const KEY = "street-rush-save-v1";
-const QUALITIES = ["auto", "low", "medium", "high", "ultra"];
+const QUALITIES = ["auto", "low", "medium", "high", "ultra", "extreme"];
 const WEATHERS = ["dynamic", "day", "sunset", "night", "rain", "monsoon"];
 const clamp = (v: unknown, a: number, b: number, fallback: number): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;

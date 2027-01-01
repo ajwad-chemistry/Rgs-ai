@@ -69,7 +69,7 @@ test("v1 payload (no version, no xp/upgrades) migrates non-destructively", () =>
       credits: 900,
       career: 2,
       best: { endless: 5000 },
-      settings: { volume: 2, quality: "extreme", camera: 1 },
+      settings: { volume: 2, quality: "maxed", camera: 1 },
       splits: [10, -3, "x", 22.5],
     }),
   });

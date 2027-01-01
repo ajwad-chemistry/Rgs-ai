@@ -71,7 +71,7 @@ export const MISSIONS: Mission[] = [
   { name: "Championship Final", type: "race", brief: "The full-map showdown: 5 rivals, 12 km. Win it all.", target: 12000, time: 0, rivals: 5, skill: 0.92, density: 0.65, reward: 10000, weather: "monsoon" },
 ];
 
-export type QualityId = "low" | "medium" | "high" | "ultra";
+export type QualityId = "low" | "medium" | "high" | "ultra" | "extreme";
 
 export interface Quality {
   id: QualityId;
@@ -85,13 +85,18 @@ export interface Quality {
   blur: boolean;
   anisotropy: number;
   clearCoat: boolean;
+  ssao: boolean; // SSAO2 ambient occlusion (WebGL2 only)
+  ssr: boolean; // screen-space reflections (WebGL2, top tier only)
+  msaa: number; // MSAA sample count for the post pipeline (0 = off)
+  grade: boolean; // cinematic colour grade (contrast/exposure)
 }
 
 export const QUALITY: Record<QualityId, Quality> = {
-  low: { id: "low", renderScale: 0.75, maxDpr: 1, shadows: 0, particles: 0.35, viewDistance: 420, traffic: 18, bloom: false, blur: false, anisotropy: 1, clearCoat: false },
-  medium: { id: "medium", renderScale: 1, maxDpr: 1.25, shadows: 1024, particles: 0.7, viewDistance: 650, traffic: 28, bloom: true, blur: false, anisotropy: 4, clearCoat: false },
-  high: { id: "high", renderScale: 1, maxDpr: 1.75, shadows: 2048, particles: 1, viewDistance: 900, traffic: 38, bloom: true, blur: true, anisotropy: 8, clearCoat: true },
-  ultra: { id: "ultra", renderScale: 1, maxDpr: 2, shadows: 4096, particles: 1.25, viewDistance: 1150, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true },
+  low: { id: "low", renderScale: 0.75, maxDpr: 1, shadows: 0, particles: 0.35, viewDistance: 420, traffic: 18, bloom: false, blur: false, anisotropy: 1, clearCoat: false, ssao: false, ssr: false, msaa: 0, grade: false },
+  medium: { id: "medium", renderScale: 1, maxDpr: 1.25, shadows: 1024, particles: 0.7, viewDistance: 650, traffic: 28, bloom: true, blur: false, anisotropy: 4, clearCoat: false, ssao: false, ssr: false, msaa: 0, grade: false },
+  high: { id: "high", renderScale: 1, maxDpr: 1.75, shadows: 2048, particles: 1, viewDistance: 900, traffic: 38, bloom: true, blur: true, anisotropy: 8, clearCoat: true, ssao: false, ssr: false, msaa: 2, grade: true },
+  ultra: { id: "ultra", renderScale: 1, maxDpr: 2, shadows: 4096, particles: 1.25, viewDistance: 1150, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true, ssao: true, ssr: false, msaa: 2, grade: true },
+  extreme: { id: "extreme", renderScale: 1, maxDpr: 2.5, shadows: 4096, particles: 1.4, viewDistance: 1300, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true, ssao: true, ssr: true, msaa: 4, grade: true },
 };
 
 export const MAX_TRAFFIC_POOL = 44;

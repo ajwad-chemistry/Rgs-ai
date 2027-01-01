@@ -1763,3 +1763,34 @@ button:focus-visible {
   font-size: 11px;
   text-transform: uppercase;
 }
+
+/* Cinematic replay overlay chip */
+.replay-chip {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: rgba(9, 10, 16, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  animation: fade 0.25s;
+}
+.replay-chip button {
+  background: #ff2e55;
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.replay-chip button:hover {
+  filter: brightness(1.12);
+}

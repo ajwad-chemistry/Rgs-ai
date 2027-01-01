@@ -27,3 +27,18 @@ Notes:
   codebase is legally messy, so it is excluded by design.
 - The steering-wheel roundel is an original stylised homage drawn procedurally, not the BMW
   trademark asset.
+
+### zuujis-cc0 street pack (added 2027-01-02)
+
+| Model | File | License | Source |
+|---|---|---|---|
+| Bluehour GT | `models/cars/bluehour.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+| Broadside V8 | `models/cars/broadside.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+| Longnote Classic | `models/cars/longnote.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+| Quickstep RS | `models/cars/quickstep.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+| Skipjack Drift | `models/cars/skipjack.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+| Windshift LMP | `models/cars/windshift.glb` | CC0-1.0 | github.com/zuujis-cc0/free-game-assets-cars |
+
+Vendored locally (0.66-0.76 MB each, wheels `wheel_fl..rr`, PBR materials
+`paint/glass/trim/chrome/headlight/taillight/signal/tyre`). CC0-1.0 verified
+against the repository `LICENSE` (full Creative Commons legal code).

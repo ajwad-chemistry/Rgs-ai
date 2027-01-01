@@ -22,6 +22,9 @@ import { Node } from "@babylonjs/core/node";
 import { UPGRADE_META, MAX_LEVEL, clampLevel, computeStats, emptyLevels, resetRefund, sanitizeLevels, upgradeCost, type UpgradeId } from "./upgrades";
 import { GameAudio } from "./audio";
 import { MusicDeck, type MusicScene } from "./music";
+import { RaceRecorder, type ReplayFrame } from "./replay";
+import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
+import { SSRRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssrRenderingPipeline";
 import { Input } from "./input";
 import { World, pbr, unlit } from "./world";
 import { Weather } from "./weather";
@@ -67,7 +70,7 @@ export interface GameEvents {
   save(s: SaveData): void;
 }
 
-export type Screen = "menu" | "garage" | "playing" | "paused" | "result";
+export type Screen = "menu" | "garage" | "playing" | "paused" | "result" | "replay";
 
 const RIVAL_NAMES = ["Rook", "Sable", "Juno", "Vex", "Orion"];
 const WEATHER_CYCLE: WeatherId[] = ["monsoon", "day", "sunset", "night", "rain"];
@@ -126,6 +129,11 @@ export class Game {
   /** User soundtrack deck (streamed songs) — routed by setMusicScene. */
   readonly music = new MusicDeck();
   private musicScene: MusicScene = "off";
+  /** Cinematic replay recorder for the last race. */
+  readonly recorder = new RaceRecorder();
+  private replay: { t: number } | null = null;
+  private ssao: SSAO2RenderingPipeline | null = null;
+  private ssr: SSRRenderingPipeline | null = null;
   private boostWas = false;
   // asphalt-style flow hooks
   drafting = false;
@@ -442,11 +450,20 @@ export class Game {
     this.pipeline = null;
     this.blur?.dispose(this.rig.camera);
     this.blur = null;
+    if (this.ssao) {
+      this.ssao.dispose();
+      this.ssao = null;
+    }
+    if (this.ssr) {
+      this.ssr.dispose();
+      this.ssr = null;
+    }
     const img = this.scene.imageProcessingConfiguration;
     img.toneMappingEnabled = true;
-    img.toneMappingType = 1; // ACES
+    img.toneMappingType = 1; // ACES HDR-style filmic curve
     img.vignetteEnabled = true;
     img.vignetteWeight = 1.6;
+    img.contrast = q.grade ? 1.18 : 1;
     if (q.bloom) {
       const p = new DefaultRenderingPipeline("fx", false, this.scene, [this.rig.camera]);
       p.fxaaEnabled = true;
@@ -458,7 +475,27 @@ export class Game {
       p.chromaticAberrationEnabled = q.id === "high";
       p.chromaticAberration.aberrationAmount = 0;
       p.chromaticAberration.radialIntensity = 1;
+      if (q.msaa > 0) p.samples = q.msaa; // hardware MSAA on top of FXAA
       this.pipeline = p;
+    }
+    // ambient occlusion grounds the cars and buildings (WebGL2 only)
+    if (q.ssao && this.engine!.webGLVersion >= 2) {
+      const p = new SSAO2RenderingPipeline("ssao", this.scene, 0.75, [this.rig.camera]);
+      p.radius = 1.4;
+      p.totalStrength = 0.85;
+      p.samples = q.id === "extreme" ? 32 : 16;
+      p.maxZ = q.viewDistance;
+      this.ssao = p;
+    }
+    // screen-space reflections: wet asphalt & glossy paint mirror the world
+    if (q.ssr && this.engine!.webGLVersion >= 2) {
+      const p = new SSRRenderingPipeline("ssr", this.scene, [this.rig.camera]);
+      p.thickness = 0.4;
+      p.selfCollisionNumSkip = 2;
+      p.enableSmoothReflections = true;
+      p.strength = 0.55;
+      p.reflectivityThreshold = 0.06;
+      this.ssr = p;
     }
     if (q.blur) {
       Effect.ShadersStore.speedBlurFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform float amount;
@@ -635,6 +672,7 @@ export class Game {
   start(mode: ModeId, missionIndex = 0) {
     this.audio.unlock();
     this.music.unlock();
+    this.recorder.reset();
     this.clearSession();
     this.showWorld(true);
     this.makeCar();
@@ -722,6 +760,52 @@ export class Game {
     for (const m of this.car.glassMeshes) m.setEnabled(!inside);
   }
 
+  /** Enters the cinematic replay of the last race (result screen). */
+  startReplay(): boolean {
+    if (this.recorder.length < 45) return false;
+    this.screen = "replay";
+    this.replay = { t: 0 };
+    this.input.clear();
+    this.input.driving = false;
+    this.gate.setEnabled(false);
+    this.applyCameraVisibility();
+    return true;
+  }
+
+  /** Leaves the replay and returns to the result screen. */
+  endReplay() {
+    this.replay = null;
+    this.screen = "result";
+    this.applyCameraVisibility();
+  }
+
+  /** Drives the car from recorded samples with a slow cinematic orbit camera. */
+  private stepReplay(dt: number) {
+    if (!this.replay) return;
+    const f = this.recorder.sample(this.replay.t);
+    if (!f) return this.endReplay();
+    this.replay.t += dt * 0.9;
+    if (this.replay.t > this.recorder.duration) this.replay.t = 0;
+    const v = this.vehicle;
+    v.s = f.s;
+    v.d = f.d;
+    v.heading = f.h;
+    v.steer = f.st;
+    v.vf = f.sp;
+    v.roll = f.roll;
+    v.pitch = f.pitch;
+    v.heave = f.heave;
+    v.boosting = f.bo > 0.5;
+    this.syncCar(dt);
+    const c = this.car.root.position;
+    const a = this.time * 0.3;
+    const r = 10.5;
+    const cam = this.rig.camera;
+    cam.position.set(c.x + Math.sin(a) * r, c.y + 2.7 + Math.sin(this.time * 0.25) * 0.7, c.z + Math.cos(a) * r);
+    cam.setTarget(new Vector3(c.x, c.y + 0.55, c.z));
+    cam.fov = 0.95;
+  }
+
   resetCar() {
     if (this.screen !== "playing" || this.countdown > 0) return;
     const v = this.vehicle;
@@ -764,6 +848,7 @@ export class Game {
     const playing = this.screen === "playing";
 
     if (playing || this.screen === "result") this.drive(dt);
+    else if (this.screen === "replay") this.stepReplay(dt);
     else if (this.screen === "menu") {
       this.traffic.update(dt, v.s, [{ s: v.s, d: v.d, v: 0, len: 4.5 }], 1);
       this.pedestrians.update(dt, v.s);
@@ -875,6 +960,12 @@ export class Game {
     };
     if (counting) controls.brake = 0;
 
+    // brake / handbrake lamp glow — tail material brightens under braking
+    const braking = controls.brake > 0 || controls.drift;
+    const tail = this.car.tail;
+    if (braking) tail.emissiveColor.set(0.95, 0.14, 0.18);
+    else tail.emissiveColor.set(0.44, 0.02, 0.05);
+
     this.accumulator = Math.min(this.accumulator + dt, 0.1);
     let shifted = false;
     let wall = 0;
@@ -944,6 +1035,9 @@ export class Game {
       if (v.drifting && v.speed > 10) v.refill(dt * v.stats.nitroDrift);
       if (v.stuckTime > 4) this.resetCar();
       if (session.done) this.persist();
+      // capture the cinematic replay while the race is live
+      const rec: ReplayFrame = { s: v.s, d: v.d, h: v.heading, st: v.steer, sp: v.vf, bo: v.boosting ? 1 : 0, roll: v.roll, pitch: v.pitch, heave: v.heave };
+      this.recorder.record(dt, rec);
     }
     if (session.done && this.screen === "playing") {
       this.endTimer += dt;

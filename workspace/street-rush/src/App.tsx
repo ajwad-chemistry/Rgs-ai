@@ -8,7 +8,7 @@ import { TouchControls } from "./ui/Touch";
 import { Credits, Garage, ModesPanel, SettingsPanel } from "./ui/Panels";
 import { CosmosField } from "./ui/cosmos";
 
-type View = "splash" | "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
+type View = "splash" | "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result" | "replay";
 
 const TIPS = [
   "Nitro recharges from near misses, overtakes and drifting.",
@@ -95,7 +95,10 @@ export default function App() {
   const pause = () => {
     const g = gameRef.current;
     if (!g) return;
-    if (viewRef.current === "playing") {
+    if (viewRef.current === "replay") {
+      g.endReplay();
+      setView("result");
+    } else if (viewRef.current === "playing") {
       g.setPaused(true);
       setPauseSettings(false);
       setView("paused");
@@ -222,8 +225,21 @@ export default function App() {
     setView(v);
   };
 
-  const inGame = view === "playing" || view === "paused" || view === "result";
+  const inGame = view === "playing" || view === "paused" || view === "result" || view === "replay";
   const nextMission = save ? Math.min(save.career, MISSIONS.length - 1) : 0;
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        const so = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+        await so?.lock?.("landscape");
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      /* fullscreen or orientation lock unavailable — ignore */
+    }
+  };
 
   return (
     <div className="stage">
@@ -297,6 +313,9 @@ export default function App() {
               <button onClick={() => open("modes")}>Game Modes</button>
               <button onClick={() => open("settings")}>Settings</button>
               <button onClick={() => open("credits")}>Credits</button>
+              <button onClick={() => (click(), void toggleFullscreen())} aria-label="Fullscreen">
+                ⛶ Fullscreen
+              </button>
             </nav>
             {redeemOpen ? (
               <div className="redeem">
@@ -328,7 +347,7 @@ export default function App() {
       {view === "credits" && <Credits onBack={() => (click(), setView("menu"))} />}
       {view === "garage" && save && <Garage game={game} save={save} onBack={toMenu} />}
 
-      {inGame && hud && <HudView hud={hud} game={game} banner={banner} onPause={pause} touch={touch} />}
+      {inGame && hud && view !== "replay" && <HudView hud={hud} game={game} banner={banner} onPause={pause} touch={touch} />}
       {view === "playing" && touch && <TouchControls game={game} />}
 
       {view === "paused" && save && !pauseSettings && (
@@ -384,8 +403,31 @@ export default function App() {
             <button className={result.success && result.mode === "career" ? "" : "primary"} onClick={restart}>
               {result.success ? "Race again" : "Retry"}
             </button>
+            <button
+              onClick={() => {
+                click();
+                if (gameRef.current?.startReplay()) setView("replay");
+              }}
+            >
+              ▶ Cinematic replay
+            </button>
             <button onClick={toMenu}>Main menu</button>
           </div>
+        </div>
+      )}
+
+      {view === "replay" && (
+        <div className="replay-chip" data-testid="replay">
+          <span>REPLAY — CINEMATIC</span>
+          <button
+            onClick={() => {
+              click();
+              gameRef.current?.endReplay();
+              setView("result");
+            }}
+          >
+            EXIT
+          </button>
         </div>
       )}
 

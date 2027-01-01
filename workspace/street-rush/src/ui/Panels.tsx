@@ -283,7 +283,7 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
     <Sheet title="Settings" onBack={onBack}>
       <div className="settings">
         <label>Graphics <small>running: {game.quality.id}</small></label>
-        {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], onPick: (quality) => set({ quality }) })}
+        {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"], ["extreme", "Extreme"]], onPick: (quality) => set({ quality }) })}
         <label>Time &amp; weather <small>career missions use their own</small></label>
         {Seg({ value: s.weather, options: [["dynamic", "Dynamic"], ["monsoon", "Monsoon"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"], ["rain", "Rain"]], onPick: (weather) => set({ weather }) })}
         <label>Camera</label>
