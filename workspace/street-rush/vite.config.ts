@@ -10,6 +10,8 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // build stamp lets the app detect a stale cached index.html and self-refresh once
+  define: { __SR_BUILD__: JSON.stringify(`b${Date.now().toString(36)}`) },
   plugins: [
     react(),
     tailwindcss(),

@@ -229,7 +229,14 @@ export default function App() {
     <div className="stage">
       <canvas ref={canvas} id="game-canvas" />
 
-      {cosmosOn && save?.settings.bg === "cosmos" && <div ref={cosmosHost} className="cosmos" aria-hidden="true" />}
+      {cosmosOn && save?.settings.bg === "cosmos" && (
+        <div
+          ref={cosmosHost}
+          className="cosmos"
+          aria-hidden="true"
+          style={{ position: "absolute", inset: 0, zIndex: 1, pointerEvents: "none", overflow: "hidden" }}
+        />
+      )}
 
       {view === "splash" && (
         <div className="splash" data-testid="splash">

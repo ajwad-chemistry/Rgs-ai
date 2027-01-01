@@ -57,6 +57,10 @@ export class CosmosField {
   mount() {
     if (this.dead) return;
     this.host.classList.add("cosmos");
+    // inline sizing: the backdrop can never break layout even if stylesheets fail
+    this.cv.style.width = "100%";
+    this.cv.style.height = "100%";
+    this.cv.style.display = "block";
     this.host.appendChild(this.cv);
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -128,8 +132,9 @@ export class CosmosField {
 
   private resize() {
     const rect = this.host.getBoundingClientRect();
-    this.w = Math.max(1, Math.round(rect.width));
-    this.h = Math.max(1, Math.round(rect.height));
+    // fall back to the window if the host has no layout yet
+    this.w = Math.max(1, Math.round(rect.width || window.innerWidth || 1));
+    this.h = Math.max(1, Math.round(rect.height || window.innerHeight || 1));
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.cv.width = Math.round(this.w * this.dpr);
     this.cv.height = Math.round(this.h * this.dpr);
