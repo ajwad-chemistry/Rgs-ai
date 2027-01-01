@@ -10,7 +10,13 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), viteSingleFile()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // single-file output only for the offline play.html deliverable (SR_SINGLE=1);
+    // normal builds stay code-split so the heavy glTF loader loads on demand
+    ...(process.env.SR_SINGLE ? [viteSingleFile()] : []),
+  ],
   server: {
     // allow the sandbox preview host (subdomains of e2b.app) and any other dev host
     allowedHosts: true,

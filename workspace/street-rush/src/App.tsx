@@ -36,6 +36,28 @@ export default function App() {
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
   const [ignorePortrait, setIgnorePortrait] = useState(false);
   const [loadTip, setLoadTip] = useState(TIPS[0]);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [redeemMsg, setRedeemMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
+  const redeem = async () => {
+    if (!save || redeeming || !code.trim()) return;
+    setRedeeming(true);
+    setRedeemMsg(null);
+    const out = await gameRef.current!.redeemCode(code);
+    setRedeeming(false);
+    setRedeemMsg(out);
+    if (out.ok) {
+      setCode("");
+      window.setTimeout(() => setRedeemOpen(false), 1400);
+    }
+  };
+  useEffect(() => {
+    if (!gameRef.current) return;
+    gameRef.current.audio.setMusicScene(
+      view === "playing" ? "race" : view === "menu" || view === "garage" || view === "modes" || view === "settings" || view === "credits" || view === "paused" || view === "result" ? "menu" : "off",
+    );
+  }, [view]);
   useEffect(() => {
     if (view !== "splash") return;
     const advance = () => setView((v) => (v === "splash" ? "loading" : v));
@@ -256,6 +278,26 @@ export default function App() {
               <button onClick={() => open("settings")}>Settings</button>
               <button onClick={() => open("credits")}>Credits</button>
             </nav>
+            {redeemOpen ? (
+              <div className="redeem">
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => e.key === "Enter" && redeem()}
+                  placeholder="ENTER CODE"
+                  maxLength={24}
+                  aria-label="Redeem code"
+                />
+                <button className="primary" onClick={redeem} disabled={redeeming || !code.trim()}>
+                  {redeeming ? "…" : "GO"}
+                </button>
+              </div>
+            ) : (
+              <button className="redeem-toggle" onClick={() => (click(), setRedeemOpen(true))}>
+                ◈ REDEEM CODE
+              </button>
+            )}
+            {redeemMsg && <div className={"redeem-msg " + (redeemMsg.ok ? "ok" : "bad")}>{redeemMsg.text}</div>}
           </div>
           <div className="wallet">◈ {save.credits.toLocaleString()}</div>
         </div>

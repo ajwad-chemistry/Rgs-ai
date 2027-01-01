@@ -80,7 +80,7 @@ export class Input {
     } else {
       // progressive digital response: ramped turn-in (no jumps), quicker spring-back to centre
       const target = this.is("right") ? 1 : this.is("left") ? -1 : 0;
-      const rate = target === 0 || target !== Math.sign(this.keySteer) ? 7.5 : 4.2;
+      const rate = target === 0 || target !== Math.sign(this.keySteer) ? 5.6 : 2.8; // heavier: slower turn-in, firmer spring-back
       const d = rate * Math.min(1 / 30, Math.max(1 / 240, dt));
       this.keySteer += Math.min(d, Math.max(-d, target - this.keySteer));
       v = this.keySteer;

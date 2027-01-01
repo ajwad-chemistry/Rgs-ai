@@ -13,6 +13,13 @@ export class GameAudio {
   private windGain!: GainNode;
   private cityGain!: GainNode;
   private rainGain!: GainNode;
+  private musicGain!: GainNode;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private musicScene: "off" | "menu" | "race" = "off";
+  private musicVol = 0.45;
+  private musicTrack = 0;
+  private musicStep = 0;
+  private musicNext = 0;
   private volume = 0.7;
   private ambience = 0.5;
   private muted = false;
@@ -84,6 +91,10 @@ export class GameAudio {
     this.windGain = loop("lowpass", 700, 0.5, this.master).g;
     this.cityGain = loop("lowpass", 220, 0.4, this.amb).g;
     this.rainGain = loop("bandpass", 3200, 0.4, this.amb).g;
+    // soundtrack bus — procedurally sequenced original tracks, phone-friendly levels
+    this.musicGain = ctx.createGain();
+    this.musicGain.gain.value = 0;
+    this.musicGain.connect(this.master);
     this.applyVolume();
   }
 
@@ -193,7 +204,141 @@ export class GameAudio {
   }
 
   dispose() {
+    this.stopMusic();
     void this.ctx?.close();
     this.ctx = null;
+  }
+
+  // ── soundtrack: three original procedurally-sequenced tracks ──
+  static MUSIC_NAMES = ["BAZAAR NIGHTS", "NEON RING", "MONSOON DRIVE"];
+
+  setMusicVolume(v: number) {
+    this.musicVol = Math.min(1, Math.max(0, v));
+    this.applyMusicGain();
+  }
+
+  /** off = silence, menu = full mix, race = auto-ducked under the engine. */
+  setMusicScene(scene: "off" | "menu" | "race") {
+    if (scene === this.musicScene) return;
+    this.musicScene = scene;
+    if (scene === "off") {
+      this.stopMusic();
+      return;
+    }
+    if (!this.ctx || this.failed) return;
+    this.musicTrack = (this.musicTrack + 1) % 3;
+    this.musicStep = 0;
+    this.musicNext = this.ctx.currentTime + 0.08;
+    this.applyMusicGain();
+    if (!this.musicTimer) this.musicTimer = setInterval(() => this.musicSchedule(), 60);
+  }
+
+  private applyMusicGain() {
+    if (!this.ctx) return;
+    const scene = this.musicScene === "race" ? 0.42 : this.musicScene === "menu" ? 0.8 : 0;
+    this.musicGain.gain.setTargetAtTime(this.musicVol * scene, this.ctx.currentTime, 0.4);
+  }
+
+  private stopMusic() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.ctx) this.applyMusicGain();
+  }
+
+  private musicSchedule() {
+    const ctx = this.ctx;
+    if (!ctx || this.musicScene === "off") return;
+    const bpm = this.musicTrack === 0 ? 96 : this.musicTrack === 1 ? 126 : 80;
+    const stepDur = 60 / bpm / (this.musicTrack === 2 ? 2 : 4);
+    while (this.musicNext < ctx.currentTime + 0.4) {
+      this.musicPlay(this.musicTrack, this.musicStep % 32, Math.max(0.02, this.musicNext - ctx.currentTime));
+      this.musicStep++;
+      this.musicNext += stepDur;
+    }
+  }
+
+  /** One sequenced step: kick / hat / bass / lead per track pattern. */
+  private musicPlay(track: number, step: number, delay: number) {
+    const d = 60 / (track === 0 ? 96 : track === 1 ? 126 : 80) / (track === 2 ? 2 : 4);
+    if (track === 0) {
+      // BAZAAR NIGHTS — D minor, warm kick, tabla-flavoured ghost beats, pentatonic pluck
+      if (step % 16 === 0 || step % 16 === 8 || step === 6 || step === 22) this.mKick(delay, step % 16 === 8 ? 0.4 : 0.55);
+      if (step % 2 === 1) this.mHat(delay, step % 4 === 3 ? 0.07 : 0.035);
+      const bass: Record<number, number> = { 0: 73.42, 3: 73.42, 8: 87.31, 11: 87.31, 16: 65.41, 19: 65.41, 24: 58.27, 27: 58.27 };
+      if (bass[step] !== undefined) this.mNote(bass[step], d * 1.7, 0.26, "square", delay, 520);
+      const lead: Record<number, number> = { 4: 440, 12: 349.23, 20: 392, 26: 293.66, 28: 523.25 };
+      if (lead[step] !== undefined) this.mNote(lead[step], d * 1.4, 0.15, "triangle", delay, 1800);
+    } else if (track === 1) {
+      // NEON RING — four-on-floor synthwave with 16th arp
+      if (step % 4 === 0) this.mKick(delay, 0.5);
+      if (step % 4 === 2) this.mHat(delay, 0.055);
+      if (step % 2 === 0) this.mNote(55, d * 0.9, 0.2, "sawtooth", delay, 300);
+      const arp = [220, 261.63, 329.63, 440];
+      this.mNote(arp[step % 4], d * 0.8, 0.1, "square", delay, 2600);
+      if (step === 0) for (const f of [110, 164.81, 220]) this.mNote(f, d * 20, 0.04, "sawtooth", delay, 900);
+    } else {
+      // MONSOON DRIVE — 80 bpm pads and sub for the wet ring
+      if (step === 0 || step === 16) this.mKick(delay, 0.32);
+      if (step % 8 === 4) this.mHat(delay, 0.03);
+      if (step === 0) for (const f of [146.83, 174.61, 220]) this.mNote(f, d * 14, 0.05, "sawtooth", delay, 700);
+      if (step === 16) for (const f of [116.54, 146.83, 174.61]) this.mNote(f, d * 14, 0.05, "sawtooth", delay, 700);
+      if (step === 0 || step === 16) this.mNote(step === 0 ? 73.42 : 58.27, d * 6, 0.2, "sine", delay, 200);
+      const keys: Record<number, number> = { 6: 349.23, 14: 440, 22: 293.66, 30: 523.25 };
+      if (keys[step] !== undefined) this.mNote(keys[step], d * 2.4, 0.09, "sine", delay, 2000);
+    }
+  }
+
+  private mKick(delay: number, gain: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+    g.gain.setValueAtTime(gain * 0.6, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g).connect(this.musicGain);
+    o.start(t);
+    o.stop(t + 0.24);
+  }
+
+  private mHat(delay: number, gain: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = "highpass";
+    f.frequency.value = 6500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    src.connect(f).connect(g).connect(this.musicGain);
+    src.start(t, Math.random());
+    src.stop(t + 0.06);
+  }
+
+  private mNote(freq: number, dur: number, gain: number, type: OscillatorType, delay: number, cutoff: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    f.type = "lowpass";
+    f.frequency.value = cutoff;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(this.musicGain);
+    o.start(t);
+    o.stop(t + dur + 0.05);
   }
 }

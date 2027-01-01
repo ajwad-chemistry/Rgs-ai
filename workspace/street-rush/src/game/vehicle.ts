@@ -106,7 +106,7 @@ export class Vehicle {
     // nimbleness, and the usable lock shrinks with speed so high-speed steering stays controllable
     const centering = c.steer === 0 || Math.sign(c.steer) !== Math.sign(this.steer);
     const slowBoost = 1 + 0.55 * (1 - Math.min(1, Math.abs(vf) / 15));
-    const rate = (centering ? 9.5 : 3.8) * sensitivity * slowBoost;
+    const rate = (centering ? 7.2 : 2.4) * sensitivity * slowBoost; // heavy, deliberate feel
     this.steer += clamp(c.steer - this.steer, -rate * dt, rate * dt);
     const lock = 0.56 / (1 + Math.abs(vf) / 19);
 

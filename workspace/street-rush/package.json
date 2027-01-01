@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc && vite build",
+    "build:single": "vite build && node scripts/copy-play.js",
     "preview": "vite preview",
     "test": "tsc -p tsconfig.test.json && node --test \".testbuild/**/*.test.js\""
   },

@@ -4,7 +4,7 @@ import { isPersistent, type SaveData, type Settings } from "../game/save";
 import { fmtTime } from "../game/session";
 import { UPGRADE_IDS, UPGRADE_META, MAX_LEVEL, computeStats, emptyLevels, resetRefund, sanitizeLevels, statBars, upgradeCost, upgradeDelta, type UpgradeId } from "../game/upgrades";
 import { driverLevel } from "../game/economy";
-import { GLB_CARS } from "../game/gltfCars";
+import { GLB_CARS } from "../game/glbCatalog";
 import type { Game } from "../game/game";
 
 export function Sheet({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
@@ -296,6 +296,8 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
         {Seg({ value: s.reduceMotion ? 1 : 0, options: [[0, "Off"], [1, "On"]], onPick: (v) => set({ reduceMotion: v === 1 }) })}
         <label>Master volume</label>
         <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => set({ volume: +e.target.value })} />
+        <label>Music <small>original in-game soundtrack</small></label>
+        <input type="range" min={0} max={1} step={0.05} value={s.music ?? 0.45} onChange={(e) => set({ music: +e.target.value })} />
         <label>Ambience</label>
         <input type="range" min={0} max={1} step={0.05} value={s.ambience} onChange={(e) => set({ ambience: +e.target.value })} />
         <label>Sound</label>

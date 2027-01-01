@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { GLB_CARS, glbById, matchWheels, pruneIndices } from "../gltfCars";
+import { GLB_CARS, glbById, matchWheels, pruneIndices } from "../glbCatalog";
 import { freshSave, loadSave, writeSave } from "../save";
 
 // node --test runs from the project root (package.json script)

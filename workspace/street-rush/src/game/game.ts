@@ -16,7 +16,8 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { CARS, QUALITY, detectQuality, type ModeId, type Quality, type QualityId, type WeatherId, MAX_TRAFFIC_POOL } from "./config";
 import { pushTx, loadSave, writeSave, freshSave, type SaveData, type Settings } from "./save";
-import { glbById, loadGlbCar, type LoadedGlb } from "./gltfCars";
+import { glbById, type LoadedGlb } from "./glbCatalog";
+import { REDEEM_URL, CODE_RE, parseRedeem } from "./redeem";
 import { Node } from "@babylonjs/core/node";
 import { UPGRADE_META, MAX_LEVEL, clampLevel, computeStats, emptyLevels, resetRefund, sanitizeLevels, upgradeCost, type UpgradeId } from "./upgrades";
 import { GameAudio } from "./audio";
@@ -140,6 +141,7 @@ export class Game {
     const q = this.save.settings.quality;
     this.quality = QUALITY[q === "auto" ? detectQuality() : q];
     this.reduceMotion = !!this.save.settings.reduceMotion;
+    this.audio.setMusicVolume(this.save.settings.music);
   }
 
   async init(progress: (p: number, label: string) => void) {
@@ -320,6 +322,8 @@ export class Game {
     }
     this.glbStatus = "loading";
     try {
+      // heavy loader is fetched on first model use, keeping the main bundle small
+      const { loadGlbCar } = await import("./gltfCars");
       const loaded = await loadGlbCar(this.scene, entry);
       if (gen !== this.carGen || this.disposed) {
         loaded.dispose();
@@ -351,6 +355,48 @@ export class Game {
         this.glbStatuses[id] = "failed";
         this.events.banner({ text: `${entry.name}: model unavailable — procedural body in use`, tone: "info" });
       }
+    }
+  }
+
+  /** Stable anonymous device identity for code redemptions (no login, one code per device). */
+  private identity(): string {
+    const k = "street-rush-identity";
+    let v = "";
+    try {
+      v = localStorage.getItem(k) ?? "";
+      if (!v) {
+        v = "sr-" + (crypto.randomUUID?.().replace(/-/g, "") ?? Math.random().toString(36).slice(2)).slice(0, 24);
+        localStorage.setItem(k, v);
+      }
+    } catch {
+      v = "sr-fallback";
+    }
+    return v;
+  }
+
+  /** Redeems a creator code against the server-validated backend; amounts come only from the server. */
+  async redeemCode(raw: string): Promise<{ ok: boolean; text: string }> {
+    const code = raw.trim().slice(0, 24);
+    if (!CODE_RE.test(code)) return { ok: false, text: "Code format is wrong (3–24 letters/numbers)." };
+    try {
+      const res = await fetch(REDEEM_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, identity: this.identity() }),
+      });
+      const body = await res.json().catch(() => null);
+      const out = parseRedeem(res.status, body);
+      if (out.ok) {
+        this.save.credits += out.credits;
+        pushTx(this.save, `Code ${code} redeemed`, out.credits);
+        this.persist();
+        this.events.banner({ text: `CODE REDEEMED  +◈ ${out.credits.toLocaleString()}`, tone: "good" });
+        this.audio.chime();
+      } else this.audio.fail();
+      return out;
+    } catch {
+      this.audio.fail();
+      return { ok: false, text: "Network error — check your connection and try again." };
     }
   }
 
@@ -422,6 +468,7 @@ export class Game {
     const prevQ = this.save.settings.quality;
     this.input.deadzone = s.deadzone ?? 0.02;
     this.reduceMotion = !!s.reduceMotion;
+    this.audio.setMusicVolume(s.music ?? 0.45);
     this.save.settings = { ...s };
     this.audio.setVolume(s.volume, s.ambience, s.muted);
     const want = s.quality === "auto" ? detectQuality() : s.quality;
