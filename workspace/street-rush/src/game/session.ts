@@ -115,6 +115,22 @@ export class Session {
     if (this.mode === "endless") this.health -= Math.min(45, strength * 2.2);
   }
 
+  /** Crest-launch airtime: rewarded only for genuinely airborne moments (>= 0.25 s estimated). */
+  airtime(seconds: number) {
+    if (seconds < 0.25) return;
+    const r = this.award("airtime", seconds);
+    this.score += Math.round(seconds * 120);
+    this.banner({ text: `AIRTIME ${seconds.toFixed(1)}s  ◈${r.credits}`, tone: "good" });
+    this.sound("whoosh");
+  }
+
+  /** Nitro shunt into the back of traffic: arcade takedown feedback. */
+  takedown() {
+    const r = this.award("shunt");
+    this.score += 250;
+    this.banner({ text: `TAKEDOWN!  ◈${r.credits}`, tone: "good" });
+  }
+
   private credit(amount: number, label?: string) {
     const gain = Math.max(0, Math.round(amount));
     this.save.credits = Math.max(0, this.save.credits + gain);
@@ -131,7 +147,7 @@ export class Session {
     }
   }
 
-  private award(kind: "nearMiss" | "overtake" | "drift" | "checkpoint" | "race", value = 0) {
+  private award(kind: "nearMiss" | "overtake" | "drift" | "checkpoint" | "race" | "airtime" | "shunt", value = 0) {
     const r = reward(kind, value);
     const labels = {
       nearMiss: value > 1 ? `Near miss ×${Math.round(value)}` : "Near miss",
@@ -139,6 +155,8 @@ export class Session {
       drift: "Drift banked",
       checkpoint: "Checkpoint",
       race: this.mission ? `Mission · ${this.mission.name}` : "Race payout",
+      airtime: "Airtime",
+      shunt: "Takedown",
     } as const;
     this.credit(r.credits, labels[kind]);
     this.addXp(r.xp);

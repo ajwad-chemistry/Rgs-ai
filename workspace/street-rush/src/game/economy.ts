@@ -2,7 +2,7 @@
 export const XP_BASE = 500;
 export const XP_EXP = 1.35;
 
-export type RewardEvent = "nearMiss" | "overtake" | "drift" | "checkpoint" | "race";
+export type RewardEvent = "nearMiss" | "overtake" | "drift" | "checkpoint" | "race" | "airtime" | "shunt";
 
 export interface Reward {
   credits: number;
@@ -40,5 +40,10 @@ export function reward(kind: RewardEvent, value = 0): Reward {
       return { credits: 25, xp: 25 };
     case "race":
       return { credits: Math.round(v), xp: Math.round(v) };
+    case "airtime":
+      // value = airborne seconds from a crest launch
+      return { credits: Math.round(10 + 22 * v), xp: Math.round(8 + 18 * v) };
+    case "shunt":
+      return { credits: 15, xp: 12 };
   }
 }

@@ -7,7 +7,7 @@ import { HudView } from "./ui/Hud";
 import { TouchControls } from "./ui/Touch";
 import { Credits, Garage, ModesPanel, SettingsPanel } from "./ui/Panels";
 
-type View = "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
+type View = "splash" | "loading" | "error" | "menu" | "modes" | "garage" | "settings" | "credits" | "playing" | "paused" | "result";
 
 const TIPS = [
   "Nitro recharges from near misses, overtakes and drifting.",
@@ -23,7 +23,7 @@ const TIPS = [
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
-  const [view, setView] = useState<View>("loading");
+  const [view, setView] = useState<View>("splash");
   const viewRef = useRef<View>("loading");
   const [load, setLoad] = useState({ p: 0, label: "Booting" });
   const [error, setError] = useState("");
@@ -36,6 +36,21 @@ export default function App() {
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
   const [ignorePortrait, setIgnorePortrait] = useState(false);
   const [loadTip, setLoadTip] = useState(TIPS[0]);
+  useEffect(() => {
+    if (view !== "splash") return;
+    const advance = () => setView((v) => (v === "splash" ? "loading" : v));
+    const t = window.setTimeout(advance, 1700);
+    window.addEventListener("pointerdown", advance, { once: true });
+    window.addEventListener("keydown", advance, { once: true });
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("pointerdown", advance);
+      window.removeEventListener("keydown", advance);
+    };
+  }, [view]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("reduce-motion", !!save?.settings.reduceMotion);
+  }, [save?.settings.reduceMotion]);
   useEffect(() => {
     if (view !== "loading") return;
     let i = 0;
@@ -126,6 +141,13 @@ export default function App() {
 
   const game = gameRef.current!;
   const click = () => game.audio.ui();
+  // podium headline for career races: "Position" row → 1ST/2ND/3RD medal
+  const podium = (() => {
+    if (!result?.success || result.mode !== "career") return "";
+    const row = result.rows.find(([k]) => k === "Position");
+    const n = row ? parseInt(row[1], 10) : 0;
+    return ["1ST", "2ND", "3RD"][n - 1] ?? (n > 3 ? `${n}TH` : "");
+  })();
 
   const goFullscreen = () => {
     if (!touch) return;
@@ -174,6 +196,17 @@ export default function App() {
     <div className="stage">
       <canvas ref={canvas} id="game-canvas" />
 
+      {view === "splash" && (
+        <div className="splash" data-testid="splash">
+          <h1 className="logo">
+            STREET<span>RUSH</span>
+          </h1>
+          <p className="tagline">OWN THE ROAD. RULE THE RACE.</p>
+          <p className="tagline-ur">اپنی سڑک، اپنی ریس</p>
+          <i className="sweep" />
+          <b className="skip">TAP TO CONTINUE</b>
+        </div>
+      )}
       {view === "loading" && (
         <div className="loading">
           <h1 className="logo">
@@ -254,7 +287,20 @@ export default function App() {
       {view === "result" && result && (
         <div className="overlay">
           <div className={"dialog result " + (result.success ? "win" : "lose")}>
+            {result.success && <div className="finishflash">FINISH!</div>}
+            {result.success && (
+              <div className="confetti" aria-hidden>
+                {Array.from({ length: 14 }, (_, i) => (
+                  <i key={i} style={{ left: `${5 + i * 6.7}%`, animationDelay: `${(i % 7) * 0.14}s` }} />
+                ))}
+              </div>
+            )}
             <h2>{result.title}</h2>
+            {podium && (
+              <div className={"podium" + (podium === "1ST" ? " first" : "")} data-testid="podium">
+                {podium}
+              </div>
+            )}
             {result.record && <div className="record">★ NEW RECORD</div>}
             <dl>
               {result.rows.map(([k, v]) => (

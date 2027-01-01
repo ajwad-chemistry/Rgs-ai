@@ -34,7 +34,7 @@ export type ModeId = "career" | "endless" | "timetrial" | "traffic" | "drift";
 export type WeatherId = "day" | "sunset" | "night" | "rain" | "monsoon";
 
 export const MODES: { id: ModeId; name: string; blurb: string }[] = [
-  { id: "career", name: "Career", blurb: "Eight missions. Earn credits, unlock cars." },
+  { id: "career", name: "Career", blurb: "Twelve missions across the 18 km grand tour. Earn credits, unlock cars." },
   { id: "endless", name: "Endless Highway", blurb: "Traffic thickens the further you go." },
   { id: "timetrial", name: "Time Trial", blurb: "One full lap, checkpoint to checkpoint." },
   { id: "traffic", name: "Traffic Challenge", blurb: "Near misses pay. Three crashes ends it." },

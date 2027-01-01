@@ -253,6 +253,8 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
         {Seg({ value: s.sensitivity, options: [[0.7, "Relaxed"], [1, "Normal"], [1.45, "Sharp"]], onPick: (sensitivity) => set({ sensitivity }) })}
         <label>Steering deadzone <small>prevents accidental steering</small></label>
         {Seg({ value: s.deadzone, options: [[0, "None"], [0.02, "Low"], [0.05, "Medium"], [0.1, "High"]], onPick: (deadzone) => set({ deadzone }) })}
+        <label>Reduce motion <small>calmer shake, streaks &amp; menu animation</small></label>
+        {Seg({ value: s.reduceMotion ? 1 : 0, options: [[0, "Off"], [1, "On"]], onPick: (v) => set({ reduceMotion: v === 1 }) })}
         <label>Master volume</label>
         <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => set({ volume: +e.target.value })} />
         <label>Ambience</label>

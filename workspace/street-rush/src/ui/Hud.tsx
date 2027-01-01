@@ -14,10 +14,16 @@ export function HudView({ hud, game, banner, onPause, touch }: { hud: Hud; game:
   const mode = game.session?.mode;
   const scored = mode !== "timetrial" && !(game.session?.mission && game.session.mission.type !== "drift");
   const low = hud.timeLeft !== null && hud.timeLeft < 10;
+  // high-speed wind streaks: fade in past ~72% of the car's top speed
+  const ratio = game.vehicle ? hud.speed / (game.vehicle.stats.topSpeed * 3.6) : 0;
+  const wind = Math.max(0, Math.min(0.5, ((ratio - 0.72) / 0.28) * 0.5));
+  const nitroState = hud.boosting ? " on" : hud.nitro >= 0.99 ? " full" : hud.nitro < 0.18 ? " low" : "";
 
   return (
     <div className="hud" data-testid="hud">
       {hud.boosting && <div className="speedlines" />}
+      {wind > 0.02 && <div className="windlines" style={{ opacity: wind }} />}
+      {hud.drafting && <div className="slipcue">SLIPSTREAM · NITRO +</div>}
 
       <div className="hud-tl">
         {hud.racers > 1 && (
@@ -76,7 +82,7 @@ export function HudView({ hud, game, banner, onPause, touch }: { hud: Hud; game:
           <span>KM/H</span>
         </div>
         <div className="gear">{hud.gear}</div>
-        <div className={"nitro" + (hud.boosting ? " on" : "")}>
+        <div className={"nitro" + nitroState}>
           <span>NITRO</span>
           <div>
             <i style={{ width: `${hud.nitro * 100}%` }} />
@@ -87,6 +93,12 @@ export function HudView({ hud, game, banner, onPause, touch }: { hud: Hud; game:
       {banner && (
         <div key={banner.id} className={"banner " + banner.tone}>
           {banner.text}
+        </div>
+      )}
+      {hud.countdown && game.session?.mission && (
+        <div className="staging" key={game.session.mission.name}>
+          <b>{game.session.mission.name}</b>
+          <span>{game.session.mission.brief}</span>
         </div>
       )}
       {hud.countdown && (

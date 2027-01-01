@@ -48,6 +48,7 @@ export interface Hud {
   progress: number;
   countdown: string;
   wrongWay: boolean;
+  drafting: boolean;
   camera: string;
   weather: WeatherId;
   fps: number;
@@ -118,10 +119,19 @@ export class Game {
   private minimap: HTMLCanvasElement | null = null;
   private disposed = false;
   private boostWas = false;
+  // asphalt-style flow hooks
+  drafting = false;
+  private draftT = 0;
+  private draftCue = 0;
+  private airArm = false;
+  private airT = 0;
+  private prevSlope = 0;
+  reduceMotion = false;
 
   constructor(private canvas: HTMLCanvasElement, private events: GameEvents) {
     const q = this.save.settings.quality;
     this.quality = QUALITY[q === "auto" ? detectQuality() : q];
+    this.reduceMotion = !!this.save.settings.reduceMotion;
   }
 
   async init(progress: (p: number, label: string) => void) {
@@ -330,6 +340,7 @@ export class Game {
   applySettings(s: Settings) {
     const prevQ = this.save.settings.quality;
     this.input.deadzone = s.deadzone ?? 0.02;
+    this.reduceMotion = !!s.reduceMotion;
     this.save.settings = { ...s };
     this.audio.setVolume(s.volume, s.ambience, s.muted);
     const want = s.quality === "auto" ? detectQuality() : s.quality;
@@ -755,7 +766,25 @@ export class Game {
       for (const r of this.rivals) r.model.tail.emissiveColor.set(0.4, 0.02, 0.02);
     }
 
-    this.passes();
+    this.passes(dt);
+
+    // crest-launch airtime: a sharp slope drop at speed leaves the car briefly weightless
+    const ty = track.at(v.s).y;
+    if (!counting && !over && v.y - ty > 0.14 && v.vf > 18) {
+      if (!this.airArm) {
+        this.airArm = true;
+        // ballistic estimate from the launch slope (only genuinely sharp crests qualify)
+        this.airT = Math.max(0, (2 * v.vf * Math.max(0, this.prevSlope)) / 9.81);
+      }
+    } else if (this.airArm) {
+      this.airArm = false;
+      if (this.airT >= 0.25) {
+        this.session?.airtime(Math.min(1.2, this.airT));
+        if (!this.reduceMotion) this.rig.shake = Math.min(1.2, this.rig.shake + Math.min(0.7, this.airT));
+      }
+      this.airT = 0;
+    }
+    this.prevSlope = track.at(v.s).slope;
 
     if (!counting && !over) {
       session.update(dt, advance, v.speed, v.drifting, v.driftAngle);
@@ -786,7 +815,7 @@ export class Game {
   private impact(strength: number) {
     const stats = this.vehicle.stats;
     const effective = Math.max(0, strength - stats.crashThreshold) * (1 - stats.armor);
-    this.rig.shake = Math.min(1.6, this.rig.shake + effective * 0.09);
+    if (!this.reduceMotion) this.rig.shake = Math.min(1.6, this.rig.shake + effective * 0.09);
     this.audio.crash(effective);
     this.session?.crash(effective);
     navigator.vibrate?.(Math.min(120, effective * 8));
@@ -840,6 +869,13 @@ export class Game {
           this.hitCooldown.set(key, 0.8);
           this.impact(-vn);
           this.effects.spark(new Vector3(v.x - c.nx, v.y + 0.6, v.z - c.nz), -vn);
+          // nitro shunt into the back of a vehicle: arcade takedown
+          const fwdDot = c.nx * Math.sin(v.heading) + c.nz * Math.cos(v.heading);
+          if (-vn > 13 && v.boosting && fwdDot < -0.45) {
+            this.session?.takedown();
+            v.refill(this.vehicle.stats.nitro * 0.3);
+            if (!this.reduceMotion) this.rig.shake = Math.min(1.8, this.rig.shake + 0.5);
+          }
         }
       }
       return { dvx, dvz, push: c.depth * (1 - share) };
@@ -877,11 +913,12 @@ export class Game {
     }
   }
 
-  /** Detect overtakes and near misses as vehicles slip past. */
-  private passes() {
+  /** Detect overtakes, near misses and slipstream as vehicles slip past. */
+  private passes(dt: number) {
     const v = this.vehicle;
     const track = this.world.track;
     const forward = v.vf > 8 && Math.cos(v.heading - track.at(v.s).heading) > 0.5;
+    this.drafting = false;
     for (const n of this.traffic.npcs as Npc[]) {
       if (!n.active) continue;
       const rel = track.delta(v.s, n.s);
@@ -898,7 +935,20 @@ export class Game {
         n.passed = false;
         n.near = 99;
       }
+      // slipstream: tuck in right behind a vehicle to siphon nitro charge
+      if (!this.drafting && n.dir > 0 && rel > 3 && rel < 16 && Math.abs(n.d - v.d) < 2.9 && v.vf > 20 && v.vf - n.v > 4) {
+        this.drafting = true;
+      }
     }
+    if (this.drafting) {
+      v.refill(dt * 2.6);
+      this.draftT += dt;
+      if (this.draftT > 1.4 && this.draftCue <= 0) {
+        this.draftCue = 5;
+        this.session?.banner({ text: "SLIPSTREAM — NITRO CHARGING", tone: "info" });
+      }
+    } else this.draftT = Math.max(0, this.draftT - dt * 2);
+    this.draftCue -= dt;
   }
 
   private syncCar(dt: number) {
@@ -982,6 +1032,7 @@ export class Game {
       progress: Math.max(0, Math.min(1, s.progress)),
       countdown: this.countdown > 0.2 ? String(Math.ceil(this.countdown - 0.2)) : this.countdown > -0.6 ? "GO" : "",
       wrongWay: v.speed > 5 && v.vf > 0 && Math.cos(v.heading - track.at(v.s).heading) < -0.3,
+      drafting: this.drafting,
       camera: CAMERA_NAMES[this.rig.mode],
       weather: this.weather.target === "studio" ? "day" : this.weather.target,
       fps: Math.round(this.fps),

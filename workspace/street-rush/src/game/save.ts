@@ -12,6 +12,7 @@ export interface Settings {
   camera: number;
   sensitivity: number;
   deadzone: number; // analog steering deadzone 0..0.2
+  reduceMotion: boolean; // accessibility: no shake / streaks / decorative animation
 }
 
 export interface Transaction {
@@ -55,7 +56,7 @@ const defaults = (): SaveData => ({
   career: 0,
   best: { endless: 0, endlessDistance: 0, traffic: 0, drift: 0, timetrial: 0 },
   splits: [],
-  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02 },
+  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02, reduceMotion: false },
   tx: [],
 });
 
@@ -95,6 +96,7 @@ export function loadSave(): SaveData {
         camera: Math.floor(clamp(p.settings?.camera, 0, 3, d.settings.camera)),
         sensitivity: clamp(p.settings?.sensitivity, 0.5, 2, d.settings.sensitivity),
         deadzone: clamp(p.settings?.deadzone, 0, 0.2, d.settings.deadzone),
+        reduceMotion: !!p.settings?.reduceMotion,
       },
       tx: Array.isArray(p.tx)
         ? p.tx
