@@ -71,7 +71,7 @@ export const MISSIONS: Mission[] = [
   { name: "Championship Final", type: "race", brief: "The full-map showdown: 5 rivals, 12 km. Win it all.", target: 12000, time: 0, rivals: 5, skill: 0.92, density: 0.65, reward: 10000, weather: "monsoon" },
 ];
 
-export type QualityId = "low" | "medium" | "high" | "ultra" | "extreme";
+export type QualityId = "ultra";
 
 export interface Quality {
   id: QualityId;
@@ -86,37 +86,15 @@ export interface Quality {
   anisotropy: number;
   clearCoat: boolean;
   ssao: boolean; // SSAO2 ambient occlusion (WebGL2 only)
-  ssr: boolean; // screen-space reflections (WebGL2, top tier only)
+  ssr: boolean; // screen-space reflections (WebGL2)
   msaa: number; // MSAA sample count for the post pipeline (0 = off)
   grade: boolean; // cinematic colour grade (contrast/exposure)
 }
 
+/** One maximum tier by design: the game always renders at Ultra. Frame-rate
+ *  safety is handled invisibly (adaptive render scale + 30 fps floor). */
 export const QUALITY: Record<QualityId, Quality> = {
-  low: { id: "low", renderScale: 0.75, maxDpr: 1, shadows: 0, particles: 0.35, viewDistance: 420, traffic: 18, bloom: false, blur: false, anisotropy: 1, clearCoat: false, ssao: false, ssr: false, msaa: 0, grade: false },
-  medium: { id: "medium", renderScale: 1, maxDpr: 1.25, shadows: 1024, particles: 0.7, viewDistance: 650, traffic: 28, bloom: true, blur: false, anisotropy: 4, clearCoat: false, ssao: false, ssr: false, msaa: 0, grade: false },
-  high: { id: "high", renderScale: 1, maxDpr: 1.75, shadows: 2048, particles: 1, viewDistance: 900, traffic: 38, bloom: true, blur: true, anisotropy: 8, clearCoat: true, ssao: false, ssr: false, msaa: 2, grade: true },
-  ultra: { id: "ultra", renderScale: 1, maxDpr: 2, shadows: 4096, particles: 1.25, viewDistance: 1150, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true, ssao: true, ssr: false, msaa: 2, grade: true },
-  extreme: { id: "extreme", renderScale: 1, maxDpr: 2.5, shadows: 4096, particles: 1.4, viewDistance: 1300, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true, ssao: true, ssr: true, msaa: 4, grade: true },
+  ultra: { id: "ultra", renderScale: 1, maxDpr: 2.5, shadows: 4096, particles: 1.4, viewDistance: 1300, traffic: 44, bloom: true, blur: true, anisotropy: 16, clearCoat: true, ssao: true, ssr: true, msaa: 4, grade: true },
 };
 
 export const MAX_TRAFFIC_POOL = 44;
-
-export function detectQuality(): QualityId {
-  try {
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    const cores = nav.hardwareConcurrency || 4;
-    const mem = nav.deviceMemory || 4;
-    const mobile = /Android|iPhone|iPad|Mobile/i.test(nav.userAgent) || (nav.maxTouchPoints > 1 && window.innerWidth < 1100);
-    const gl = document.createElement("canvas").getContext("webgl2");
-    const info = gl?.getExtension("WEBGL_debug_renderer_info");
-    const renderer = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    if (/swiftshader|llvmpipe|software/i.test(renderer)) return "low";
-    if (cores <= 4 && mem <= 4) return "low";
-    if (mobile) return cores >= 8 && mem >= 6 ? "medium" : "low";
-    if (/Intel.*(HD|UHD) Graphics/i.test(renderer)) return "medium";
-    return cores >= 8 ? "high" : "medium";
-  } catch {
-    return "medium";
-  }
-}

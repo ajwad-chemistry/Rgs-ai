@@ -2,38 +2,20 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { QUALITY, type QualityId } from "../config";
+import { QUALITY } from "../config";
 import { loadSave } from "../save";
 import { GLB_CARS } from "../glbCatalog";
 import { RaceRecorder } from "../replay";
 
 const root = process.cwd();
 
-describe("graphics presets — Low..Extreme", () => {
-  const ids: QualityId[] = ["low", "medium", "high", "ultra", "extreme"];
-  it("ships five tiers with escalating pipeline features", () => {
-    for (const id of ids) {
-      const q = QUALITY[id];
-      assert.equal(q.id, id);
-      assert.ok(q.viewDistance > 0 && q.shadows >= 0);
-    }
-    assert.ok(QUALITY.low.shadows === 0 && !QUALITY.low.ssao && !QUALITY.low.ssr && QUALITY.low.msaa === 0);
-    assert.ok(QUALITY.medium.bloom && QUALITY.medium.msaa === 0);
-    assert.ok(QUALITY.high.grade && QUALITY.high.msaa >= 2);
-    assert.ok(QUALITY.ultra.ssao && !QUALITY.ultra.ssr);
-    assert.ok(QUALITY.extreme.ssao && QUALITY.extreme.ssr && QUALITY.extreme.msaa >= 4 && QUALITY.extreme.viewDistance > QUALITY.ultra.viewDistance);
-  });
-
-  it("monotone view distance and shadow budgets", () => {
-    const vd = ids.map((i) => QUALITY[i].viewDistance);
-    for (let k = 1; k < vd.length; k++) assert.ok(vd[k] > vd[k - 1], "view distance must grow per tier");
-    const sh = ids.map((i) => QUALITY[i].shadows);
-    assert.ok(sh[sh.length - 1] === 4096);
-  });
-
-  it("save sanitize accepts the extreme preset", () => {
-    const d = loadSave();
-    assert.ok(["auto", "low", "medium", "high", "ultra", "extreme"].includes(String(d.settings.quality)));
+describe("graphics — single maximum tier", () => {
+  it("runs Ultra only: maxed pipeline features", () => {
+    assert.deepEqual(Object.keys(QUALITY), ["ultra"]);
+    const q = QUALITY.ultra;
+    assert.equal(q.id, "ultra");
+    assert.ok(q.ssao && q.ssr && q.grade && q.bloom && q.blur && q.clearCoat);
+    assert.ok(q.msaa >= 4 && q.shadows === 4096 && q.viewDistance === 1300 && q.maxDpr >= 2.5);
   });
 
   it("pipeline wiring references SSAO2 + SSR + MSAA", () => {

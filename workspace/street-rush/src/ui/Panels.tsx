@@ -270,6 +270,8 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
   const s = save.settings;
   const set = (patch: Partial<Settings>) => game.applySettings({ ...s, ...patch });
   const [confirm, setConfirm] = useState(false);
+  const [songs, setSongs] = useState(() => game.music.listTracks());
+  const refreshSongs = () => setSongs(game.music.listTracks());
   const Seg = <T extends string | number>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) => (
     <div className="seg">
       {options.map(([v, l]) => (
@@ -282,8 +284,12 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
   return (
     <Sheet title="Settings" onBack={onBack}>
       <div className="settings">
-        <label>Graphics <small>running: {game.quality.id}</small></label>
-        {Seg({ value: s.quality, options: [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"], ["extreme", "Extreme"]], onPick: (quality) => set({ quality }) })}
+        <label>Graphics <small>Ultra — maximum detail on every device</small></label>
+        <div className="seg">
+          <button className="on" disabled>
+            ULTRA · MAX
+          </button>
+        </div>
         <label>Time &amp; weather <small>career missions use their own</small></label>
         {Seg({ value: s.weather, options: [["dynamic", "Dynamic"], ["monsoon", "Monsoon"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"], ["rain", "Rain"]], onPick: (weather) => set({ weather }) })}
         <label>Camera</label>
@@ -303,6 +309,38 @@ export function SettingsPanel({ game, save, onBack }: { game: Game; save: SaveDa
         <label>Music source <small>{s.musicSrc === "dropbox" ? "your streamed songs" : "procedural synth"}</small></label>
         {Seg({ value: s.musicSrc, options: [["dropbox", "My songs"], ["synth", "Synth"]], onPick: (musicSrc) => set({ musicSrc }) })}
         <small className="nowplaying">NOW PLAYING — {s.musicSrc === "dropbox" ? game.music.title : "SYNTH TRACKS"}</small>
+        {s.musicSrc === "dropbox" && (
+          <div className="songlist">
+            {songs.map((t) =>
+              t.excluded ? null : (
+                <div key={t.id} className={"songrow" + (t.current ? " current" : "")}>
+                  <button
+                    className="songname"
+                    onClick={() => {
+                      game.audio.ui();
+                      if (s.musicSrc !== "dropbox") set({ musicSrc: "dropbox" });
+                      game.music.selectTrack(t.id);
+                      refreshSongs();
+                    }}
+                  >
+                    {t.current ? "▶ " : ""}
+                    {t.title}
+                  </button>
+                  <button
+                    className="songtrash"
+                    aria-label={`Remove ${t.title}`}
+                    onClick={() => {
+                      game.music.excludeTrack(t.id);
+                      refreshSongs();
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ),
+            )}
+          </div>
+        )}
         <label>Ambience</label>
         <input type="range" min={0} max={1} step={0.05} value={s.ambience} onChange={(e) => set({ ambience: +e.target.value })} />
         <label>Sound</label>

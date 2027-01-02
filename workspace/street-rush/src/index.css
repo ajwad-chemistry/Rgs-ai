@@ -1794,3 +1794,58 @@ button:focus-visible {
 .replay-chip button:hover {
   filter: brightness(1.12);
 }
+
+/* Song picker — user-selected playlist with per-track remove */
+.songlist {
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(10, 12, 20, 0.55);
+}
+.songrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.songrow:last-child {
+  border-bottom: 0;
+}
+.songname {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: #cfd6e4;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.songname:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
+}
+.songrow.current .songname {
+  color: #29e6ff;
+  font-weight: 800;
+}
+.songtrash {
+  background: none;
+  border: 0;
+  color: #ff8fa1;
+  font-weight: 800;
+  padding: 8px 12px;
+  cursor: pointer;
+  opacity: 0.72;
+}
+.songtrash:hover {
+  opacity: 1;
+  background: rgba(255, 46, 85, 0.12);
+}
+.seg button:disabled {
+  opacity: 0.85;
+  cursor: default;
+}

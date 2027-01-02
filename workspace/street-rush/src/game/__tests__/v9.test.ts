@@ -1,7 +1,7 @@
 /** Unit tests for the V9 grand-tour build: roster, missions, quality tiers, steering input, economy scale. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CARS, MISSIONS, QUALITY, detectQuality } from "../config";
+import { CARS, MISSIONS, QUALITY } from "../config";
 import { Input } from "../input";
 import { computeStats, upgradeCost } from "../upgrades";
 
@@ -49,12 +49,11 @@ test("missions: twelve-tier career with escalating rewards", () => {
   for (const m of MISSIONS) if (m.type === "race") assert.ok(m.target <= 12000);
 });
 
-test("quality tiers include ultra with bigger budgets", () => {
-  assert.ok(QUALITY.ultra);
-  assert.ok(QUALITY.ultra.traffic > QUALITY.high.traffic);
-  assert.ok(QUALITY.ultra.viewDistance > QUALITY.high.viewDistance);
-  assert.ok(QUALITY.ultra.shadows > QUALITY.high.shadows);
-  assert.equal(detectQuality.name, "detectQuality");
+test("single maximum quality tier: ultra", () => {
+  assert.deepEqual(Object.keys(QUALITY), ["ultra"]);
+  assert.ok(QUALITY.ultra.shadows === 4096);
+  assert.ok(QUALITY.ultra.viewDistance === 1300);
+  assert.ok(QUALITY.ultra.ssr && QUALITY.ultra.ssao && QUALITY.ultra.msaa >= 4);
 });
 
 test("steering input: deadzone and progressive response (slew-limited analog)", () => {

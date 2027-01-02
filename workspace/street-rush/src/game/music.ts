@@ -17,9 +17,24 @@ export interface MusicTrack {
 const U = (key: string, name: string, rlkey: string) =>
   `https://www.dropbox.com/scl/fi/${key}/${name}?rlkey=${rlkey}&dl=1`;
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Turns the owner's recording filename into a human title: "VID_20261004_080524_146.mp4" → "4 Oct · 8:05 AM". */
+export function trackTitle(file: string): string {
+  const m = /^VID_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(file);
+  if (!m) return file.replace(/\.mp4$/i, "").replace(/_/g, " ");
+  const day = parseInt(m[3], 10);
+  const mon = MONTHS[Math.min(11, Math.max(0, parseInt(m[2], 10) - 1))];
+  let hh = parseInt(m[4], 10);
+  const mm = m[5];
+  const ampm = hh < 12 ? "AM" : "PM";
+  hh = hh % 12 || 12;
+  return `${day} ${mon} · ${hh}:${mm} ${ampm}`;
+}
+
 const T = (n: number, key: string, file: string, rlkey: string): MusicTrack => ({
   id: file.replace(/\.mp4$/i, "").toLowerCase(),
-  title: `Song ${String(n).padStart(2, "0")}`,
+  title: `${String(n).padStart(2, "0")} — ${trackTitle(file)}`,
   url: U(key, file, rlkey),
 });
 
@@ -57,6 +72,8 @@ export type MusicScene = "off" | "menu" | "race";
  * (race scenes play quieter so engine SFX stay clear), auto-advance on track
  * end, skip-on-error, and a gesture unlock for phone autoplay policies.
  */
+const HIDDEN_KEY = "street-rush-music-hidden";
+
 export class MusicDeck {
   private el: HTMLAudioElement | null = null;
   private idx = 0;
@@ -66,10 +83,61 @@ export class MusicDeck {
   private skips = 0;
   private failedAll = false;
   private gestureArmed = false;
+  /** Track ids removed by the listener (persisted locally, restored never without clearing storage). */
+  private hidden = new Set<string>();
+
+  constructor() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const raw = localStorage.getItem(HIDDEN_KEY);
+        if (raw) for (const id of JSON.parse(raw) as unknown[]) if (typeof id === "string") this.hidden.add(id);
+      }
+    } catch {
+      /* storage unavailable — full playlist */
+    }
+  }
 
   /** True once every track refused to load — caller should fall back to synth. */
   get exhausted() {
     return this.failedAll;
+  }
+
+  /** Number of tracks still in the user's playlist (not trashed). */
+  get availableCount() {
+    return MUSIC_TRACKS.length - this.hidden.size;
+  }
+
+  /** Id of the currently selected track. */
+  get currentId() {
+    return MUSIC_TRACKS[this.idx]?.id ?? "";
+  }
+
+  /** Full playlist for the settings screen, with trash state. */
+  listTracks(): Array<MusicTrack & { excluded: boolean; current: boolean }> {
+    return MUSIC_TRACKS.map((t, i) => ({ ...t, excluded: this.hidden.has(t.id), current: i === this.idx }));
+  }
+
+  /** User picked a song: jump straight to it. */
+  selectTrack(id: string): boolean {
+    const i = MUSIC_TRACKS.findIndex((t) => t.id === id);
+    if (i < 0 || this.hidden.has(id)) return false;
+    this.idx = i;
+    if (this.wanted && this.el) {
+      this.load(i);
+      void this.tryPlay();
+    }
+    return true;
+  }
+
+  /** Trash a track: persisted locally, skipped forever. */
+  excludeTrack(id: string) {
+    this.hidden.add(id);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...this.hidden]));
+    } catch {
+      /* storage unavailable — session-only */
+    }
+    if (this.currentId === id) this.skip(1);
   }
 
   /** Title of the current playlist entry (stable even while stopped). */
@@ -100,7 +168,7 @@ export class MusicDeck {
 
   /** Begin streaming when the current scene wants music. */
   start() {
-    this.wanted = this.scene !== "off" && MUSIC_TRACKS.length > 0;
+    this.wanted = this.scene !== "off" && this.availableCount > 0;
     if (!this.wanted || this.failedAll) return;
     this.ensureEl();
     if (!this.el) return; // headless / unsupported env — intent recorded, no crash
@@ -114,12 +182,23 @@ export class MusicDeck {
     this.el?.pause();
   }
 
-  /** Skip forward/backward through the playlist. */
+  /** Skip forward/backward, landing on the next non-trashed track. */
   skip(dir = 1) {
-    this.idx = (this.idx + dir + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+    this.idx = this.nextIndex(this.idx, dir);
     if (!this.wanted || !this.el) return;
     this.load(this.idx);
     void this.tryPlay();
+  }
+
+  /** Walks the ring from `from` in `dir` until a non-hidden track is found. */
+  private nextIndex(from: number, dir: number): number {
+    const n = MUSIC_TRACKS.length;
+    let i = from;
+    for (let k = 0; k < n; k++) {
+      i = (i + dir + n) % n;
+      if (!this.hidden.has(MUSIC_TRACKS[i].id)) return i;
+    }
+    return from; // every other track trashed — stay put
   }
 
   /** Must be called from a user gesture (phone autoplay policies). */

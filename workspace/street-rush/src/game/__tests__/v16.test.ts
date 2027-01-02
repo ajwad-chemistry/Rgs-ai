@@ -218,10 +218,10 @@ describe("city engine integration", () => {
     assert.match(world, /buildBreakables\(part: number, parts: number\)/);
     assert.match(world, /colliders\.add\(p\.x, p\.z, radius, "building"\)/);
     assert.match(world, /cityHit\(x: number, z: number\)/);
-    assert.match(world, /setCityDetail/);
+    assert.match(world, /setCityDetail\(rich: boolean\)/);
     const game = readFileSync(join(root, "src/game/game.ts"), "utf8");
     assert.match(game, /buildBreakables\(i, 12\)/);
     assert.match(game, /world\.cityHit\(v\.x, v\.z\)/);
-    assert.match(game, /world\.setCityDetail\(q\.id !== "low" && q\.id !== "medium"\)/);
+    assert.match(game, /world\.setCityDetail\(true\)/);
   });
 });

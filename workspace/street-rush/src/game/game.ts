@@ -14,7 +14,7 @@ import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPi
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { CARS, QUALITY, detectQuality, type ModeId, type Quality, type QualityId, type WeatherId, MAX_TRAFFIC_POOL } from "./config";
+import { CARS, QUALITY, type ModeId, type Quality, type QualityId, type WeatherId, MAX_TRAFFIC_POOL } from "./config";
 import { pushTx, loadSave, writeSave, freshSave, type SaveData, type Settings } from "./save";
 import { glbById, type LoadedGlb } from "./glbCatalog";
 import { REDEEM_URL, CODE_RE, parseRedeem } from "./redeem";
@@ -151,7 +151,7 @@ export class Game {
 
   constructor(private canvas: HTMLCanvasElement, private events: GameEvents) {
     const q = this.save.settings.quality;
-    this.quality = QUALITY[q === "auto" ? detectQuality() : q];
+    this.quality = QUALITY[q];
     this.reduceMotion = !!this.save.settings.reduceMotion;
     this.audio.setMusicVolume(this.save.settings.music);
     this.music.setVolume(this.save.settings.music ?? 0.45);
@@ -220,7 +220,7 @@ export class Game {
     this.traffic.build(MAX_TRAFFIC_POOL);
     this.pedestrians = new Pedestrians(this.scene, this.world);
     this.pedestrians.build(20);
-    this.pedestrians.setCount(this.quality.id === "low" ? 6 : this.quality.id === "medium" ? 10 : this.quality.id === "high" ? 16 : 20);
+    this.pedestrians.setCount(20);
 
     await tick(0.93, "Compiling shaders");
     this.applyQuality(this.quality.id);
@@ -443,8 +443,8 @@ export class Game {
     this.weather.setShadowSize(q.shadows, casters);
     for (const m of this.world.receivers) m.receiveShadows = q.shadows > 0;
     this.effects.setScale(q.particles);
-    this.pedestrians?.setCount(q.id === "low" ? 6 : q.id === "medium" ? 10 : q.id === "high" ? 16 : 20);
-    this.world.setCityDetail(q.id !== "low" && q.id !== "medium");
+    this.pedestrians?.setCount(20);
+    this.world.setCityDetail(true);
     for (const p of [this.car, ...this.rivalPool.map((r) => r.model)]) p.paint.clearCoat.isEnabled = q.clearCoat;
     this.world.roadMat.albedoTexture!.anisotropicFilteringLevel = q.anisotropy;
 
@@ -472,9 +472,9 @@ export class Game {
       p.bloomEnabled = true;
       p.bloomThreshold = 0.82;
       p.bloomWeight = 0.28;
-      p.bloomKernel = q.id === "high" ? 48 : 32;
+      p.bloomKernel = 48;
       p.bloomScale = 0.4;
-      p.chromaticAberrationEnabled = q.id === "high";
+      p.chromaticAberrationEnabled = true;
       p.chromaticAberration.aberrationAmount = 0;
       p.chromaticAberration.radialIntensity = 1;
       if (q.msaa > 0) p.samples = q.msaa; // hardware MSAA on top of FXAA
@@ -485,7 +485,7 @@ export class Game {
       const p = new SSAO2RenderingPipeline("ssao", this.scene, 0.75, [this.rig.camera]);
       p.radius = 1.4;
       p.totalStrength = 0.85;
-      p.samples = q.id === "extreme" ? 32 : 16;
+      p.samples = 32;
       p.maxZ = q.viewDistance;
       this.ssao = p;
     }
@@ -514,7 +514,7 @@ export class Game {
     this.musicScene = scene;
     this.audio.setMusicScene(scene);
     const vol = this.save.settings.music ?? 0.45;
-    const useDeck = this.save.settings.musicSrc === "dropbox" && !this.music.exhausted;
+    const useDeck = this.save.settings.musicSrc === "dropbox" && !this.music.exhausted && this.music.availableCount > 0;
     this.audio.setMusicVolume(useDeck ? 0 : vol);
     if (scene === "off" || !useDeck) {
       this.music.stop();
@@ -527,15 +527,14 @@ export class Game {
   }
 
   applySettings(s: Settings) {
-    const prevQ = this.save.settings.quality;
     this.input.deadzone = s.deadzone ?? 0.02;
     this.reduceMotion = !!s.reduceMotion;
     this.audio.setMusicVolume(s.music ?? 0.45);
     this.save.settings = { ...s };
     this.setMusicScene(this.musicScene);
     this.audio.setVolume(s.volume, s.ambience, s.muted);
-    const want = s.quality === "auto" ? detectQuality() : s.quality;
-    if (want !== this.quality.id || (prevQ !== s.quality && this.renderScaleAdj !== 1)) this.applyQuality(want);
+    const want = s.quality;
+    if (want !== this.quality.id) this.applyQuality(want);
     this.rig.mode = s.camera;
     this.applyCameraVisibility();
     if (this.weather && this.screen !== "garage" && !this.session?.mission) this.weather.set(s.weather === "dynamic" ? WEATHER_CYCLE[this.weatherIndex] : s.weather, this.screen === "menu" && !this.scene.isReady());
@@ -899,7 +898,7 @@ export class Game {
     const lights = night > 0.3 || tunnel;
     this.beam.setEnabled(lights);
     this.effects.beamMat.alpha = 0.34 * Math.max(night, tunnel ? 0.6 : 0);
-    this.headlight.setEnabled(lights && this.quality.id !== "low");
+    this.headlight.setEnabled(lights);
     this.headlight.intensity = lights ? 900 * Math.max(night, 0.5) : 0;
     this.car.head.emissiveColor.set(lights ? 1 : 0.75, lights ? 1 : 0.8, lights ? 0.95 : 0.85);
     // rain beads on the bodywork: tighter highlights and stronger reflections
@@ -1388,7 +1387,7 @@ export class Game {
 
   private monitor(dt: number) {
     this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05;
-    if (this.screen !== "playing" || this.save.settings.quality !== "auto") {
+    if (this.screen !== "playing") {
       this.fpsTimer = 0;
       return;
     }
@@ -1397,11 +1396,11 @@ export class Game {
     this.fpsTimer = 0;
     const limit = this.cap30 ? 24 : 45;
     if (this.fps >= limit) return;
+    // invisible protection only — the graphics tier itself never changes (Ultra always)
     if (this.renderScaleAdj > 0.65) {
       this.renderScaleAdj -= 0.15;
       this.resize();
-    } else if (this.quality.id !== "low") this.applyQuality(this.quality.id === "high" ? "medium" : "low");
-    else if (this.fps < 33 && !this.cap30) this.cap30 = true;
+    } else if (this.fps < 33 && !this.cap30) this.cap30 = true;
   }
 
   private resize = () => {

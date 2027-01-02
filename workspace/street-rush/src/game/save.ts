@@ -1,10 +1,10 @@
-import { CARS, MISSIONS, type QualityId, type WeatherId } from "./config";
+import { CARS, MISSIONS, type WeatherId } from "./config";
 import { UPGRADE_IDS, sanitizeLevels, type UpgradeLevels } from "./upgrades";
 
 export const SAVE_VERSION = 2;
 
 export interface Settings {
-  quality: QualityId | "auto";
+  quality: "ultra"; // single maximum tier by design
   volume: number;
   ambience: number;
   muted: boolean;
@@ -42,7 +42,6 @@ export interface SaveData {
 }
 
 const KEY = "street-rush-save-v1";
-const QUALITIES = ["auto", "low", "medium", "high", "ultra", "extreme"];
 const WEATHERS = ["dynamic", "day", "sunset", "night", "rain", "monsoon"];
 const clamp = (v: unknown, a: number, b: number, fallback: number): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
@@ -61,7 +60,7 @@ const defaults = (): SaveData => ({
   career: 0,
   best: { endless: 0, endlessDistance: 0, traffic: 0, drift: 0, timetrial: 0 },
   splits: [],
-  settings: { quality: "auto", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02, music: 0.45, musicSrc: "dropbox", bg: "cosmos", reduceMotion: false },
+  settings: { quality: "ultra", volume: 0.7, ambience: 0.5, muted: false, weather: "dynamic", camera: 0, sensitivity: 1, deadzone: 0.02, music: 0.45, musicSrc: "dropbox", bg: "cosmos", reduceMotion: false },
   tx: [],
 });
 
@@ -93,7 +92,7 @@ export function loadSave(): SaveData {
       paints: {},
       upgrades: {},
       settings: {
-        quality: QUALITIES.includes(String(p.settings?.quality)) ? (p.settings!.quality as Settings["quality"]) : d.settings.quality,
+        quality: "ultra", // always the maximum tier (legacy values collapse to ultra)
         volume: clamp(p.settings?.volume, 0, 1, d.settings.volume),
         ambience: clamp(p.settings?.ambience, 0, 1, d.settings.ambience),
         muted: typeof p.settings?.muted === "boolean" ? p.settings.muted : d.settings.muted,

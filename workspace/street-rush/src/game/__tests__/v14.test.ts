@@ -17,7 +17,7 @@ describe("music deck — user's streamed songs", () => {
       assert.match(t.url, /^https:\/\/www\.dropbox\.com\/scl\/fi\/[0-9a-z]+\/VID_[0-9]+_[0-9]+_[0-9]+\.mp4\?rlkey=[0-9a-z]+&dl=1$/, t.id);
       ids.add(t.id);
       urls.add(t.url);
-      assert.match(t.title, /^Song \d{2}$/);
+      assert.match(t.title, /^\d{2} — \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) · \d{1,2}:\d{2} (AM|PM)$/);
     }
     assert.equal(ids.size, 23, "unique ids");
     assert.equal(urls.size, 23, "unique urls");
@@ -28,13 +28,14 @@ describe("music deck — user's streamed songs", () => {
     deck.setVolume(5); // clamped, no crash
     deck.setScene("menu");
     deck.start(); // no window/document in test env — must be a no-op that flips intent
-    assert.equal(deck.title, "Song 01");
+    assert.ok(deck.title.startsWith("01 — "), deck.title);
     assert.equal(deck.trackCount, 23);
+    assert.equal(deck.availableCount, 23);
     assert.equal(deck.exhausted, false);
     deck.skip(1);
-    assert.equal(deck.title, "Song 02");
+    assert.ok(deck.title.startsWith("02 — "), deck.title);
     deck.skip(-2);
-    assert.equal(deck.title, "Song 23");
+    assert.ok(deck.title.startsWith("23 — "), deck.title);
     deck.stop();
     deck.dispose();
   });

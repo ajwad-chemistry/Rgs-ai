@@ -83,7 +83,7 @@ test("v1 payload (no version, no xp/upgrades) migrates non-destructively", () =>
   assert.equal(s.career, 2);
   assert.equal(s.best.endless, 5000);
   assert.equal(s.settings.volume, 1); // clamped into 0..1
-  assert.equal(s.settings.quality, "auto"); // unknown value falls back
+  assert.equal(s.settings.quality, "ultra"); // legacy/unknown values collapse to the single max tier
   assert.equal(s.settings.camera, 1);
   assert.deepEqual(s.splits, [10, 22.5]); // negatives and junk dropped
 });
