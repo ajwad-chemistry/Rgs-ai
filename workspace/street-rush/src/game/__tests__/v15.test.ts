@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QUALITY } from "../config";
-import { loadSave } from "../save";
 import { GLB_CARS } from "../glbCatalog";
 import { RaceRecorder } from "../replay";
 
